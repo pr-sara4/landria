@@ -18,17 +18,16 @@
         <div class="brand-logo" data-icon="washer"></div>
         <div>
           <div class="brand-name">لاندريا</div>
-          <div class="brand-sub">إدارة طلبات المناديب</div>
+          <div class="brand-sub">إدارة طلبات الفنادق</div>
         </div>
       </div>
-
-      <button class="btn-new" id="btnNewOrder" data-icon="plus">طلب جديد</button>
 
       <nav class="nav" aria-label="التنقل">
         <a href="#orders" data-page="orders" data-icon="clipboard">الطلبات <span class="nav-badge" id="navActiveCount">0</span></a>
         <a href="#dashboard" data-page="dashboard" data-icon="chart">الإحصائيات</a>
         <a href="#history" data-page="history" data-icon="clock">السجل</a>
-        <a href="#accounts" data-page="accounts" data-icon="users">الفنادق والمناديب</a>
+        <a href="#prices" data-page="prices" data-icon="tag">الأسعار</a>
+        <a href="#accounts" data-page="accounts" data-icon="users">الحسابات</a>
       </nav>
 
       <div class="sidebar-foot">
@@ -64,7 +63,7 @@
         <header class="page-head">
           <div>
             <h1>لوحة الإحصائيات</h1>
-            <p class="page-sub">كم مرة غسلنا، وكم ياخذ الطلب عادةً من وقت.</p>
+            <p class="page-sub">كم غسلنا، وكم ربحنا، وكم ياخذ الطلب عادةً من وقت.</p>
           </div>
         </header>
         <div class="filters" id="dashFilters">
@@ -76,14 +75,14 @@
           </div>
         </div>
         <div id="dashBody"></div>
-        <p class="foot-note">الاختصارات: س = ساعة · د = دقيقة · ي = يوم.</p>
+        <p class="foot-note">الأرباح = مجموع مبالغ الطلبات الجاهزة حسب قائمة الأسعار. الاختصارات: س = ساعة · د = دقيقة · ي = يوم.</p>
       </section>
 
       <!-- ============ صفحة السجل ============ -->
       <section class="page" id="page-history" hidden>
         <header class="page-head">
           <div>
-            <h1>سجل الطلبات المكتملة</h1>
+            <h1>سجل الطلبات الجاهزة</h1>
             <p class="page-sub" id="historySub"></p>
           </div>
           <div class="head-actions">
@@ -94,6 +93,20 @@
           </div>
         </header>
         <div class="card" id="historyBody"></div>
+      </section>
+
+      <!-- ============ صفحة الأسعار ============ -->
+      <section class="page" id="page-prices" hidden>
+        <header class="page-head">
+          <div>
+            <h1>الأسعار</h1>
+            <p class="page-sub">سعر كل نوع قطعة. لما يوصل الطلب تعدّون القطع حسب نوعها، والمبلغ ينحسب تلقائيًا.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-primary" id="btnAddPrice" data-icon="plus">إضافة نوع</button>
+          </div>
+        </header>
+        <div class="card" id="pricesBody"></div>
       </section>
 
       <!-- ============ صفحة الفنادق والمناديب ============ -->
@@ -114,39 +127,42 @@
     </main>
   </div>
 
-  <!-- ============ نافذة: طلب جديد ============ -->
-  <dialog id="dlgNew" class="dialog">
-    <form id="formNew" method="dialog">
+  <!-- ============ نافذة: القطع حسب النوع والسعر ============ -->
+  <dialog id="dlgLines" class="dialog">
+    <form id="formLines" method="dialog" novalidate>
       <header class="dlg-head">
-        <h2>طلب جديد</h2>
-        <p>سجّل الأغراض التي أحضرها المندوب.</p>
+        <h2 id="linesTitle">القطع والسعر</h2>
+        <p id="linesSub"></p>
       </header>
-      <div class="form-grid">
-        <label class="field">
-          <span>اسم العميل *</span>
-          <input name="customer" class="input" required autocomplete="off">
-        </label>
-        <label class="field">
-          <span>رقم الجوال</span>
-          <input name="phone" class="input" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off">
-        </label>
-        <label class="field">
-          <span>اسم المندوب *</span>
-          <input name="agent" class="input" list="agentList" required autocomplete="off">
-        </label>
-        <label class="field">
-          <span>عدد القطع *</span>
-          <input name="items" class="input" type="text" inputmode="numeric" dir="ltr" maxlength="4" value="1" autocomplete="off" required>
-        </label>
-        <label class="field full">
-          <span>ملاحظات</span>
-          <textarea name="notes" class="input" rows="2" placeholder="مثال: غسيل بارد، بدون نشا"></textarea>
-        </label>
-      </div>
-      <p class="form-error" id="newError" hidden></p>
+      <div class="lines-list" id="linesList"></div>
+      <div class="lines-sum" id="linesSum"></div>
+      <p class="form-error" id="linesError" hidden></p>
+      <footer class="dlg-foot">
+        <button type="button" class="btn btn-light" data-close id="linesCancel">إلغاء</button>
+        <button type="submit" class="btn btn-primary" id="linesSubmit">حفظ</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============ نافذة: نوع قطعة وسعره ============ -->
+  <dialog id="dlgPrice" class="dialog dialog-sm">
+    <form id="formPrice" method="dialog" novalidate>
+      <header class="dlg-head">
+        <h2 id="priceTitle">إضافة نوع</h2>
+        <p>مثال: شرشف، منشفة، ثوب، روب.</p>
+      </header>
+      <label class="field mt">
+        <span>اسم النوع *</span>
+        <input name="name" class="input" maxlength="60" autocomplete="off">
+      </label>
+      <label class="field mt">
+        <span>سعر القطعة (ر.س) *</span>
+        <input name="price" class="input" type="text" inputmode="decimal" dir="ltr" maxlength="9" autocomplete="off" placeholder="0.00">
+      </label>
+      <p class="form-error" id="priceError" hidden></p>
       <footer class="dlg-foot">
         <button type="button" class="btn btn-light" data-close>إلغاء</button>
-        <button type="submit" class="btn btn-primary">تسجيل الطلب</button>
+        <button type="submit" class="btn btn-primary">حفظ</button>
       </footer>
     </form>
   </dialog>
@@ -240,8 +256,11 @@
   <datalist id="agentList"></datalist>
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <!-- الفاتورة اللي تنطبع (مخفية على الشاشة) -->
+  <div class="print-area" id="printArea" aria-hidden="true"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="shared/config.js"></script>
   <script src="shared/common.js"></script>
   <script src="app.js"></script>

@@ -15,17 +15,52 @@
     <header class="topbar">
       <div class="brand-logo" data-icon="washer"></div>
       <div class="topbar-title">
-        <b id="hotelName"></b>
-        <span>بوابة الفنادق · لاندريا</span>
+        <b>إدارة طلبات الغسيل</b>
+        <span id="hotelName"></span>
       </div>
+      <span class="conn" id="conn" role="status">غير متصل</span>
       <button class="btn-side" id="btnLogout" data-icon="logout"><span>خروج</span></button>
     </header>
 
     <main class="container">
-      <section class="card request-card">
-        <h2>اطلب مندوب يستلم الغسيل</h2>
-        <p>اكتب العدد الإجمالي للقطع. الطلب يوصل لكل مناديب المغسلة، وأول واحد يقبل يجيكم.</p>
-        <form id="formRequest" novalidate>
+      <!-- الأرقام -->
+      <div class="h-stats">
+        <div class="h-stat"><span>إجمالي الطلبات</span><b id="stTotal">0</b></div>
+        <div class="h-stat"><span>قيد التنفيذ</span><b id="stActive">0</b></div>
+        <div class="h-stat"><span>مكتملة</span><b id="stDone">0</b></div>
+      </div>
+
+      <!-- الطلبات -->
+      <div class="h-list-head">
+        <h2 id="listTitle">الطلبات الحالية</h2>
+        <span class="badge" id="listCount">0 طلبات</span>
+      </div>
+      <div class="h-filters">
+        <label>عرض:
+          <select id="filterView">
+            <option value="all">جميع الطلبات</option>
+            <option value="active">الجارية</option>
+            <option value="done">المكتملة</option>
+            <option value="cancelled">الملغية</option>
+          </select>
+        </label>
+        <select id="sortOrder" aria-label="الترتيب">
+          <option value="new">الأحدث أولاً</option>
+          <option value="old">الأقدم أولاً</option>
+        </select>
+      </div>
+      <div class="list" id="orderList"></div>
+
+      <!-- طلب جديد -->
+      <section class="card h-new">
+        <button type="button" class="h-new-head" id="newToggle" aria-expanded="false" aria-controls="formRequest">
+          <span>
+            <b>إنشاء طلب استلام جديد</b>
+            <small>حدد عدد قطع الغسيل لإرسال طلب للمندوبين.</small>
+          </span>
+          <span class="h-new-arrow" data-icon="chevronDown"></span>
+        </button>
+        <form id="formRequest" novalidate hidden>
           <div class="field">
             <span id="itemsLabel">عدد القطع الإجمالي *</span>
             <div class="stepper">
@@ -39,15 +74,9 @@
             <textarea name="notes" class="input" rows="2" maxlength="500" placeholder="مثال: الغسيل عند مكتب الاستقبال، الدخول من البوابة الخلفية"></textarea>
           </label>
           <p class="form-error" id="reqError" hidden></p>
-          <button class="btn btn-primary btn-lg btn-block" type="submit" data-icon="truck">اطلب مندوب</button>
+          <button class="btn btn-primary btn-lg btn-block" type="submit" data-icon="truck">إرسال الطلب للمندوبين</button>
         </form>
       </section>
-
-      <h2 class="section-title">طلباتكم الحالية <span class="col-count" id="activeCount">0</span></h2>
-      <div class="list" id="activeList"></div>
-
-      <h2 class="section-title">الطلبات السابقة</h2>
-      <div class="card" id="pastList"></div>
     </main>
   </div>
 

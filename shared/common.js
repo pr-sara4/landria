@@ -7,14 +7,17 @@ const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-// مراحل التجهيز داخل المغسلة — كل طلب يمر عليها بالترتيب
+// مراحل الطلب داخل المغسلة — كل طلب يمر عليها بالترتيب
+// أول 3 مراحل تظهر في لوحة الطلبات. لما نضغط «جاهز» تنطبع الفاتورة ويطلع الطلب من اللوحة
+// ويستناه المندوب (المرحلة 3)، ولما يسوي سكان للفاتورة يصير «استلمه المندوب» (المرحلة 4)
 const STAGES = [
-  { name: 'تم الاستلام',  action: 'ابدأ الغسيل',      empty: 'لا توجد طلبات جديدة' },
-  { name: 'قيد الغسيل',   action: 'للكوي والتغليف',   empty: 'لا يوجد شيء في الغسيل' },
-  { name: 'كوي وتغليف',   action: 'جاهز للمندوب',     empty: 'لا يوجد شيء في الكوي' },
-  { name: 'جاهز للمندوب', action: 'سلّم للمندوب',     empty: 'لا توجد طلبات جاهزة' },
-  { name: 'تم التسليم' },
+  { name: 'تم الاستلام',          action: 'ابدأ الغسيل',      empty: 'لا توجد طلبات جديدة' },
+  { name: 'قيد الغسيل',           action: 'للكوي والتغليف',   empty: 'لا يوجد شيء في الغسيل' },
+  { name: 'كوي وتغليف',           action: 'جاهز، اطبع الفاتورة', empty: 'لا يوجد شيء في الكوي' },
+  { name: 'جاهز، بانتظار المندوب', action: 'سلّم للمندوب' },
+  { name: 'استلمه المندوب' },
 ];
+const BOARD_STAGES = 3;
 
 const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const WEEKDAYS_SHORT = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
@@ -54,6 +57,12 @@ const normDigits = s => String(s ?? '')
   .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0));
 // قراءة عدد صحيح من حقل نصي (NaN لو فاضي أو غلط)
 const toInt = s => { const t = normDigits(s).trim(); return /^\d+$/.test(t) ? Number(t) : NaN; };
+// قراءة سعر (يقبل كسور لخانتين، والفاصلة العربية ٫)
+const toPrice = s => { const t = normDigits(s).replace(/[٫,]/g, '.').trim(); return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN; };
+
+// المبالغ بالريال: 1,250 ر.س أو 12.50 ر.س
+const fmtNum = n => Number(n).toLocaleString('en-US', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const fmtMoney = n => `${fmtNum(n)} ر.س`;
 
 const avg = arr => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : NaN);
 
@@ -69,6 +78,11 @@ function fmtDate(ts) { const d = new Date(ts); return `${d.getDate()}/${d.getMon
 function fmtDateTime(ts) {
   const isToday = startOfDay(ts) === startOfDay(Date.now());
   return `${isToday ? 'اليوم' : fmtDate(ts)} · ${fmtTime(ts)}`;
+}
+// تاريخ كامل للمطبوعات: 23/11/2026 · 3:20 م
+function fmtFull(ts) {
+  const d = new Date(ts);
+  return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()} · ${fmtTime(ts)}`;
 }
 
 // تحويل المدة إلى أجزاء: [[2,'س'],[15,'د']]
@@ -139,6 +153,10 @@ const ICONS = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   bag: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   inbox: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
+  printer: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
+  chevron: '<path d="m15 6-6 6 6 6"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
 };
 function icon(name) {
   return `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -256,6 +274,7 @@ const ERRORS = {
   CANNOT_DISABLE_SELF: 'ما تقدر توقف حسابك أنت',
   NOT_FOUND: 'الحساب غير موجود',
   BAD_ROLE: 'نوع الحساب غير صحيح',
+  BAD_LINES: 'اكتب عدد القطع لنوع واحد على الأقل، والأنواع لازم تكون من قائمة الأسعار',
 };
 function errCode(e) {
   const m = String(e?.message || e || '');
@@ -307,6 +326,8 @@ function rowToOrder(r) {
     returnAcceptedAt: tsOf(r.return_accepted_at),
     deliveredAt: tsOf(r.delivered_at),
     cancelledAt: tsOf(r.cancelled_at),
+    lines: Array.isArray(r.lines) ? r.lines.map(l => ({ ...l, price: Number(l.price), qty: Number(l.qty) })) : null,
+    amount: r.amount == null ? null : Number(r.amount),
     createdAt: tsOf(r.created_at),
     updatedAt: tsOf(r.updated_at),
   };
@@ -322,7 +343,8 @@ function tripStatus(o) {
 }
 
 // الاستماع للتغييرات: إشارة لحظية + تحديث احتياطي كل 45 ثانية + عند الرجوع للصفحة
-function watchChanges(db, onChange) {
+// onStatus(true/false): هل الاتصال اللحظي شغال (لمؤشر «متصل»)
+function watchChanges(db, onChange, onStatus) {
   let running = false, again = false, timer = null;
   const run = async () => {
     if (running) { again = true; return; }
@@ -336,9 +358,13 @@ function watchChanges(db, onChange) {
 
   db.channel('live-ping')
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'live_ping' }, fire)
-    .subscribe(status => { if (status === 'SUBSCRIBED') fire(); });
+    .subscribe(status => {
+      onStatus?.(status === 'SUBSCRIBED');
+      if (status === 'SUBSCRIBED') fire();
+    });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) fire(); });
   window.addEventListener('online', fire);
+  window.addEventListener('offline', () => onStatus?.(false));
   setInterval(() => { if (!document.hidden) fire(); }, 45 * 1000);
   return fire;
 }

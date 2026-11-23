@@ -3,6 +3,8 @@
    لاندريا — صفحة المغسلة
    البيانات في Supabase وتتحدث لحظيًا بين كل الأجهزة
    (الأدوات المشتركة في shared/common.js)
+   الطلبات كلها تجي من الفنادق: المغسلة تستلم، تعد القطع حسب النوع،
+   تجهّز، وتطبع الفاتورة اللي يمسحها المندوب.
    ===================================================== */
 
 const OLD_STORE_KEY = 'laundry-orders-v1';            // النسخة القديمة كانت تحفظ في المتصفح
@@ -11,29 +13,31 @@ const IMPORTED_FLAG = 'laundry-orders-v1-imported';
 // الفترات بين المراحل (للإحصائيات)
 const STEP_NAMES = ['انتظار قبل الغسيل', 'الغسيل', 'الكوي والتغليف', 'انتظار المندوب'];
 
-const PAGES = ['orders', 'dashboard', 'history', 'accounts'];
+const PAGES = ['orders', 'dashboard', 'history', 'prices', 'accounts'];
 
 // حالة الواجهة
 const state = {
   range: 7,
   search: '',
   histSearch: '',
-  views: { daily: 'chart', stages: 'chart', agents: 'chart' },
+  views: { income: 'chart', customers: 'chart', daily: 'chart', stages: 'chart', agents: 'chart' },
 };
 
 const db = makeClient('admin');
 let me = null;          // حساب المغسلة الحالي
 let orders = [];        // كل الطلبات
 let profiles = [];      // حسابات الفنادق والمناديب
+let priceItems = [];    // قائمة الأسعار
 let lastSync = 0;       // آخر updated_at وصلنا
 let lastFull = 0;       // آخر تحميل كامل
 
 /* ============ البيانات ============ */
 
 const findOrder = id => orders.find(o => o.id === id);
-const inLaundry = o => o.stage != null;                     // وصل المغسلة
-const isActive = o => o.stage != null && o.stage < 4;       // قيد التجهيز
-const isDone = o => o.stage === 4;                          // سُلّم للمندوب
+const inLaundry = o => o.stage != null;                             // وصل المغسلة
+const isActive = o => o.stage != null && o.stage < BOARD_STAGES;    // قيد التجهيز (في اللوحة)
+const isDone = o => o.stage >= BOARD_STAGES;                        // جاهز (انطبعت فاتورته) أو استلمه المندوب
+const isWaiting = o => o.stage === 3;                               // جاهز وبانتظار المندوب
 const isIncoming = o => o.source === 'hotel' && o.stage == null && !o.cancelledAt;
 const drivers = () => profiles.filter(p => p.role === 'driver');
 
@@ -76,6 +80,12 @@ async function loadProfiles() {
   profiles = data;
 }
 
+async function loadPrices() {
+  const { data, error } = await db.from('price_items').select('*').order('sort').order('id');
+  if (error) throw error;
+  priceItems = data.map(p => ({ ...p, price: Number(p.price) }));
+}
+
 // تنفيذ إجراء على الطلب: يعطّل الزر، يحدّث الطلب، ويعرض رسالة
 function run(btn, fn, okMsg) {
   return busy(btn, async () => {
@@ -98,7 +108,7 @@ function run(btn, fn, okMsg) {
 
 function matches(o, q) {
   if (!q) return true;
-  return norm(`${o.id} #${o.id} ${o.customer} ${o.phone} ${o.agent} ${o.pickupAgent} ${o.returnDriverName}`).includes(q);
+  return norm(`${o.id} #${o.id} ${o.customer} ${o.agent} ${o.pickupAgent} ${o.returnDriverName}`).includes(q);
 }
 
 /* ============ التنقل بين الصفحات ============ */
@@ -116,6 +126,7 @@ function route() {
   renderAll();
   window.scrollTo(0, 0);
   if (page === 'accounts') loadProfiles().then(renderAccounts).catch(e => toast(errText(e)));
+  if (page === 'prices') loadPrices().then(renderPrices).catch(e => toast(errText(e)));
 }
 
 function renderAll() {
@@ -124,6 +135,7 @@ function renderAll() {
   if (page === 'orders') renderBoard();
   else if (page === 'dashboard') renderDashboard();
   else if (page === 'history') renderHistory();
+  else if (page === 'prices') renderPrices();
   else renderAccounts();
 }
 
@@ -144,17 +156,19 @@ function updateChrome() {
 function renderBoard() {
   const all = orders.filter(isActive);
   const incoming = orders.filter(isIncoming);
-  const ready = all.filter(o => o.stage === 3).length;
-  $('#ordersSub').textContent = all.length || incoming.length
-    ? `قيد التجهيز الآن: ${all.length} · جاهز بانتظار المندوب: ${ready}${incoming.length ? ` · في الطريق من الفنادق: ${incoming.length}` : ''}`
-    : 'لا توجد طلبات حالية. اضغط «طلب جديد» عند وصول المندوب.';
+  const waiting = orders.filter(isWaiting).length;
+  $('#ordersSub').innerHTML = all.length || incoming.length || waiting
+    ? `قيد التجهيز الآن: ${all.length}`
+      + (waiting ? ` · <a href="#history">جاهز بانتظار المندوب: ${waiting}</a>` : '')
+      + (incoming.length ? ` · في الطريق من الفنادق: ${incoming.length}` : '')
+    : 'لا توجد طلبات حالية. طلبات الفنادق تظهر هنا أول ما تنطلب.';
 
   const q = norm(state.search);
   const now = Date.now();
   renderIncoming(incoming.filter(o => matches(o, q)), incoming.length);
 
   const active = all.filter(o => matches(o, q));
-  $('#board').innerHTML = STAGES.slice(0, 4).map((stage, i) => {
+  $('#board').innerHTML = STAGES.slice(0, BOARD_STAGES).map((stage, i) => {
     const list = active.filter(o => o.stage === i).sort((a, b) => a.times[i] - b.times[i]);
     const body = list.length
       ? list.map(o => orderCard(o, now)).join('')
@@ -173,15 +187,16 @@ function renderBoard() {
 
 const hotelChip = () => `<span class="chip">${icon('building')}فندق</span>`;
 
+// المبلغ في البطاقة، أو تنبيه إن القطع ما انعدّت حسب النوع
+function amountMeta(o) {
+  if (o.amount != null) return `<span>${icon('tag')}${fmtMoney(o.amount)}</span>`;
+  return priceItems.length ? `<span class="muted">${icon('tag')}ما انحسب السعر</span>` : '';
+}
+
 function orderCard(o, now) {
   const s = o.stage;
   const hotel = o.source === 'hotel';
-  let trip = '';
-  if (hotel && s === 3) {
-    trip = o.returnDriverId
-      ? `<div class="oc-trip">${icon('truck')}المندوب ${esc(o.returnDriverName)} قبل التوصيل وجاي يستلمه</div>`
-      : `<div class="oc-trip">${icon('clock')}ظاهر للمناديب، بانتظار مندوب يوصله للفندق</div>`;
-  }
+  const last = s === BOARD_STAGES - 1;   // آخر مرحلة: الزر يجهّز الطلب ويطبع الفاتورة
   return `
     <article class="order-card" data-id="${o.id}">
       <div class="oc-top">
@@ -189,21 +204,20 @@ function orderCard(o, now) {
         <span title="وقت الاستلام: ${esc(fmtDateTime(o.times[0]))}">منذ ${fmtDur(now - o.times[0])}</span>
       </div>
       <div class="oc-name">${esc(o.customer)}</div>
-      ${o.phone ? `<div class="oc-phone"><span dir="ltr">${esc(o.phone)}</span></div>` : ''}
       <div class="oc-meta">
         <span>${icon('shirt')}${piecesText(o.items)}</span>
+        ${amountMeta(o)}
         ${o.agent ? `<span>${icon('truck')}${esc(o.agent)}</span>` : ''}
       </div>
       ${o.notes ? `<div class="oc-notes">${esc(o.notes)}</div>` : ''}
-      ${trip}
-      <div class="oc-progress" role="img" aria-label="المرحلة ${s + 1} من 4">
-        ${[0, 1, 2, 3].map(i => `<span class="${i <= s ? 'on' : ''}"></span>`).join('')}
+      <div class="oc-progress" role="img" aria-label="المرحلة ${s + 1} من ${BOARD_STAGES}">
+        ${STAGES.slice(0, BOARD_STAGES).map((_, i) => `<span class="${i <= s ? 'on' : ''}"></span>`).join('')}
       </div>
       <div class="oc-stage-time">في هذه المرحلة منذ ${fmtDur(now - o.times[s])}</div>
       <div class="oc-actions">
-        <button class="btn btn-primary btn-sm" data-act="next">${s === 3 ? icon('check') : ''}${STAGES[s].action}</button>
+        <button class="btn btn-primary btn-sm" data-act="next">${last ? icon('printer') : ''}${STAGES[s].action}</button>
+        ${priceItems.length ? `<button class="icon-btn" data-act="lines" title="القطع والسعر" aria-label="القطع والسعر">${icon('tag')}</button>` : ''}
         ${s > 0 ? `<button class="icon-btn" data-act="back" title="إرجاع للمرحلة السابقة" aria-label="إرجاع للمرحلة السابقة">${icon('undo')}</button>` : ''}
-        <button class="icon-btn" data-act="delete" title="حذف الطلب" aria-label="حذف الطلب">${icon('trash')}</button>
       </div>
     </article>`;
 }
@@ -214,26 +228,29 @@ $('#board').addEventListener('click', e => {
   const o = findOrder(Number(btn.closest('[data-id]').dataset.id));
   if (!o) return;
 
-  if (btn.dataset.act === 'next') {
-    if (o.stage === 3) { openHandover(o); return; }
+  const act = btn.dataset.act;
+  if (act === 'next') {
+    if (o.stage === BOARD_STAGES - 1) {
+      // قبل ما يجهز: لازم تنعد القطع حسب النوع (إذا فيه قائمة أسعار)
+      if (priceItems.length && !o.lines) openLines(o, 'ready');
+      else markReady(btn, o);
+      return;
+    }
     run(btn, () => rpc(db, 'admin_advance', { p_id: o.id, p_from: o.stage }),
       x => `الطلب #${x.id} ← ${STAGES[x.stage].name}`);
-  } else if (btn.dataset.act === 'back') {
+  } else if (act === 'lines') {
+    openLines(o, 'edit');
+  } else if (act === 'back') {
     run(btn, () => rpc(db, 'admin_back', { p_id: o.id, p_from: o.stage }),
       x => `تم إرجاع الطلب #${x.id} إلى «${STAGES[x.stage].name}»`);
-  } else if (btn.dataset.act === 'delete') {
-    deleteOrder(o);
   }
 });
 
-async function deleteOrder(o) {
-  const ok = await confirmAsk('حذف الطلب', `هل تريد حذف الطلب #${o.id} (${o.customer})؟ لا يمكن التراجع عن هذا.`, 'حذف');
-  if (!ok) return;
-  const { error } = await db.from('orders').delete().eq('id', o.id);
-  if (error) { toast(errText(error)); return; }
-  orders = orders.filter(x => x.id !== o.id);
-  renderAll();
-  toast(`تم حذف الطلب #${o.id}`);
+// «جاهز»: الطلب يطلع من اللوحة وتنطبع فاتورته
+async function markReady(btn, o) {
+  const row = await run(btn, () => rpc(db, 'admin_advance', { p_id: o.id, p_from: BOARD_STAGES - 1 }),
+    x => `الطلب #${x.id} جاهز ✓ — حط الفاتورة على الغسيل`);
+  if (row && row.id) printInvoice(findOrder(row.id));
 }
 
 $('#orderSearch').addEventListener('input', e => { state.search = e.target.value; renderBoard(); });
@@ -271,8 +288,7 @@ function incomingCard(o) {
       </div>
       <div class="oc-name">${esc(o.customer)}</div>
       <div class="oc-meta">
-        <span>${icon('shirt')}${piecesText(o.items)}</span>
-        ${o.phone ? `<span>${icon('phone')}<span dir="ltr">${esc(o.phone)}</span></span>` : ''}
+        <span>${icon('shirt')}${piecesText(o.items)} <span class="muted">(حسب الفندق)</span></span>
       </div>
       ${o.notes ? `<div class="oc-notes">${esc(o.notes)}</div>` : ''}
       <div class="oc-trip">${line}</div>
@@ -289,47 +305,154 @@ $('#incoming').addEventListener('click', async e => {
   const o = findOrder(Number(btn.closest('[data-id]').dataset.id));
   if (!o) return;
   if (btn.dataset.inc === 'receive') {
-    run(btn, () => rpc(db, 'receive_at_laundry', { p_id: o.id }), x => `الطلب #${x.id} وصل المغسلة ← ${STAGES[0].name}`);
+    const row = await run(btn, () => rpc(db, 'receive_at_laundry', { p_id: o.id }),
+      x => `الطلب #${x.id} وصل المغسلة ← ${STAGES[0].name}`);
+    // أول ما يوصل: نعد القطع حسب النوع
+    if (row && row.id && priceItems.length) openLines(findOrder(row.id), 'count');
   } else {
     const ok = await confirmAsk('إلغاء طلب الفندق', `إلغاء الطلب #${o.id} من ${o.customer}؟ بيختفي من عند المناديب، والفندق بيشوفه ملغي.`, 'إلغاء الطلب');
     if (ok) run(null, () => rpc(db, 'admin_cancel', { p_id: o.id }), `تم إلغاء الطلب #${o.id}`);
   }
 });
 
-/* ============ طلب جديد (حضوري) ============ */
+/* ============ القطع حسب النوع والسعر ============ */
 
-function openNew() {
-  const form = $('#formNew');
-  form.reset();
-  $('#newError').hidden = true;
-  $('#dlgNew').showModal();
-  form.elements.customer.focus();
+let linesOrderId = null;
+let linesMode = 'edit';   // count: بعد الاستلام · edit: تعديل · ready: قبل «جاهز» والطباعة
+
+function openLines(o, mode) {
+  linesOrderId = o.id;
+  linesMode = mode;
+  const qty = new Map((o.lines || []).map(l => [Number(l.item_id), l.qty]));
+  // لو فيه نوع انحذف من القائمة بعد ما انحسب، نعرضه بسعره القديم عشان ما يضيع
+  const rows = [
+    ...priceItems.map(p => ({ id: p.id, name: p.name, price: p.price })),
+    ...(o.lines || []).filter(l => !priceItems.some(p => p.id === Number(l.item_id)))
+      .map(l => ({ id: Number(l.item_id), name: l.name, price: l.price, gone: true })),
+  ];
+  $('#linesTitle').textContent = mode === 'count' ? `وصل الطلب #${o.id} — عدّ القطع` : `القطع والسعر — الطلب #${o.id}`;
+  $('#linesSub').textContent = `${o.customer} · ${o.source === 'hotel' ? `الفندق كتب ${piecesText(o.items)}` : piecesText(o.items)}`;
+  $('#linesList').innerHTML = rows.map(r => `
+    <div class="line-row" data-item="${r.id}" data-price="${r.price}">
+      <span class="line-name">${esc(r.name)}${r.gone ? ' <span class="muted">(محذوف من القائمة)</span>' : ''}</span>
+      <span class="line-price">${fmtMoney(r.price)}</span>
+      <div class="stepper sm">
+        <button type="button" data-q="1" aria-label="زيادة">${icon('plus')}</button>
+        <input class="input" type="text" inputmode="numeric" dir="ltr" maxlength="4" value="${qty.get(r.id) || 0}" aria-label="عدد ${esc(r.name)}">
+        <button type="button" data-q="-1" aria-label="إنقاص">${icon('minus')}</button>
+      </div>
+    </div>`).join('');
+  $('#linesCancel').textContent = mode === 'count' ? 'لاحقًا' : 'إلغاء';
+  $('#linesSubmit').innerHTML = mode === 'ready' ? `${icon('printer')}حفظ، جاهز، واطبع الفاتورة` : 'حفظ';
+  $('#linesError').hidden = true;
+  updateLinesSum();
+  $('#dlgLines').showModal();
+  $('#linesList input')?.select();
 }
-$('#btnNewOrder').addEventListener('click', openNew);
 
-$('#formNew').addEventListener('submit', async e => {
+function readLines() {
+  return $$('#linesList .line-row').map(r => ({
+    item_id: Number(r.dataset.item),
+    price: Number(r.dataset.price),
+    qty: toInt($('input', r).value),
+  }));
+}
+
+function updateLinesSum() {
+  const lines = readLines();
+  const bad = lines.some(l => Number.isNaN(l.qty));
+  const pieces = lines.reduce((s, l) => s + (l.qty || 0), 0);
+  const total = lines.reduce((s, l) => s + (l.qty || 0) * l.price, 0);
+  $$('#linesList .line-row').forEach((r, i) => r.classList.toggle('on', lines[i].qty > 0));
+  const o = findOrder(linesOrderId);
+  const diff = o && o.source === 'hotel' && pieces && pieces !== o.items && !o.lines
+    ? `<small>الفندق كتب ${o.items}، وعدّكم ${pieces}</small>` : '';
+  $('#linesSum').innerHTML = bad
+    ? '<span>اكتب أرقام صحيحة</span>'
+    : `<span>${piecesText(pieces) || '0 قطعة'}${diff}</span><b>${fmtMoney(total)}</b>`;
+}
+
+$('#linesList').addEventListener('click', e => {
+  const b = e.target.closest('[data-q]');
+  if (!b) return;
+  const input = $('input', b.closest('.line-row'));
+  input.value = Math.min(9999, Math.max(0, (toInt(input.value) || 0) + Number(b.dataset.q)));
+  updateLinesSum();
+});
+$('#linesList').addEventListener('input', updateLinesSum);
+
+$('#formLines').addEventListener('submit', async e => {
   e.preventDefault();
-  const f = e.target.elements;
-  const data = {
-    p_customer: f.customer.value.trim(),
-    p_phone: normDigits(f.phone.value).trim(),
-    p_agent: f.agent.value.trim(),
-    p_items: toInt(f.items.value),
-    p_notes: f.notes.value.trim(),
-  };
-  const err = $('#newError');
-  if (!data.p_customer || !data.p_agent || !(data.p_items >= 1 && data.p_items <= 9999)) {
-    err.textContent = 'فضلاً عبّئ اسم العميل واسم المندوب وعدد القطع.';
-    err.hidden = false;
-    return;
-  }
-  const row = await run(e.submitter, () => rpc(db, 'admin_create_order', data), x => `تم تسجيل الطلب #${x.id} ✓`);
-  if (!row) return;
-  $('#dlgNew').close();
-  if (currentPage() !== 'orders') location.hash = '#orders';
+  const err = $('#linesError');
+  const lines = readLines();
+  if (lines.some(l => Number.isNaN(l.qty) || l.qty > 9999)) { err.textContent = 'اكتب أرقام صحيحة (من 0 إلى 9999).'; err.hidden = false; return; }
+  const picked = lines.filter(l => l.qty > 0).map(l => ({ item_id: l.item_id, qty: l.qty }));
+  if (!picked.length) { err.textContent = 'اكتب عدد القطع لنوع واحد على الأقل.'; err.hidden = false; return; }
+  err.hidden = true;
+
+  const o = findOrder(linesOrderId);
+  if (!o) return;
+  await busy(e.submitter, async () => {
+    try {
+      const row = await rpc(db, 'admin_set_lines', { p_id: o.id, p_lines: picked });
+      upsertRows([row]);
+      $('#dlgLines').close();
+      renderAll();
+      if (linesMode === 'ready') {
+        await markReady(null, findOrder(o.id));
+      } else {
+        toast(`تم حفظ القطع: ${piecesText(row.items)} · ${fmtMoney(row.amount)}`);
+      }
+    } catch (ex) {
+      err.textContent = errText(ex);
+      err.hidden = false;
+    }
+  });
 });
 
-/* ============ التسليم للمندوب ============ */
+/* ============ الفاتورة (تنطبع لما الطلب يجهز) ============ */
+
+// الرمز اللي يمسحه المندوب في التطبيق: laundria:order:<رقم الطلب>
+function qrSvg(text) {
+  try {
+    const qr = window.qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  } catch {
+    return '';
+  }
+}
+
+function printInvoice(o) {
+  if (!o) return;
+  const code = qrSvg(`laundria:order:${o.id}`);
+  const lines = o.lines?.length ? `
+    <table class="inv-lines">
+      <thead><tr><th>النوع</th><th>العدد</th><th>السعر</th><th>المجموع</th></tr></thead>
+      <tbody>${o.lines.map(l => `
+        <tr><td>${esc(l.name)}</td><td>${l.qty}</td><td>${fmtNum(l.price)}</td><td>${fmtNum(l.price * l.qty)}</td></tr>`).join('')}
+      </tbody>
+    </table>` : '';
+  $('#printArea').innerHTML = `
+    <div class="inv">
+      <div class="inv-brand">لاندريا</div>
+      <div class="inv-title">بيان الطلب</div>
+      ${code ? `<div class="inv-qr">${code}</div>` : ''}
+      <div class="inv-no">#${o.id}</div>
+      <div class="inv-row"><span>العميل</span><b>${esc(o.customer)}</b></div>
+      <div class="inv-row"><span>عدد القطع</span><b>${o.items}</b></div>
+      <div class="inv-row"><span>الاستلام</span><b>${fmtFull(o.times[0])}</b></div>
+      ${o.times[3] ? `<div class="inv-row"><span>جاهز</span><b>${fmtFull(o.times[3])}</b></div>` : ''}
+      ${lines}
+      ${o.amount != null ? `<div class="inv-total"><span>الإجمالي</span><b>${fmtMoney(o.amount)}</b></div>` : ''}
+      ${o.notes ? `<div class="inv-notes">ملاحظات: ${esc(o.notes)}</div>` : ''}
+      <div class="inv-foot">المندوب يمسح الرمز وقت الاستلام</div>
+    </div>`;
+  window.print();
+}
+
+/* ============ التسليم للمندوب (يدوي، لين يشتغل المسح في تطبيق المناديب) ============ */
 
 let handoverId = null;
 
@@ -387,7 +510,7 @@ function renderDashboard() {
       <div class="card empty">
         <div class="empty-icon">${icon('chart')}</div>
         <h3>لا توجد بيانات بعد</h3>
-        <p>تظهر الإحصائيات بعد تسليم أول طلب للمندوب.</p>
+        <p>تظهر الإحصائيات بعد أول طلب يجهز.</p>
       </div>`;
     return;
   }
@@ -397,15 +520,22 @@ function renderDashboard() {
   const from = addDays(today, -(N - 1));
   const to = addDays(today, 1);
   const inRange = ts => ts >= from && ts < to;
+  const readyAt = o => o.times[3];
 
-  const done = allDone.filter(o => inRange(o.times[4]));
+  const done = allDone.filter(o => inRange(readyAt(o)));
+  const picked = done.filter(o => o.stage === 4);
   const active = known.filter(isActive);
-  const doneToday = allDone.filter(o => o.times[4] >= today && o.times[4] < to).length;
+  const doneToday = allDone.filter(o => readyAt(o) >= today && readyAt(o) < to);
   const prepAvg = avg(done.map(o => o.times[3] - o.times[0]));
-  const totalAvg = avg(done.map(o => o.times[4] - o.times[0]));
+  const totalAvg = avg(picked.map(o => o.times[4] - o.times[0]));
   const pieces = done.reduce((s, o) => s + o.items, 0);
-  const readyNow = active.filter(o => o.stage === 3).length;
-  const hotelDone = done.filter(o => o.source === 'hotel').length;
+  const waitingNow = allDone.filter(isWaiting).length;
+
+  // ---- الأرباح ----
+  const money = list => list.reduce((s, o) => s + (o.amount || 0), 0);
+  const income = money(done);
+  const incomeToday = money(doneToday);
+  const unpriced = done.filter(o => o.amount == null).length;
 
   // ---- البطاقات ----
   const tile = (ic, label, value, sub) => `
@@ -418,23 +548,27 @@ function renderDashboard() {
 
   const stats = `
     <div class="stats">
-      ${tile('washer', 'مرات الغسيل (طلبات مكتملة)', done.length, `اليوم: ${doneToday} · منها للفنادق: ${hotelDone}`)}
+      ${tile('tag', 'أرباح الطلبات', `${fmtNum(income)}<small>ر.س</small>`,
+        `اليوم: ${fmtMoney(incomeToday)}${unpriced ? ` · بدون سعر: ${unpriced}` : ''}`)}
+      ${tile('washer', 'مرات الغسيل (طلبات جاهزة)', done.length, `اليوم: ${doneToday.length}`)}
       ${tile('timer', 'متوسط وقت التجهيز', fmtDurHTML(prepAvg), 'من الاستلام حتى يصير جاهزًا')}
       ${tile('hourglass', 'متوسط المدة الكاملة', fmtDurHTML(totalAvg), 'حتى يستلمه المندوب')}
       ${tile('shirt', 'القطع المغسولة', pieces, done.length ? `بمعدل ${Math.round(pieces / done.length)} للطلب` : '—')}
-      ${tile('layers', 'قيد التجهيز الآن', active.length, `جاهز للمندوب: ${readyNow}`)}
+      ${tile('layers', 'قيد التجهيز الآن', active.length, `جاهز بانتظار المندوب: ${waitingNow}`)}
     </div>`;
 
-  // ---- الطلبات يوميًا ----
+  // ---- يوميًا: الطلبات والأرباح ----
   const labelEvery = N <= 7 ? 1 : N <= 30 ? 5 : 15;
-  const daily = [];
+  const days = [];
   for (let i = 0; i < N; i++) {
     const s = addDays(from, i), e = addDays(from, i + 1);
     const d = new Date(s);
     const isToday = s === today;
     const showLabel = (N - 1 - i) % labelEvery === 0;
-    daily.push({
-      value: done.filter(o => o.times[4] >= s && o.times[4] < e).length,
+    const list = done.filter(o => readyAt(o) >= s && readyAt(o) < e);
+    days.push({
+      count: list.length,
+      income: money(list),
       label: showLabel ? (N <= 7 ? (isToday ? 'اليوم' : WEEKDAYS_SHORT[d.getDay()]) : fmtDate(s)) : '',
       tipLabel: isToday ? `اليوم ${fmtDate(s)}` : `${WEEKDAYS[d.getDay()]} ${fmtDate(s)}`,
     });
@@ -443,60 +577,80 @@ function renderDashboard() {
   // ---- متوسط كل مرحلة ----
   const steps = STEP_NAMES.map((label, i) => ({
     label,
-    value: avg(done.map(o => o.times[i + 1] - o.times[i])),
+    value: avg(done.map(o => o.times[i + 1] - o.times[i]).filter(Number.isFinite)),
   }));
 
   // ---- حسب المندوب ----
   const counts = new Map();
   done.forEach(o => { const a = o.agent || '—'; counts.set(a, (counts.get(a) || 0) + 1); });
-  let agents = [...counts].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
-  if (agents.length > 6) {
-    const rest = agents.slice(5).reduce((s, a) => s + a.value, 0);
-    agents = [...agents.slice(0, 5), { label: 'آخرون', value: rest }];
-  }
+  const agents = topRows([...counts].map(([label, value]) => ({ label, value })));
 
-  const none = '<p class="muted-note">لا توجد طلبات مكتملة في هذه الفترة</p>';
+  // ---- الأرباح حسب العميل ----
+  const byCustomer = new Map();
+  done.filter(o => o.amount != null).forEach(o => byCustomer.set(o.customer, (byCustomer.get(o.customer) || 0) + o.amount));
+  const customers = topRows([...byCustomer].map(([label, value]) => ({ label, value })));
 
-  const dailyCard = chartCard('daily', 'الطلبات المكتملة يوميًا', `آخر ${N} يوم`,
-    columnChart(daily),
-    dataTable(['اليوم', 'الطلبات المكتملة'], daily.map(d => [d.tipLabel, d.value])),
+  const none = '<p class="muted-note">لا توجد طلبات جاهزة في هذه الفترة</p>';
+  const noMoney = `<p class="muted-note">ما فيه طلبات انحسب سعرها في هذه الفترة.${priceItems.length ? '' : ' أضف الأسعار من صفحة «الأسعار».'}</p>`;
+
+  const incomeCard = chartCard('income', 'الأرباح يوميًا', `آخر ${N} يوم · بالريال`,
+    income ? columnChart(days.map(d => ({ value: d.income, label: d.label, tipLabel: d.tipLabel })), fmtMoney) : noMoney,
+    income ? dataTable(['اليوم', 'الأرباح'], days.map(d => [d.tipLabel, fmtMoney(d.income)])) : noMoney,
     'span-2');
 
-  const stagesCard = chartCard('stages', 'متوسط الوقت في كل مرحلة', 'وين يروح الوقت عادةً',
-    done.length ? hbarChart(steps, fmtDur) : none,
-    done.length ? dataTable(['المرحلة', 'متوسط الوقت'], steps.map(s => [s.label, fmtDur(s.value)])) : none);
+  const customersCard = chartCard('customers', 'الأرباح حسب العميل', 'مين أكثر فندق يدخّل',
+    customers.length ? hbarChart(customers, fmtMoney) : noMoney,
+    customers.length ? dataTable(['العميل', 'الأرباح'], customers.map(c => [c.label, fmtMoney(c.value)])) : noMoney);
 
   const agentsCard = chartCard('agents', 'الطلبات حسب المندوب', 'عدد الطلبات التي أحضرها كل مندوب',
     done.length ? hbarChart(agents, v => String(v)) : none,
     done.length ? dataTable(['المندوب', 'عدد الطلبات'], agents.map(a => [a.label, a.value])) : none);
 
-  // ---- آخر الطلبات المكتملة ----
-  const recent = [...done].sort((a, b) => b.times[4] - a.times[4]).slice(0, 6);
+  const dailyCard = chartCard('daily', 'الطلبات الجاهزة يوميًا', `آخر ${N} يوم`,
+    columnChart(days.map(d => ({ value: d.count, label: d.label, tipLabel: d.tipLabel }))),
+    dataTable(['اليوم', 'الطلبات الجاهزة'], days.map(d => [d.tipLabel, d.count])),
+    'span-2');
+
+  const stagesCard = chartCard('stages', 'متوسط الوقت في كل مرحلة', 'وين يروح الوقت عادةً',
+    done.length ? hbarChart(steps, fmtDur) : none,
+    done.length ? dataTable(['المرحلة', 'متوسط الوقت'], steps.map(s => [s.label, fmtDur(s.value)])) : none,
+    'span-2');
+
+  // ---- آخر الطلبات الجاهزة ----
+  const recent = [...done].sort((a, b) => readyAt(b) - readyAt(a)).slice(0, 6);
   const recentCard = `
     <section class="card">
       <header class="card-head">
-        <div><h3>آخر الطلبات المكتملة</h3></div>
+        <div><h3>آخر الطلبات الجاهزة</h3></div>
         <a class="link-btn" href="#history">عرض السجل كاملًا</a>
       </header>
       <div class="card-body flush">
         ${recent.length ? `
           <div class="table-wrap"><table class="table">
-            <thead><tr><th>الطلب</th><th>العميل</th><th>القطع</th><th>وقت التجهيز</th><th>المدة الكاملة</th><th>سُلّم</th></tr></thead>
+            <thead><tr><th>الطلب</th><th>العميل</th><th>القطع</th><th>المبلغ</th><th>وقت التجهيز</th><th>جاهز</th></tr></thead>
             <tbody>${recent.map(o => `
               <tr>
                 <td><span class="pill">#${o.id}</span></td>
                 <td>${esc(o.customer)}</td>
                 <td>${o.items}</td>
+                <td>${o.amount != null ? fmtMoney(o.amount) : '—'}</td>
                 <td>${fmtDur(o.times[3] - o.times[0])}</td>
-                <td>${fmtDur(o.times[4] - o.times[0])}</td>
-                <td>${fmtDateTime(o.times[4])}</td>
+                <td>${fmtDateTime(o.times[3])}</td>
               </tr>`).join('')}
             </tbody>
           </table></div>` : none}
       </div>
     </section>`;
 
-  root.innerHTML = `${stats}<div class="dash-grid">${dailyCard}${stagesCard}${agentsCard}</div>${recentCard}`;
+  root.innerHTML = `${stats}<div class="dash-grid">${incomeCard}${customersCard}${agentsCard}${dailyCard}${stagesCard}</div>${recentCard}`;
+}
+
+// أعلى 5 + «آخرون»
+function topRows(rows) {
+  rows.sort((a, b) => b.value - a.value);
+  if (rows.length <= 6) return rows;
+  const rest = rows.slice(5).reduce((s, a) => s + a.value, 0);
+  return [...rows.slice(0, 5), { label: 'آخرون', value: rest }];
 }
 
 function chartCard(key, title, sub, chartHTML, tableHTML, extraClass = '') {
@@ -523,8 +677,8 @@ function niceScale(max, ticks = 4) {
   return { top: Math.ceil(max / step) * step, step };
 }
 
-// رسم أعمدة (عمود لكل يوم)
-function columnChart(points) {
+// رسم أعمدة (عمود لكل يوم). fmt: صيغة القيمة في التلميح
+function columnChart(points, fmt = ordersText) {
   const max = Math.max(0, ...points.map(p => p.value));
   const { top, step } = niceScale(max);
   const ticks = [];
@@ -534,15 +688,15 @@ function columnChart(points) {
 
   return `
     <div class="colchart">
-      <div class="cc-y" aria-hidden="true">${ticks.map(v => `<span style="bottom:${(v / top) * 100}%">${v}</span>`).join('')}</div>
+      <div class="cc-y" aria-hidden="true">${ticks.map(v => `<span style="bottom:${(v / top) * 100}%">${fmtNum(v)}</span>`).join('')}</div>
       <div class="cc-plot">
         ${ticks.map(v => `<i class="cc-gl${v === 0 ? ' base' : ''}" style="bottom:${(v / top) * 100}%"></i>`).join('')}
         <div class="cc-bars">
           ${points.map((p, i) => `
             <div class="cc-slot" tabindex="0"
-                 data-tip-value="${esc(ordersText(p.value))}" data-tip-label="${esc(p.tipLabel)}"
-                 aria-label="${esc(`${p.tipLabel}: ${ordersText(p.value)}`)}">
-              <div class="cc-bar" style="height:${(p.value / top) * 100}%">${i === peak ? `<span class="cc-cap">${p.value}</span>` : ''}</div>
+                 data-tip-value="${esc(fmt(p.value))}" data-tip-label="${esc(p.tipLabel)}"
+                 aria-label="${esc(`${p.tipLabel}: ${fmt(p.value)}`)}">
+              <div class="cc-bar" style="height:${(p.value / top) * 100}%">${i === peak ? `<span class="cc-cap">${fmtNum(Math.round(p.value))}</span>` : ''}</div>
             </div>`).join('')}
         </div>
       </div>
@@ -561,7 +715,7 @@ function hbarChart(rows, fmt) {
       <div class="hb-row" tabindex="0" data-tip-value="${esc(val)}" data-tip-label="${esc(r.label)}" aria-label="${esc(`${r.label}: ${val}`)}">
         <span class="hb-label" title="${esc(r.label)}">${esc(r.label)}</span>
         <span class="hb-track">
-          <span class="hb-bar" style="width:calc((100% - 84px) * ${p.toFixed(4)})"></span>
+          <span class="hb-bar" style="width:calc((100% - 96px) * ${p.toFixed(4)})"></span>
           <span class="hb-val">${esc(val)}</span>
         </span>
       </div>`;
@@ -630,24 +784,32 @@ document.addEventListener('focusin', e => {
 });
 window.addEventListener('scroll', hideTip, { passive: true });
 
-/* ============ السجل ============ */
+/* ============ السجل (الطلبات الجاهزة) ============ */
 
-// سطر إضافي لطلبات الفنادق: هل وصل للفندق؟
-function hotelDeliveryNote(o) {
-  if (o.source !== 'hotel') return '';
-  return o.deliveredAt
-    ? `<div class="cell-sub">${icon('building')} سُلّم للفندق ${fmtDateTime(o.deliveredAt)}</div>`
-    : `<div class="cell-sub">${icon('truck')} مع المندوب، في الطريق للفندق</div>`;
+function statusCell(o) {
+  if (o.stage === 3) {
+    const sub = o.source === 'hotel' && o.returnDriverId
+      ? `<div class="cell-sub">${icon('truck')} ${esc(o.returnDriverName)} قبل التوصيل</div>` : '';
+    return `<span class="chip">بانتظار المندوب</span>${sub}`;
+  }
+  const hotelNote = o.source !== 'hotel' ? ''
+    : o.deliveredAt
+      ? `<div class="cell-sub">${icon('building')} سُلّم للفندق ${fmtDateTime(o.deliveredAt)}</div>`
+      : `<div class="cell-sub">${icon('truck')} في الطريق للفندق</div>`;
+  return `<div>استلمه ${esc(o.pickupAgent || '—')}</div><div class="cell-sub">${fmtDateTime(o.times[4])}</div>${hotelNote}`;
 }
 
 function renderHistory() {
   const all = orders.filter(isDone);
+  const waiting = all.filter(isWaiting).length;
   $('#historySub').textContent = all.length
-    ? `عدد الطلبات المكتملة: ${all.length}`
-    : 'لا توجد طلبات مكتملة بعد';
+    ? `بانتظار المندوب: ${waiting} · استلمها المندوب: ${all.length - waiting}`
+    : 'لا توجد طلبات جاهزة بعد';
 
   const q = norm(state.histSearch);
-  const list = all.filter(o => matches(o, q)).sort((a, b) => b.times[4] - a.times[4]);
+  // اللي بانتظار المندوب أول، وبعدها الأحدث
+  const list = all.filter(o => matches(o, q))
+    .sort((a, b) => (a.stage - b.stage) || (b.times[3] - a.times[3]));
   const LIMIT = 200;
   const body = $('#historyBody');
 
@@ -656,7 +818,7 @@ function renderHistory() {
       <div class="empty">
         <div class="empty-icon">${icon('clock')}</div>
         <h3>السجل فارغ</h3>
-        <p>كل طلب يُسلَّم للمندوب يظهر هنا مع أوقاته.</p>
+        <p>كل طلب يجهز وتنطبع فاتورته يظهر هنا، لين يستلمه المندوب.</p>
       </div>`;
     return;
   }
@@ -668,27 +830,25 @@ function renderHistory() {
   body.innerHTML = `
     <div class="table-wrap"><table class="table">
       <thead><tr>
-        <th>الطلب</th><th>العميل</th><th>القطع</th><th>أحضره</th><th>استلمه</th>
-        <th>الاستلام</th><th>التسليم</th><th>وقت التجهيز</th><th>المدة الكاملة</th><th></th>
+        <th>الطلب</th><th>العميل</th><th>القطع</th><th>المبلغ</th><th>أحضره</th>
+        <th>جاهز</th><th>وقت التجهيز</th><th>الحالة</th><th></th>
       </tr></thead>
       <tbody>${list.slice(0, LIMIT).map(o => `
         <tr data-id="${o.id}">
           <td><span class="pill">#${o.id}</span></td>
-          <td>
-            <div>${esc(o.customer)}</div>
-            ${o.phone ? `<div class="cell-sub"><span dir="ltr">${esc(o.phone)}</span></div>` : ''}
-            ${hotelDeliveryNote(o)}
-          </td>
+          <td>${esc(o.customer)}</td>
           <td>${o.items}</td>
+          <td>${o.amount != null ? fmtMoney(o.amount) : '—'}</td>
           <td>${esc(o.agent || '—')}</td>
-          <td>${esc(o.pickupAgent || '—')}</td>
-          <td>${fmtDateTime(o.times[0])}</td>
-          <td>${fmtDateTime(o.times[4])}</td>
+          <td>${fmtDateTime(o.times[3])}</td>
           <td>${fmtDur(o.times[3] - o.times[0])}</td>
-          <td>${fmtDur(o.times[4] - o.times[0])}</td>
+          <td>${statusCell(o)}</td>
           <td><div class="cell-actions">
-            <button class="icon-btn" data-hist="back" title="إرجاع إلى «جاهز للمندوب»" aria-label="إرجاع إلى جاهز للمندوب">${icon('undo')}</button>
-            <button class="icon-btn" data-hist="delete" title="حذف" aria-label="حذف الطلب">${icon('trash')}</button>
+            <button class="icon-btn" data-hist="print" title="طباعة الفاتورة مرة ثانية" aria-label="طباعة الفاتورة">${icon('printer')}</button>
+            ${o.stage === 3 ? `
+              <button class="icon-btn" data-hist="handover" title="سلّم للمندوب يدويًا" aria-label="سلّم للمندوب">${icon('truck')}</button>
+              ${priceItems.length ? `<button class="icon-btn" data-hist="lines" title="القطع والسعر" aria-label="القطع والسعر">${icon('tag')}</button>` : ''}` : ''}
+            <button class="icon-btn" data-hist="back" title="${o.stage === 3 ? 'إرجاع إلى «كوي وتغليف»' : 'إرجاع إلى «بانتظار المندوب»'}" aria-label="إرجاع مرحلة">${icon('undo')}</button>
           </div></td>
         </tr>`).join('')}
       </tbody>
@@ -701,10 +861,13 @@ $('#historyBody').addEventListener('click', e => {
   if (!btn) return;
   const o = findOrder(Number(btn.closest('[data-id]').dataset.id));
   if (!o) return;
-  if (btn.dataset.hist === 'back') {
-    run(btn, () => rpc(db, 'admin_back', { p_id: o.id, p_from: 4 }), x => `الطلب #${x.id} رجع إلى «جاهز للمندوب»`);
-  } else {
-    deleteOrder(o);
+  const act = btn.dataset.hist;
+  if (act === 'print') printInvoice(o);
+  else if (act === 'handover') openHandover(o);
+  else if (act === 'lines') openLines(o, 'edit');
+  else if (act === 'back') {
+    run(btn, () => rpc(db, 'admin_back', { p_id: o.id, p_from: o.stage }),
+      x => `الطلب #${x.id} رجع إلى «${STAGES[x.stage].name}»`);
   }
 });
 
@@ -712,16 +875,18 @@ $('#historySearch').addEventListener('input', e => { state.histSearch = e.target
 
 // تصدير السجل كملف CSV يفتح في Excel
 $('#btnExport').addEventListener('click', () => {
-  const done = orders.filter(isDone).sort((a, b) => a.times[4] - b.times[4]);
-  if (!done.length) { toast('لا توجد طلبات مكتملة للتصدير'); return; }
+  const done = orders.filter(isDone).sort((a, b) => a.times[3] - b.times[3]);
+  if (!done.length) { toast('لا توجد طلبات جاهزة للتصدير'); return; }
 
   const iso = ts => { if (!ts) return ''; const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-  const head = ['رقم الطلب', 'النوع', 'العميل', 'الجوال', 'عدد القطع', 'المندوب (أحضره)', 'المندوب (استلمه)',
-    'وقت الاستلام', 'جاهز في', 'وقت التسليم', 'سُلّم للفندق في', 'وقت التجهيز (دقيقة)', 'المدة الكاملة (دقيقة)', 'ملاحظات'];
+  const head = ['رقم الطلب', 'النوع', 'العميل', 'عدد القطع', 'تفاصيل القطع', 'المبلغ (ر.س)', 'المندوب (أحضره)', 'المندوب (استلمه)',
+    'وقت الاستلام', 'جاهز في', 'استلمه المندوب في', 'سُلّم للفندق في', 'وقت التجهيز (دقيقة)', 'ملاحظات'];
   const rows = done.map(o => [
-    o.id, o.source === 'hotel' ? 'فندق' : 'حضوري', o.customer, o.phone, o.items, o.agent, o.pickupAgent,
+    o.id, o.source === 'hotel' ? 'فندق' : 'حضوري', o.customer, o.items,
+    (o.lines || []).map(l => `${l.name} × ${l.qty}`).join('، '), o.amount ?? '',
+    o.agent, o.pickupAgent,
     iso(o.times[0]), iso(o.times[3]), iso(o.times[4]), iso(o.deliveredAt),
-    Math.round((o.times[3] - o.times[0]) / MIN), Math.round((o.times[4] - o.times[0]) / MIN), o.notes,
+    Math.round((o.times[3] - o.times[0]) / MIN), o.notes,
   ]);
   const cell = c => {
     let s = String(c ?? '');
@@ -739,6 +904,91 @@ $('#btnExport').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
+/* ============ الأسعار ============ */
+
+function renderPrices() {
+  const body = $('#pricesBody');
+  if (!priceItems.length) {
+    body.innerHTML = `
+      <div class="empty">
+        <div class="empty-icon">${icon('tag')}</div>
+        <h3>ما فيه أسعار بعد</h3>
+        <p>أضف أنواع القطع وسعر كل نوع (شرشف، منشفة، ثوب…). بعدها لما يوصل طلب تعدّون القطع حسب نوعها، وينحسب مبلغ الطلب والأرباح.</p>
+        <button class="btn btn-primary" data-add-price>${icon('plus')}إضافة نوع</button>
+      </div>`;
+    return;
+  }
+  body.innerHTML = `
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>النوع</th><th>سعر القطعة</th><th></th></tr></thead>
+      <tbody>${priceItems.map(p => `
+        <tr data-pid="${p.id}">
+          <td>${esc(p.name)}</td>
+          <td>${fmtMoney(p.price)}</td>
+          <td><div class="cell-actions">
+            <button class="icon-btn" data-price="edit" title="تعديل" aria-label="تعديل">${icon('edit')}</button>
+            <button class="icon-btn" data-price="delete" title="حذف" aria-label="حذف">${icon('trash')}</button>
+          </div></td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>
+    <p class="table-note">تغيير السعر يطبّق على الطلبات الجاية بس. الطلبات اللي انحسبت قبل تبقى بسعرها.</p>`;
+}
+
+let priceEditing = null;
+
+function openPrice(p = null) {
+  priceEditing = p;
+  const f = $('#formPrice').elements;
+  $('#formPrice').reset();
+  $('#priceTitle').textContent = p ? `تعديل ${p.name}` : 'إضافة نوع';
+  $('#priceError').hidden = true;
+  if (p) { f.name.value = p.name; f.price.value = p.price; }
+  $('#dlgPrice').showModal();
+  f.name.focus();
+}
+
+$('#btnAddPrice').addEventListener('click', () => openPrice());
+$('#pricesBody').addEventListener('click', async e => {
+  if (e.target.closest('[data-add-price]')) { openPrice(); return; }
+  const btn = e.target.closest('[data-price]');
+  if (!btn) return;
+  const p = priceItems.find(x => x.id === Number(btn.closest('[data-pid]').dataset.pid));
+  if (!p) return;
+  if (btn.dataset.price === 'edit') { openPrice(p); return; }
+  const ok = await confirmAsk('حذف النوع', `حذف «${p.name}» من قائمة الأسعار؟ الطلبات اللي انحسبت قبل تبقى زي ما هي.`, 'حذف');
+  if (!ok) return;
+  const { error } = await db.from('price_items').delete().eq('id', p.id);
+  if (error) { toast(errText(error)); return; }
+  priceItems = priceItems.filter(x => x.id !== p.id);
+  renderAll();
+  toast(`تم حذف ${p.name}`);
+});
+
+$('#formPrice').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const err = $('#priceError');
+  const name = f.name.value.trim();
+  const price = toPrice(f.price.value);
+  if (!name) { err.textContent = 'اكتب اسم النوع.'; err.hidden = false; return; }
+  if (!(price >= 0 && price <= 100000)) { err.textContent = 'اكتب السعر بالأرقام، مثل 5 أو 7.50'; err.hidden = false; return; }
+  if (priceItems.some(p => norm(p.name) === norm(name) && p !== priceEditing)) {
+    err.textContent = 'هذا النوع موجود في القائمة.'; err.hidden = false; return;
+  }
+  await busy(e.submitter, async () => {
+    const q = priceEditing
+      ? db.from('price_items').update({ name, price }).eq('id', priceEditing.id)
+      : db.from('price_items').insert({ name, price, sort: priceItems.length });
+    const { error } = await q;
+    if (error) { err.textContent = errText(error); err.hidden = false; return; }
+    await loadPrices().catch(() => {});
+    $('#dlgPrice').close();
+    renderAll();
+    toast(priceEditing ? 'تم حفظ السعر ✓' : `تمت إضافة ${name} ✓`);
+  });
+});
+
 /* ============ الفنادق والمناديب ============ */
 
 // رابط بوابة الفنادق (على الجهاز نفتح الملف مباشرة، وعلى الاستضافة المجلد)
@@ -747,6 +997,8 @@ function hotelPortalUrl() {
   const path = location.protocol === 'file:' ? 'hotel/index.html' : 'hotel/';
   return new URL(path, location.href).href;
 }
+
+function hotelsText(n) { return n === 0 ? 'لا توجد فنادق' : plural(n, ['فندق واحد', 'فندقان', 'فنادق', 'فندقًا']); }
 
 function renderAccounts() {
   const root = $('#accountsBody');
@@ -826,9 +1078,6 @@ function renderAccounts() {
       <div class="card-body flush">${table(drv, 'driver')}</div>
     </section>`;
 }
-
-// عدد الفنادق بصيغة صحيحة
-function hotelsText(n) { return n === 0 ? 'لا توجد فنادق' : plural(n, ['فندق واحد', 'فندقان', 'فنادق', 'فندقًا']); }
 
 $('#page-accounts').addEventListener('click', async e => {
   const nb = e.target.closest('[data-new-account]');
@@ -1062,7 +1311,7 @@ startApp({
     me = profile;
     $('#meName').textContent = profile.name;
     try {
-      await Promise.all([loadAllOrders(), loadProfiles()]);
+      await Promise.all([loadAllOrders(), loadProfiles(), loadPrices()]);
     } catch (e) {
       toast(errText(e));
     }
