@@ -1,31 +1,17 @@
 'use strict';
-
 /* =====================================================
-   مغسلة النقاء — منطق الموقع
-   البيانات تُحفظ في المتصفح (localStorage)
+   لاندريا — صفحة المغسلة
+   البيانات في Supabase وتتحدث لحظيًا بين كل الأجهزة
+   (الأدوات المشتركة في shared/common.js)
    ===================================================== */
 
-const STORE_KEY = 'laundry-orders-v1';
-const MIN = 60 * 1000;
-const HOUR = 60 * MIN;
-const DAY = 24 * HOUR;
-
-// مراحل التجهيز (مختصرة) — كل طلب يمر عليها بالترتيب
-const STAGES = [
-  { name: 'تم الاستلام',  action: 'ابدأ الغسيل',      empty: 'لا توجد طلبات جديدة' },
-  { name: 'قيد الغسيل',   action: 'للكوي والتغليف',   empty: 'لا يوجد شيء في الغسيل' },
-  { name: 'كوي وتغليف',   action: 'جاهز للمندوب',     empty: 'لا يوجد شيء في الكوي' },
-  { name: 'جاهز للمندوب', action: 'سلّم للمندوب',     empty: 'لا توجد طلبات جاهزة' },
-  { name: 'تم التسليم' },
-];
+const OLD_STORE_KEY = 'laundry-orders-v1';            // النسخة القديمة كانت تحفظ في المتصفح
+const IMPORTED_FLAG = 'laundry-orders-v1-imported';
 
 // الفترات بين المراحل (للإحصائيات)
 const STEP_NAMES = ['انتظار قبل الغسيل', 'الغسيل', 'الكوي والتغليف', 'انتظار المندوب'];
 
-const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-const WEEKDAYS_SHORT = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
-
-const PAGES = ['orders', 'dashboard', 'history'];
+const PAGES = ['orders', 'dashboard', 'history', 'accounts'];
 
 // حالة الواجهة
 const state = {
@@ -35,141 +21,84 @@ const state = {
   views: { daily: 'chart', stages: 'chart', agents: 'chart' },
 };
 
-/* ============ أدوات مساعدة ============ */
-
-const $ = (sel, root = document) => root.querySelector(sel);
-const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-
-function esc(value) {
-  return String(value ?? '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]));
-}
-
-// توحيد الحروف العربية للبحث (أ إ آ ← ا، ة ← ه، ى ← ي)
-function norm(s) {
-  return String(s ?? '').toLowerCase()
-    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
-}
-
-// الجمع في العربي: [مفرد، مثنى، جمع 3-10، 11 فأكثر]
-function plural(n, forms) {
-  if (n === 1) return forms[0];
-  if (n === 2) return forms[1];
-  if (n >= 3 && n <= 10) return `${n} ${forms[2]}`;
-  return `${n} ${forms[3]}`;
-}
-const ordersText = n => (n === 0 ? 'لا طلبات' : plural(n, ['طلب واحد', 'طلبان', 'طلبات', 'طلبًا']));
-const piecesText = n => plural(n, ['قطعة واحدة', 'قطعتان', 'قطع', 'قطعة']);
-
-const pad = n => String(n).padStart(2, '0');
-const avg = arr => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : NaN);
-
-function startOfDay(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
-function addDays(ts, n) { const d = new Date(ts); d.setDate(d.getDate() + n); return d.getTime(); }
-
-function fmtTime(ts) {
-  const d = new Date(ts);
-  const h = d.getHours();
-  return `${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? 'ص' : 'م'}`;
-}
-function fmtDate(ts) { const d = new Date(ts); return `${d.getDate()}/${d.getMonth() + 1}`; }
-function fmtDateTime(ts) {
-  const isToday = startOfDay(ts) === startOfDay(Date.now());
-  return `${isToday ? 'اليوم' : fmtDate(ts)} · ${fmtTime(ts)}`;
-}
-
-// تحويل المدة إلى أجزاء: [[2,'س'],[15,'د']]
-function durParts(ms) {
-  if (!Number.isFinite(ms) || ms < 0) return null;
-  const m = Math.round(ms / MIN);
-  if (m < 1) return [];
-  if (m < 60) return [[m, 'د']];
-  const h = Math.floor(m / 60), mm = m % 60;
-  if (h < 24) return mm ? [[h, 'س'], [mm, 'د']] : [[h, 'س']];
-  const d = Math.floor(h / 24), hh = h % 24;
-  return hh ? [[d, 'ي'], [hh, 'س']] : [[d, 'ي']];
-}
-function fmtDur(ms) {
-  const p = durParts(ms);
-  if (p === null) return '—';
-  if (!p.length) return 'أقل من دقيقة';
-  return p.map(([n, u]) => `${n} ${u}`).join(' ');
-}
-function fmtDurHTML(ms) {
-  const p = durParts(ms);
-  if (p === null) return '—';
-  if (!p.length) return '0<small>د</small>';
-  return p.map(([n, u]) => `${n}<small>${u}</small>`).join(' ');
-}
-
-/* ============ الأيقونات ============ */
-
-const ICONS = {
-  washer: '<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><circle cx="12" cy="13.5" r="4.8"/><path d="M8 6.5h.01M11 6.5h.01M10 14.5c1.2-.9 2.8.9 4 0"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
-  chart: '<path d="M3 20h18M6 16v-5M11 16V6M16 16v-8"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
-  shirt: '<path d="M8.5 3 4 5.5 2.5 10l3 1.2V21h13v-9.8l3-1.2L20 5.5 15.5 3a3.5 3.5 0 0 1-7 0z"/>',
-  truck: '<path d="M2.5 6.5h11v10h-11zM13.5 9.5h4l3 3v4h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>',
-  undo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
-  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  check: '<path d="m5 12 5 5 9-10"/>',
-  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
-  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
-  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/>',
-  hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 6 10 9s-10 4-10 9M17 3c0 5-10 6-10 9s10 4 10 9"/>',
-  layers: '<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>',
-  spinner: '<path d="M21 12a9 9 0 1 1-6.2-8.6"/><path d="M21 4v5h-5"/>',
-};
-function icon(name) {
-  return `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
-}
+const db = makeClient('admin');
+let me = null;          // حساب المغسلة الحالي
+let orders = [];        // كل الطلبات
+let profiles = [];      // حسابات الفنادق والمناديب
+let lastSync = 0;       // آخر updated_at وصلنا
+let lastFull = 0;       // آخر تحميل كامل
 
 /* ============ البيانات ============ */
 
-let orders = loadOrders();
-
-function loadOrders() {
-  try {
-    const data = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-}
-function saveOrders() {
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(orders));
-  } catch {
-    toast('تعذّر حفظ البيانات في المتصفح');
-  }
-}
-
-const nextId = () => orders.reduce((m, o) => Math.max(m, o.id), 1000) + 1;
 const findOrder = id => orders.find(o => o.id === id);
+const inLaundry = o => o.stage != null;                     // وصل المغسلة
+const isActive = o => o.stage != null && o.stage < 4;       // قيد التجهيز
+const isDone = o => o.stage === 4;                          // سُلّم للمندوب
+const isIncoming = o => o.source === 'hotel' && o.stage == null && !o.cancelledAt;
+const drivers = () => profiles.filter(p => p.role === 'driver');
+
+function upsertRows(rows) {
+  for (const r of rows) {
+    const o = rowToOrder(r);
+    const i = orders.findIndex(x => x.id === o.id);
+    if (i === -1) orders.push(o); else orders[i] = o;
+    if (o.updatedAt > lastSync) lastSync = o.updatedAt;
+  }
+}
+
+async function loadAllOrders() {
+  const all = [];
+  const size = 1000;
+  for (let from = 0; ; from += size) {
+    const { data, error } = await db.from('orders').select('*').order('id').range(from, from + size - 1);
+    if (error) throw error;
+    all.push(...data);
+    if (data.length < size) break;
+  }
+  orders = [];
+  lastSync = 0;
+  upsertRows(all);
+  lastFull = Date.now();
+}
+
+// نجيب بس اللي تغيّر من آخر مرة (والتحميل الكامل كل 10 دقائق عشان المحذوف من أجهزة ثانية)
+async function syncOrders() {
+  if (Date.now() - lastFull > 10 * MIN) { await loadAllOrders(); return; }
+  const since = new Date((lastSync || Date.now()) - 15 * 1000).toISOString();
+  const { data, error } = await db.from('orders').select('*').gte('updated_at', since).order('updated_at');
+  if (error) throw error;
+  upsertRows(data);
+}
+
+async function loadProfiles() {
+  const { data, error } = await db.from('profiles').select('*').order('created_at');
+  if (error) throw error;
+  profiles = data;
+}
+
+// تنفيذ إجراء على الطلب: يعطّل الزر، يحدّث الطلب، ويعرض رسالة
+function run(btn, fn, okMsg) {
+  return busy(btn, async () => {
+    try {
+      const row = await fn();
+      if (row && row.id) upsertRows([row]);
+      renderAll();
+      if (okMsg) toast(typeof okMsg === 'function' ? okMsg(rowToOrder(row)) : okMsg);
+      return row || true;
+    } catch (e) {
+      toast(errText(e));
+      if (['STALE', 'BAD_STATE'].includes(errCode(e))) {
+        await syncOrders().catch(() => {});
+        renderAll();
+      }
+      return null;
+    }
+  });
+}
 
 function matches(o, q) {
   if (!q) return true;
-  return norm(`${o.id} #${o.id} ${o.customer} ${o.phone} ${o.agent} ${o.pickupAgent || ''}`).includes(q);
-}
-
-function addOrder(data) {
-  const o = { id: nextId(), ...data, stage: 0, times: [Date.now()] };
-  orders.push(o);
-  saveOrders();
-  return o;
-}
-function advance(o) {
-  o.stage += 1;
-  o.times[o.stage] = Date.now();
-}
-function goBack(o) {
-  o.stage -= 1;
-  o.times = o.times.slice(0, o.stage + 1);
-  delete o.pickupAgent;
+  return norm(`${o.id} #${o.id} ${o.customer} ${o.phone} ${o.agent} ${o.pickupAgent} ${o.returnDriverName}`).includes(q);
 }
 
 /* ============ التنقل بين الصفحات ============ */
@@ -186,6 +115,7 @@ function route() {
   hideTip();
   renderAll();
   window.scrollTo(0, 0);
+  if (page === 'accounts') loadProfiles().then(renderAccounts).catch(e => toast(errText(e)));
 }
 
 function renderAll() {
@@ -193,15 +123,18 @@ function renderAll() {
   const page = currentPage();
   if (page === 'orders') renderBoard();
   else if (page === 'dashboard') renderDashboard();
-  else renderHistory();
+  else if (page === 'history') renderHistory();
+  else renderAccounts();
 }
 
 // الأشياء المشتركة: عدد الطلبات في القائمة + أسماء المناديب للاقتراح
 function updateChrome() {
-  const active = orders.filter(o => o.stage < 4);
-  $('#navActiveCount').textContent = active.length;
+  $('#navActiveCount').textContent = orders.filter(o => isActive(o) || isIncoming(o)).length;
 
-  const agents = [...new Set(orders.flatMap(o => [o.agent, o.pickupAgent]).filter(Boolean))];
+  const agents = [...new Set([
+    ...drivers().filter(d => d.active).map(d => d.name),
+    ...orders.flatMap(o => [o.agent, o.pickupAgent]),
+  ].filter(Boolean))];
   const list = $('#agentList');
   list.replaceChildren(...agents.map(a => { const op = document.createElement('option'); op.value = a; return op; }));
 }
@@ -209,16 +142,18 @@ function updateChrome() {
 /* ============ صفحة الطلبات (المراحل) ============ */
 
 function renderBoard() {
-  const all = orders.filter(o => o.stage < 4);
+  const all = orders.filter(isActive);
+  const incoming = orders.filter(isIncoming);
   const ready = all.filter(o => o.stage === 3).length;
-  $('#ordersSub').textContent = all.length
-    ? `قيد التجهيز الآن: ${all.length} · جاهز بانتظار المندوب: ${ready}`
+  $('#ordersSub').textContent = all.length || incoming.length
+    ? `قيد التجهيز الآن: ${all.length} · جاهز بانتظار المندوب: ${ready}${incoming.length ? ` · في الطريق من الفنادق: ${incoming.length}` : ''}`
     : 'لا توجد طلبات حالية. اضغط «طلب جديد» عند وصول المندوب.';
 
   const q = norm(state.search);
-  const active = all.filter(o => matches(o, q));
   const now = Date.now();
+  renderIncoming(incoming.filter(o => matches(o, q)), incoming.length);
 
+  const active = all.filter(o => matches(o, q));
   $('#board').innerHTML = STAGES.slice(0, 4).map((stage, i) => {
     const list = active.filter(o => o.stage === i).sort((a, b) => a.times[i] - b.times[i]);
     const body = list.length
@@ -236,21 +171,31 @@ function renderBoard() {
   }).join('');
 }
 
+const hotelChip = () => `<span class="chip">${icon('building')}فندق</span>`;
+
 function orderCard(o, now) {
   const s = o.stage;
+  const hotel = o.source === 'hotel';
+  let trip = '';
+  if (hotel && s === 3) {
+    trip = o.returnDriverId
+      ? `<div class="oc-trip">${icon('truck')}المندوب ${esc(o.returnDriverName)} قبل التوصيل وجاي يستلمه</div>`
+      : `<div class="oc-trip">${icon('clock')}ظاهر للمناديب، بانتظار مندوب يوصله للفندق</div>`;
+  }
   return `
     <article class="order-card" data-id="${o.id}">
       <div class="oc-top">
-        <span class="oc-id">#${o.id}</span>
+        <span class="oc-tags"><span class="oc-id">#${o.id}</span>${hotel ? hotelChip() : ''}</span>
         <span title="وقت الاستلام: ${esc(fmtDateTime(o.times[0]))}">منذ ${fmtDur(now - o.times[0])}</span>
       </div>
       <div class="oc-name">${esc(o.customer)}</div>
       ${o.phone ? `<div class="oc-phone"><span dir="ltr">${esc(o.phone)}</span></div>` : ''}
       <div class="oc-meta">
         <span>${icon('shirt')}${piecesText(o.items)}</span>
-        <span>${icon('truck')}${esc(o.agent)}</span>
+        ${o.agent ? `<span>${icon('truck')}${esc(o.agent)}</span>` : ''}
       </div>
       ${o.notes ? `<div class="oc-notes">${esc(o.notes)}</div>` : ''}
+      ${trip}
       <div class="oc-progress" role="img" aria-label="المرحلة ${s + 1} من 4">
         ${[0, 1, 2, 3].map(i => `<span class="${i <= s ? 'on' : ''}"></span>`).join('')}
       </div>
@@ -263,7 +208,7 @@ function orderCard(o, now) {
     </article>`;
 }
 
-$('#board').addEventListener('click', async e => {
+$('#board').addEventListener('click', e => {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const o = findOrder(Number(btn.closest('[data-id]').dataset.id));
@@ -271,32 +216,87 @@ $('#board').addEventListener('click', async e => {
 
   if (btn.dataset.act === 'next') {
     if (o.stage === 3) { openHandover(o); return; }
-    advance(o);
-    saveOrders();
-    renderAll();
-    toast(`الطلب #${o.id} ← ${STAGES[o.stage].name}`);
+    run(btn, () => rpc(db, 'admin_advance', { p_id: o.id, p_from: o.stage }),
+      x => `الطلب #${x.id} ← ${STAGES[x.stage].name}`);
   } else if (btn.dataset.act === 'back') {
-    goBack(o);
-    saveOrders();
-    renderAll();
-    toast(`تم إرجاع الطلب #${o.id} إلى «${STAGES[o.stage].name}»`);
+    run(btn, () => rpc(db, 'admin_back', { p_id: o.id, p_from: o.stage }),
+      x => `تم إرجاع الطلب #${x.id} إلى «${STAGES[x.stage].name}»`);
   } else if (btn.dataset.act === 'delete') {
-    await deleteOrder(o);
+    deleteOrder(o);
   }
 });
 
 async function deleteOrder(o) {
   const ok = await confirmAsk('حذف الطلب', `هل تريد حذف الطلب #${o.id} (${o.customer})؟ لا يمكن التراجع عن هذا.`, 'حذف');
   if (!ok) return;
-  orders = orders.filter(x => x !== o);
-  saveOrders();
+  const { error } = await db.from('orders').delete().eq('id', o.id);
+  if (error) { toast(errText(error)); return; }
+  orders = orders.filter(x => x.id !== o.id);
   renderAll();
   toast(`تم حذف الطلب #${o.id}`);
 }
 
 $('#orderSearch').addEventListener('input', e => { state.search = e.target.value; renderBoard(); });
 
-/* ============ طلب جديد ============ */
+/* ============ طلبات الفنادق قبل وصولها للمغسلة ============ */
+
+function renderIncoming(list, total) {
+  const box = $('#incoming');
+  box.hidden = !total;
+  if (!total) { box.innerHTML = ''; return; }
+  list.sort((a, b) => a.requestedAt - b.requestedAt);
+  box.innerHTML = `
+    <header class="incoming-head">
+      ${icon('building')}
+      <h2>طلبات الفنادق قبل وصولها للمغسلة</h2>
+      <span class="col-count">${list.length}</span>
+    </header>
+    <div class="incoming-list">
+      ${list.length ? list.map(incomingCard).join('') : '<div class="col-empty">لا توجد نتائج</div>'}
+    </div>`;
+}
+
+function incomingCard(o) {
+  const st = tripStatus(o);
+  const line = {
+    requested: `${icon('clock')}بانتظار مندوب يقبل الطلب · ${ago(o.requestedAt)}`,
+    to_hotel: `${icon('truck')}${esc(o.agent)} قبل الطلب وفي الطريق للفندق`,
+    to_laundry: `${icon('truck')}${esc(o.agent)} استلم الغسيل وجاي للمغسلة`,
+  }[st];
+  return `
+    <article class="order-card" data-id="${o.id}">
+      <div class="oc-top">
+        <span class="oc-tags"><span class="oc-id">#${o.id}</span>${hotelChip()}</span>
+        <span>${fmtDateTime(o.requestedAt)}</span>
+      </div>
+      <div class="oc-name">${esc(o.customer)}</div>
+      <div class="oc-meta">
+        <span>${icon('shirt')}${piecesText(o.items)}</span>
+        ${o.phone ? `<span>${icon('phone')}<span dir="ltr">${esc(o.phone)}</span></span>` : ''}
+      </div>
+      ${o.notes ? `<div class="oc-notes">${esc(o.notes)}</div>` : ''}
+      <div class="oc-trip">${line}</div>
+      <div class="oc-actions">
+        <button class="btn ${st === 'to_laundry' ? 'btn-primary' : 'btn-light'} btn-sm" data-inc="receive">${icon('check')}وصل المغسلة</button>
+        ${st !== 'to_laundry' ? `<button class="icon-btn" data-inc="cancel" title="إلغاء الطلب" aria-label="إلغاء الطلب">${icon('x')}</button>` : ''}
+      </div>
+    </article>`;
+}
+
+$('#incoming').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-inc]');
+  if (!btn) return;
+  const o = findOrder(Number(btn.closest('[data-id]').dataset.id));
+  if (!o) return;
+  if (btn.dataset.inc === 'receive') {
+    run(btn, () => rpc(db, 'receive_at_laundry', { p_id: o.id }), x => `الطلب #${x.id} وصل المغسلة ← ${STAGES[0].name}`);
+  } else {
+    const ok = await confirmAsk('إلغاء طلب الفندق', `إلغاء الطلب #${o.id} من ${o.customer}؟ بيختفي من عند المناديب، والفندق بيشوفه ملغي.`, 'إلغاء الطلب');
+    if (ok) run(null, () => rpc(db, 'admin_cancel', { p_id: o.id }), `تم إلغاء الطلب #${o.id}`);
+  }
+});
+
+/* ============ طلب جديد (حضوري) ============ */
 
 function openNew() {
   const form = $('#formNew');
@@ -307,87 +307,87 @@ function openNew() {
 }
 $('#btnNewOrder').addEventListener('click', openNew);
 
-$('#formNew').addEventListener('submit', e => {
+$('#formNew').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target.elements;
   const data = {
-    customer: f.customer.value.trim(),
-    phone: f.phone.value.trim(),
-    agent: f.agent.value.trim(),
-    items: parseInt(f.items.value, 10),
-    notes: f.notes.value.trim(),
+    p_customer: f.customer.value.trim(),
+    p_phone: normDigits(f.phone.value).trim(),
+    p_agent: f.agent.value.trim(),
+    p_items: toInt(f.items.value),
+    p_notes: f.notes.value.trim(),
   };
-  if (!data.customer || !data.agent || !(data.items >= 1)) {
-    const err = $('#newError');
+  const err = $('#newError');
+  if (!data.p_customer || !data.p_agent || !(data.p_items >= 1 && data.p_items <= 9999)) {
     err.textContent = 'فضلاً عبّئ اسم العميل واسم المندوب وعدد القطع.';
     err.hidden = false;
     return;
   }
-  const o = addOrder(data);
+  const row = await run(e.submitter, () => rpc(db, 'admin_create_order', data), x => `تم تسجيل الطلب #${x.id} ✓`);
+  if (!row) return;
   $('#dlgNew').close();
   if (currentPage() !== 'orders') location.hash = '#orders';
-  else renderAll();
-  toast(`تم تسجيل الطلب #${o.id} ✓`);
 });
 
 /* ============ التسليم للمندوب ============ */
 
-let handoverOrder = null;
+let handoverId = null;
 
 function openHandover(o) {
-  handoverOrder = o;
+  handoverId = o.id;
+  const hotel = o.source === 'hotel';
+  const f = $('#formHandover').elements;
   $('#handoverInfo').textContent = `الطلب #${o.id} — ${o.customer} · ${piecesText(o.items)}`;
-  const input = $('#formHandover').elements.pickup;
-  input.value = o.agent;
+  $('#handoverNameField').hidden = hotel;
+  $('#handoverDriverField').hidden = !hotel;
+  $('#handoverError').hidden = true;
+  if (hotel) {
+    const list = drivers().filter(d => d.active || d.id === o.returnDriverId);
+    f.driver.innerHTML = '<option value="">— اختر المندوب —</option>'
+      + list.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+    f.driver.value = o.returnDriverId || '';
+  } else {
+    f.pickup.value = o.agent;
+  }
   $('#dlgHandover').showModal();
-  input.select();
+  if (hotel) f.driver.focus(); else f.pickup.select();
 }
 
-$('#formHandover').addEventListener('submit', e => {
+$('#formHandover').addEventListener('submit', async e => {
   e.preventDefault();
-  const name = e.target.elements.pickup.value.trim();
-  const o = handoverOrder;
-  if (!name || !o) return;
-  o.pickupAgent = name;
-  advance(o);
-  saveOrders();
-  $('#dlgHandover').close();
-  handoverOrder = null;
-  renderAll();
-  toast(`تم تسليم الطلب #${o.id} للمندوب ${name} ✓`);
+  const o = findOrder(handoverId);
+  if (!o) return;
+  const f = e.target.elements;
+  const hotel = o.source === 'hotel';
+  const args = hotel
+    ? { p_id: o.id, p_driver: f.driver.value || null }
+    : { p_id: o.id, p_name: f.pickup.value.trim() };
+  if (hotel ? !args.p_driver : !args.p_name) {
+    const err = $('#handoverError');
+    err.textContent = hotel ? 'اختر المندوب اللي استلم الطلب.' : 'اكتب اسم المندوب المستلم.';
+    err.hidden = false;
+    return;
+  }
+  const row = await run(e.submitter, () => rpc(db, 'admin_handover', args),
+    x => `تم تسليم الطلب #${x.id} للمندوب ${x.pickupAgent} ✓`);
+  if (row) $('#dlgHandover').close();
 });
-
-/* ============ نافذة التأكيد ============ */
-
-function confirmAsk(title, text, okLabel = 'تأكيد') {
-  const dlg = $('#dlgConfirm');
-  $('#confirmTitle').textContent = title;
-  $('#confirmText').textContent = text;
-  $('#confirmOk').textContent = okLabel;
-  dlg.returnValue = '';
-  dlg.showModal();
-  return new Promise(resolve => {
-    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
-  });
-}
-
-$$('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
 /* ============ لوحة الإحصائيات ============ */
 
 function renderDashboard() {
   hideTip();
   const root = $('#dashBody');
-  const allDone = orders.filter(o => o.stage === 4);
-  $('#dashFilters').hidden = !orders.length;
+  const known = orders.filter(inLaundry);
+  const allDone = known.filter(isDone);
+  $('#dashFilters').hidden = !known.length;
 
-  if (!orders.length) {
+  if (!known.length) {
     root.innerHTML = `
       <div class="card empty">
         <div class="empty-icon">${icon('chart')}</div>
         <h3>لا توجد بيانات بعد</h3>
-        <p>تظهر الإحصائيات بعد تسليم أول طلب للمندوب. يمكنك تجربة الموقع الآن ببيانات تجريبية.</p>
-        <button class="btn btn-primary" data-demo>تحميل بيانات تجريبية</button>
+        <p>تظهر الإحصائيات بعد تسليم أول طلب للمندوب.</p>
       </div>`;
     return;
   }
@@ -399,12 +399,13 @@ function renderDashboard() {
   const inRange = ts => ts >= from && ts < to;
 
   const done = allDone.filter(o => inRange(o.times[4]));
-  const active = orders.filter(o => o.stage < 4);
+  const active = known.filter(isActive);
   const doneToday = allDone.filter(o => o.times[4] >= today && o.times[4] < to).length;
   const prepAvg = avg(done.map(o => o.times[3] - o.times[0]));
   const totalAvg = avg(done.map(o => o.times[4] - o.times[0]));
   const pieces = done.reduce((s, o) => s + o.items, 0);
   const readyNow = active.filter(o => o.stage === 3).length;
+  const hotelDone = done.filter(o => o.source === 'hotel').length;
 
   // ---- البطاقات ----
   const tile = (ic, label, value, sub) => `
@@ -417,7 +418,7 @@ function renderDashboard() {
 
   const stats = `
     <div class="stats">
-      ${tile('washer', 'مرات الغسيل (طلبات مكتملة)', done.length, `اليوم: ${doneToday}`)}
+      ${tile('washer', 'مرات الغسيل (طلبات مكتملة)', done.length, `اليوم: ${doneToday} · منها للفنادق: ${hotelDone}`)}
       ${tile('timer', 'متوسط وقت التجهيز', fmtDurHTML(prepAvg), 'من الاستلام حتى يصير جاهزًا')}
       ${tile('hourglass', 'متوسط المدة الكاملة', fmtDurHTML(totalAvg), 'حتى يستلمه المندوب')}
       ${tile('shirt', 'القطع المغسولة', pieces, done.length ? `بمعدل ${Math.round(pieces / done.length)} للطلب` : '—')}
@@ -447,7 +448,7 @@ function renderDashboard() {
 
   // ---- حسب المندوب ----
   const counts = new Map();
-  done.forEach(o => counts.set(o.agent, (counts.get(o.agent) || 0) + 1));
+  done.forEach(o => { const a = o.agent || '—'; counts.set(a, (counts.get(a) || 0) + 1); });
   let agents = [...counts].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
   if (agents.length > 6) {
     const rest = agents.slice(5).reduce((s, a) => s + a.value, 0);
@@ -631,8 +632,16 @@ window.addEventListener('scroll', hideTip, { passive: true });
 
 /* ============ السجل ============ */
 
+// سطر إضافي لطلبات الفنادق: هل وصل للفندق؟
+function hotelDeliveryNote(o) {
+  if (o.source !== 'hotel') return '';
+  return o.deliveredAt
+    ? `<div class="cell-sub">${icon('building')} سُلّم للفندق ${fmtDateTime(o.deliveredAt)}</div>`
+    : `<div class="cell-sub">${icon('truck')} مع المندوب، في الطريق للفندق</div>`;
+}
+
 function renderHistory() {
-  const all = orders.filter(o => o.stage === 4);
+  const all = orders.filter(isDone);
   $('#historySub').textContent = all.length
     ? `عدد الطلبات المكتملة: ${all.length}`
     : 'لا توجد طلبات مكتملة بعد';
@@ -668,9 +677,10 @@ function renderHistory() {
           <td>
             <div>${esc(o.customer)}</div>
             ${o.phone ? `<div class="cell-sub"><span dir="ltr">${esc(o.phone)}</span></div>` : ''}
+            ${hotelDeliveryNote(o)}
           </td>
           <td>${o.items}</td>
-          <td>${esc(o.agent)}</td>
+          <td>${esc(o.agent || '—')}</td>
           <td>${esc(o.pickupAgent || '—')}</td>
           <td>${fmtDateTime(o.times[0])}</td>
           <td>${fmtDateTime(o.times[4])}</td>
@@ -686,18 +696,15 @@ function renderHistory() {
     ${list.length > LIMIT ? `<p class="table-note">يظهر أحدث ${LIMIT} طلب من ${list.length}. استخدم البحث أو التصدير لرؤية الباقي.</p>` : ''}`;
 }
 
-$('#historyBody').addEventListener('click', async e => {
+$('#historyBody').addEventListener('click', e => {
   const btn = e.target.closest('[data-hist]');
   if (!btn) return;
   const o = findOrder(Number(btn.closest('[data-id]').dataset.id));
   if (!o) return;
   if (btn.dataset.hist === 'back') {
-    goBack(o);
-    saveOrders();
-    renderAll();
-    toast(`الطلب #${o.id} رجع إلى «جاهز للمندوب»`);
+    run(btn, () => rpc(db, 'admin_back', { p_id: o.id, p_from: 4 }), x => `الطلب #${x.id} رجع إلى «جاهز للمندوب»`);
   } else {
-    await deleteOrder(o);
+    deleteOrder(o);
   }
 });
 
@@ -705,16 +712,16 @@ $('#historySearch').addEventListener('input', e => { state.histSearch = e.target
 
 // تصدير السجل كملف CSV يفتح في Excel
 $('#btnExport').addEventListener('click', () => {
-  const done = orders.filter(o => o.stage === 4).sort((a, b) => a.times[4] - b.times[4]);
+  const done = orders.filter(isDone).sort((a, b) => a.times[4] - b.times[4]);
   if (!done.length) { toast('لا توجد طلبات مكتملة للتصدير'); return; }
 
-  const iso = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-  const head = ['رقم الطلب', 'العميل', 'الجوال', 'عدد القطع', 'المندوب (أحضره)', 'المندوب (استلمه)',
-    'وقت الاستلام', 'جاهز في', 'وقت التسليم', 'وقت التجهيز (دقيقة)', 'المدة الكاملة (دقيقة)', 'ملاحظات'];
+  const iso = ts => { if (!ts) return ''; const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const head = ['رقم الطلب', 'النوع', 'العميل', 'الجوال', 'عدد القطع', 'المندوب (أحضره)', 'المندوب (استلمه)',
+    'وقت الاستلام', 'جاهز في', 'وقت التسليم', 'سُلّم للفندق في', 'وقت التجهيز (دقيقة)', 'المدة الكاملة (دقيقة)', 'ملاحظات'];
   const rows = done.map(o => [
-    o.id, o.customer, o.phone, o.items, o.agent, o.pickupAgent || '',
-    iso(o.times[0]), iso(o.times[3]), iso(o.times[4]),
-    Math.round((o.times[3] - o.times[0]) / MIN), Math.round((o.times[4] - o.times[0]) / MIN), o.notes || '',
+    o.id, o.source === 'hotel' ? 'فندق' : 'حضوري', o.customer, o.phone, o.items, o.agent, o.pickupAgent,
+    iso(o.times[0]), iso(o.times[3]), iso(o.times[4]), iso(o.deliveredAt),
+    Math.round((o.times[3] - o.times[0]) / MIN), Math.round((o.times[4] - o.times[0]) / MIN), o.notes,
   ]);
   const cell = c => {
     let s = String(c ?? '');
@@ -732,113 +739,345 @@ $('#btnExport').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
-/* ============ بيانات تجريبية + مسح ============ */
+/* ============ الفنادق والمناديب ============ */
 
-function buildDemoOrders() {
-  const customers = ['فندق الريم', 'مطعم السنبلة', 'عبدالله الحربي', 'نورة القحطاني', 'مستوصف الشفاء',
-    'سارة العتيبي', 'صالون لمسة', 'محمد الدوسري', 'ريم الشمري', 'فيصل المطيري', 'مقهى ركن', 'هند الزهراني'];
-  const agents = ['أحمد', 'خالد', 'يوسف', 'ماجد'];
-  const notes = ['', '', '', '', 'غسيل بارد للقطع الملونة', 'بدون نشا', 'كوي فقط للثياب', 'قطع حساسة'];
-  const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
-  const pick = arr => arr[rnd(0, arr.length - 1)];
-  const now = Date.now();
-  const list = [];
+// رابط صفحة الفنادق/المناديب (على الجهاز نفتح الملف مباشرة، وعلى الاستضافة المجلد)
+function portalUrl(folder) {
+  const path = location.protocol === 'file:' ? `${folder}/index.html` : `${folder}/`;
+  return new URL(path, location.href).href;
+}
 
-  const make = (times, stage) => {
-    const agent = pick(agents);
-    const o = {
-      customer: pick(customers),
-      phone: `05${String(rnd(0, 99999999)).padStart(8, '0')}`,
-      agent,
-      items: rnd(3, 28),
-      notes: pick(notes),
-      stage,
-      times,
-    };
-    if (stage === 4) o.pickupAgent = Math.random() < 0.7 ? agent : pick(agents);
-    list.push(o);
+function renderAccounts() {
+  const root = $('#accountsBody');
+  const hotels = profiles.filter(p => p.role === 'hotel');
+  const drv = drivers();
+  const activeCount = id => orders.filter(o =>
+    !o.cancelledAt && !o.deliveredAt && o.source === 'hotel'
+    && (o.hotelId === id || (o.stage == null && o.pickupDriverId === id) || (o.stage >= 3 && o.returnDriverId === id))).length;
+
+  const actions = p => `
+    <div class="cell-actions">
+      <button class="icon-btn" data-acc="edit" title="تعديل البيانات" aria-label="تعديل البيانات">${icon('edit')}</button>
+      <button class="icon-btn" data-acc="pass" title="كلمة مرور جديدة" aria-label="كلمة مرور جديدة">${icon('key')}</button>
+      <button class="icon-btn" data-acc="toggle" title="${p.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}" aria-label="${p.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}">${icon('power')}</button>
+    </div>`;
+  const status = p => `<span class="status-dot ${p.active ? '' : 'off'}">${p.active ? 'نشط' : 'موقوف'}</span>`;
+
+  const table = (rows, kind) => {
+    if (!rows.length) {
+      return `<div class="empty">
+        <div class="empty-icon">${icon(kind === 'hotel' ? 'building' : 'truck')}</div>
+        <h3>${kind === 'hotel' ? 'لا توجد فنادق بعد' : 'لا يوجد مناديب بعد'}</h3>
+        <p>${kind === 'hotel' ? 'أضف الفندق، وأرسل له الرابط وبيانات الدخول، ويقدر يطلب مندوب من جواله.' : 'أضف المندوب، وأرسل له رابط صفحة المناديب وبيانات الدخول.'}</p>
+        <button class="btn btn-primary" data-new-account="${kind}">${icon('plus')}${kind === 'hotel' ? 'إضافة فندق' : 'إضافة مندوب'}</button>
+      </div>`;
+    }
+    return `
+      <div class="table-wrap"><table class="table">
+        <thead><tr>
+          <th>${kind === 'hotel' ? 'الفندق' : 'المندوب'}</th><th>اسم المستخدم</th><th>الجوال</th>
+          <th>${kind === 'hotel' ? 'طلبات جارية' : 'مهام جارية'}</th><th>الحالة</th><th></th>
+        </tr></thead>
+        <tbody>${rows.map(p => `
+          <tr data-pid="${p.id}" class="${p.active ? '' : 'row-off'}">
+            <td>
+              <div>${esc(p.name)}</div>
+              ${p.address ? `<div class="cell-sub">${esc(p.address)}</div>` : ''}
+            </td>
+            <td><span dir="ltr">${esc(p.username)}</span></td>
+            <td>${p.phone ? `<span dir="ltr">${esc(p.phone)}</span>` : '—'}</td>
+            <td>${activeCount(p.id)}</td>
+            <td>${status(p)}</td>
+            <td>${actions(p)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>`;
   };
 
-  // طلبات مكتملة لآخر 95 يوم
-  for (let d = 95; d >= 0; d--) {
-    const day = addDays(startOfDay(now), -d);
-    const isFriday = new Date(day).getDay() === 5;
-    const n = isFriday ? rnd(0, 2) : rnd(2, 6);
-    for (let k = 0; k < n; k++) {
-      const t0 = day + rnd(8 * 60, 17 * 60) * MIN;
-      const t1 = t0 + rnd(5, 45) * MIN;
-      const t2 = t1 + rnd(40, 95) * MIN;
-      const t3 = t2 + rnd(25, 70) * MIN;
-      const t4 = t3 + rnd(15, 160) * MIN;
-      if (t4 < now - 30 * MIN) make([t0, t1, t2, t3, t4], 4);
+  root.innerHTML = `
+    <section class="card">
+      <header class="card-head">
+        <div><h3>الروابط</h3><p>أرسل الرابط مع بيانات الدخول لكل فندق أو مندوب.</p></div>
+      </header>
+      <div class="card-body links">
+        <div class="copy-row">
+          <span class="lbl">بوابة الفنادق</span>
+          <code>${esc(portalUrl('hotel'))}</code>
+          <button class="btn btn-light btn-sm" data-copy="${esc(portalUrl('hotel'))}">${icon('copy')}نسخ</button>
+        </div>
+        <div class="copy-row">
+          <span class="lbl">صفحة المناديب</span>
+          <code>${esc(portalUrl('driver'))}</code>
+          <button class="btn btn-light btn-sm" data-copy="${esc(portalUrl('driver'))}">${icon('copy')}نسخ</button>
+        </div>
+        <div class="copy-row">
+          <span class="lbl">حسابك</span>
+          <code>${esc(me?.username || '')}</code>
+          <button class="btn btn-light btn-sm" id="btnMyPass">${icon('key')}تغيير كلمة مروري</button>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <header class="card-head">
+        <div><h3>الفنادق</h3><p>${hotelsText(hotels.length)}</p></div>
+      </header>
+      <div class="card-body flush">${table(hotels, 'hotel')}</div>
+    </section>
+    <section class="card">
+      <header class="card-head">
+        <div><h3>المناديب</h3><p>كل مندوب نشط يشوف طلبات الفنادق، وأول واحد يقبل ياخذ الطلب.</p></div>
+      </header>
+      <div class="card-body flush">${table(drv, 'driver')}</div>
+    </section>`;
+}
+
+// عدد الفنادق بصيغة صحيحة
+function hotelsText(n) { return n === 0 ? 'لا توجد فنادق' : plural(n, ['فندق واحد', 'فندقان', 'فنادق', 'فندقًا']); }
+
+$('#page-accounts').addEventListener('click', async e => {
+  const nb = e.target.closest('[data-new-account]');
+  if (nb) { openAccount(nb.dataset.newAccount); return; }
+  const cp = e.target.closest('[data-copy]');
+  if (cp) { copyText(cp.dataset.copy); return; }
+  if (e.target.closest('#btnMyPass')) { openPassword(null); return; }
+
+  const btn = e.target.closest('[data-acc]');
+  if (!btn) return;
+  const p = profiles.find(x => x.id === btn.closest('[data-pid]').dataset.pid);
+  if (!p) return;
+  if (btn.dataset.acc === 'edit') openAccount(p.role, p);
+  else if (btn.dataset.acc === 'pass') openPassword(p);
+  else {
+    if (p.active) {
+      const ok = await confirmAsk('إيقاف الحساب',
+        `إيقاف حساب «${p.name}»؟ ما يقدر يدخل ولا يشوف أي طلب لين تفعّله مرة ثانية.`, 'إيقاف');
+      if (!ok) return;
     }
+    await busy(btn, async () => {
+      try {
+        const res = await manageUsers({ action: 'update', id: p.id, active: !p.active });
+        Object.assign(p, res.profile);
+        renderAccounts();
+        toast(p.active ? `تم تفعيل حساب ${p.name} ✓` : `تم إيقاف حساب ${p.name}`);
+      } catch (ex) { toast(errText(ex)); }
+    });
   }
-
-  // طلبات حالية في مراحل مختلفة: [المرحلة، كم دقيقة لها فيها]
-  [[0, 8], [0, 22], [1, 15], [1, 50], [2, 30], [3, 12], [3, 65]].forEach(([stage, mins]) => {
-    const back = [rnd(10, 30), rnd(45, 80), rnd(25, 50)];
-    const times = [];
-    let t = now - mins * MIN;
-    times[stage] = t;
-    for (let s = stage - 1; s >= 0; s--) { t -= back[s] * MIN; times[s] = t; }
-    make(times, stage);
-  });
-
-  list.sort((a, b) => a.times[0] - b.times[0]);
-  return list.map((o, i) => ({ id: 1001 + i, ...o }));
-}
-
-async function loadDemo() {
-  if (orders.length) {
-    const ok = await confirmAsk('تحميل بيانات تجريبية', 'سيتم استبدال كل البيانات الحالية ببيانات تجريبية. متأكد؟', 'استبدال');
-    if (!ok) return;
-  }
-  orders = buildDemoOrders();
-  saveOrders();
-  renderAll();
-  toast('تم تحميل بيانات تجريبية');
-}
-
-$('#btnDemo').addEventListener('click', loadDemo);
-document.addEventListener('click', e => { if (e.target.closest('[data-demo]')) loadDemo(); });
-
-$('#btnReset').addEventListener('click', async () => {
-  if (!orders.length) { toast('لا توجد بيانات لمسحها'); return; }
-  const ok = await confirmAsk('مسح كل البيانات', 'سيتم حذف كل الطلبات الحالية والسجل نهائيًا. لا يمكن التراجع.', 'مسح الكل');
-  if (!ok) return;
-  orders = [];
-  saveOrders();
-  renderAll();
-  toast('تم مسح كل البيانات');
 });
 
-/* ============ الإشعار السفلي ============ */
-
-let toastTimer;
-function toast(msg) {
-  const el = $('#toast');
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+async function manageUsers(body) {
+  const { data, error } = await db.functions.invoke('manage-users', { body });
+  if (error) {
+    let code = '';
+    try { code = (await error.context.json()).error; } catch { /* لا شيء */ }
+    throw new Error(code || error.message);
+  }
+  return data;
 }
+
+function genPassword() {
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return Array.from(bytes, b => chars[b % chars.length]).join('');
+}
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-gen-pass]');
+  if (g) g.parentElement.querySelector('input').value = genPassword();
+});
+
+// ---- نافذة إضافة / تعديل حساب ----
+let accEditing = null;   // الحساب اللي نعدله (null = جديد)
+let accRole = 'hotel';
+
+function openAccount(role, p = null) {
+  accRole = role;
+  accEditing = p;
+  const form = $('#formAccount');
+  const f = form.elements;
+  form.reset();
+  const isHotel = role === 'hotel';
+  $('#accTitle').textContent = p ? `تعديل ${p.name}` : (isHotel ? 'إضافة فندق' : 'إضافة مندوب');
+  $('#accSub').textContent = p
+    ? `اسم المستخدم: ${p.username}`
+    : (isHotel ? 'الفندق يدخل بهذي البيانات ويطلب مندوب.' : 'المندوب يدخل بهذي البيانات ويشوف طلبات الفنادق.');
+  $('#accNameLabel').textContent = isHotel ? 'اسم الفندق *' : 'اسم المندوب *';
+  $$('[data-create-only]', form).forEach(el => { el.hidden = Boolean(p); });
+  $$('[data-hotel-only]', form).forEach(el => { el.hidden = !isHotel; });
+  $('#accError').hidden = true;
+  $('#accCreds').hidden = true;
+  $('#accFoot').innerHTML = `
+    <button type="button" class="btn btn-light" data-close>إلغاء</button>
+    <button type="submit" class="btn btn-primary">${p ? 'حفظ' : 'إنشاء الحساب'}</button>`;
+  $$('.form-grid', form).forEach(el => { el.hidden = false; });
+  if (p) {
+    f.name.value = p.name;
+    f.phone.value = p.phone || '';
+    f.address.value = p.address || '';
+  } else {
+    f.password.value = genPassword();
+  }
+  $('#dlgAccount').showModal();
+  f.name.focus();
+}
+
+$('#formAccount').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const err = $('#accError');
+  const show = msg => { err.textContent = msg; err.hidden = false; };
+  const body = {
+    name: f.name.value.trim(),
+    phone: normDigits(f.phone.value).trim(),
+  };
+  if (accRole === 'hotel') body.address = f.address.value.trim();
+  if (!body.name) { show(accRole === 'hotel' ? 'اكتب اسم الفندق.' : 'اكتب اسم المندوب.'); return; }
+
+  if (!accEditing) {
+    body.action = 'create';
+    body.role = accRole;
+    body.username = f.username.value.trim().toLowerCase();
+    body.password = f.password.value;
+    if (!/^[a-z0-9._-]{3,32}$/.test(body.username)) { show(ERRORS.BAD_USERNAME); return; }
+    if (body.password.length < 8) { show(ERRORS.BAD_PASSWORD); return; }
+  } else {
+    body.action = 'update';
+    body.id = accEditing.id;
+  }
+
+  await busy(e.submitter, async () => {
+    try {
+      const res = await manageUsers(body);
+      err.hidden = true;
+      if (accEditing) {
+        Object.assign(accEditing, res.profile);
+        renderAccounts();
+        $('#dlgAccount').close();
+        toast('تم حفظ التعديلات ✓');
+        return;
+      }
+      profiles.push(res.profile);
+      renderAccounts();
+      showCredentials(res.profile, body.password);
+    } catch (ex) {
+      show(errText(ex));
+    }
+  });
+});
+
+// بعد إنشاء الحساب: نعرض بيانات الدخول مع زر نسخ رسالة جاهزة
+function showCredentials(p, password) {
+  const url = portalUrl(p.role === 'hotel' ? 'hotel' : 'driver');
+  const msg = `السلام عليكم، هذي بيانات دخول ${p.name} في لاندريا:\nالرابط: ${url}\nاسم المستخدم: ${p.username}\nكلمة المرور: ${password}`;
+  $$('#formAccount .form-grid').forEach(el => { el.hidden = true; });
+  $('#accTitle').textContent = 'تم إنشاء الحساب ✓';
+  $('#accSub').textContent = 'انسخ الرسالة وأرسلها له (واتساب مثلاً). كلمة المرور ما تظهر مرة ثانية.';
+  const box = $('#accCreds');
+  box.textContent = msg;
+  box.hidden = false;
+  $('#accFoot').innerHTML = `
+    <button type="button" class="btn btn-light" data-close>تم</button>
+    <button type="button" class="btn btn-primary" id="btnCopyCreds">${icon('copy')}نسخ الرسالة</button>`;
+  $('#btnCopyCreds').addEventListener('click', () => copyText(msg));
+}
+
+// ---- كلمة مرور جديدة (لحساب، أو لحسابي إذا p = null) ----
+let passFor = null;
+
+function openPassword(p) {
+  passFor = p;
+  const form = $('#formPassword');
+  form.reset();
+  $('#passInfo').textContent = p ? `${p.name} (${p.username}) — بعد الحفظ أرسلها له.` : 'كلمة مرور حسابك أنت (المغسلة).';
+  $('#passError').hidden = true;
+  $('#dlgPassword').showModal();
+  form.elements.password.focus();
+}
+
+$('#formPassword').addEventListener('submit', async e => {
+  e.preventDefault();
+  const password = e.target.elements.password.value;
+  const err = $('#passError');
+  if (password.length < 8) { err.textContent = ERRORS.BAD_PASSWORD; err.hidden = false; return; }
+  await busy(e.submitter, async () => {
+    try {
+      if (passFor) {
+        await manageUsers({ action: 'update', id: passFor.id, password });
+        copyText(`كلمة المرور الجديدة لحساب ${passFor.username}: ${password}`);
+        toast('تم تغيير كلمة المرور ونسخها ✓');
+      } else {
+        const { error } = await db.auth.updateUser({ password });
+        if (error) throw error;
+        toast('تم تغيير كلمة مرورك ✓');
+      }
+      $('#dlgPassword').close();
+    } catch (ex) {
+      err.textContent = errText(ex);
+      err.hidden = false;
+    }
+  });
+});
+
+/* ============ استيراد بيانات النسخة القديمة ============ */
+
+function oldOrders() {
+  try {
+    const d = JSON.parse(localStorage.getItem(OLD_STORE_KEY) || '[]');
+    return Array.isArray(d) ? d : [];
+  } catch { return []; }
+}
+function updateImportBtn() {
+  let done = false;
+  try { done = localStorage.getItem(IMPORTED_FLAG) === '1'; } catch { /* لا شيء */ }
+  $('#btnImport').hidden = done || !oldOrders().length;
+}
+
+$('#btnImport').addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  const list = oldOrders();
+  if (!list.length) return;
+  const ok = await confirmAsk('استيراد الطلبات القديمة',
+    `فيه ${ordersText(list.length)} محفوظة في هذا المتصفح من النسخة السابقة. نرفعها لقاعدة البيانات عشان تظهر في السجل والإحصائيات؟`, 'استيراد');
+  if (!ok) return;
+  await busy(btn, async () => {
+    try {
+      let n = 0;
+      for (let i = 0; i < list.length; i += 500) {
+        n += await rpc(db, 'admin_import_orders', { p_rows: list.slice(i, i + 500) });
+      }
+      try { localStorage.setItem(IMPORTED_FLAG, '1'); } catch { /* لا شيء */ }
+      await loadAllOrders();
+      renderAll();
+      updateImportBtn();
+      toast(n === list.length ? `تم استيراد ${ordersText(n)} ✓` : `تم استيراد ${n} من ${list.length} (الباقي مستورد من قبل أو بياناته ناقصة)`);
+    } catch (ex) { toast(errText(ex)); }
+  });
+});
 
 /* ============ التشغيل ============ */
 
-// إضافة الأيقونات للعناصر الثابتة في الصفحة
-$$('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
+initIcons();
+$('#btnLogout').addEventListener('click', () => signOut(db));
 
-window.addEventListener('hashchange', route);
+startApp({
+  db,
+  role: 'admin',
+  subtitle: 'لوحة المغسلة',
+  onReady: async profile => {
+    me = profile;
+    $('#meName').textContent = profile.name;
+    try {
+      await Promise.all([loadAllOrders(), loadProfiles()]);
+    } catch (e) {
+      toast(errText(e));
+    }
+    window.addEventListener('hashchange', route);
+    route();
+    updateImportBtn();
+    watchChanges(db, async () => { await syncOrders(); renderAll(); });
 
-// لو انفتح الموقع في أكثر من تبويب: نحدّث البيانات
-window.addEventListener('storage', e => {
-  if (e.key === STORE_KEY) { orders = loadOrders(); renderAll(); }
+    // تحديث الأوقات ("منذ ...") كل 30 ثانية
+    setInterval(() => {
+      if (document.querySelector('dialog[open]')) return;
+      if (currentPage() === 'orders') renderBoard();
+    }, 30 * 1000);
+  },
 });
-
-// تحديث الأوقات ("منذ ...") كل 30 ثانية
-setInterval(() => {
-  if (document.querySelector('dialog[open]')) return;
-  if (currentPage() === 'orders') renderBoard();
-}, 30 * 1000);
-
-route();

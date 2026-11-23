@@ -1,0 +1,163 @@
+// =====================================================
+// manage-users — إنشاء وتعديل حسابات الفنادق والمناديب
+// يستخدمه حساب المغسلة (admin) فقط.
+// تسجيل الدخول باسم مستخدم: نحوله داخليًا إلى بريد <username>@laundria.local
+// =====================================================
+import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const EMAIL_DOMAIN = 'laundria.local';
+const ROLES = ['admin', 'hotel', 'driver'];
+const BAN_FOREVER = '876000h';
+
+const sb = createClient(
+  Deno.env.get('SUPABASE_URL')!,
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  { auth: { persistSession: false, autoRefreshToken: false } },
+);
+
+class Fail extends Error {
+  constructor(public code: string, public status = 400) { super(code); }
+}
+
+const reply = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+const clean = (v: unknown, max: number) => {
+  const s = typeof v === 'string' ? v.trim() : '';
+  return s ? s.slice(0, max) : null;
+};
+
+function checkUsername(v: unknown) {
+  const u = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  if (!/^[a-z0-9._-]{3,32}$/.test(u)) throw new Fail('BAD_USERNAME');
+  return u;
+}
+function checkPassword(v: unknown) {
+  if (typeof v !== 'string' || v.length < 8 || v.length > 72) throw new Fail('BAD_PASSWORD');
+  return v;
+}
+
+async function callerProfile(req: Request) {
+  const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!jwt) return null;
+  const { data, error } = await sb.auth.getUser(jwt);
+  if (error || !data.user) return null;
+  const { data: p } = await sb.from('profiles').select('*').eq('id', data.user.id).maybeSingle();
+  return p;
+}
+
+async function createAccount(input: Record<string, unknown>) {
+  const role = String(input.role);
+  if (!ROLES.includes(role)) throw new Fail('BAD_ROLE');
+  const username = checkUsername(input.username);
+  const password = checkPassword(input.password);
+  const name = clean(input.name, 80);
+  if (!name) throw new Fail('MISSING_FIELDS');
+
+  const { data: taken } = await sb.from('profiles').select('id').eq('username', username).maybeSingle();
+  if (taken) throw new Fail('USERNAME_TAKEN');
+
+  const { data, error } = await sb.auth.admin.createUser({
+    email: `${username}@${EMAIL_DOMAIN}`,
+    password,
+    email_confirm: true,
+    app_metadata: { role },
+  });
+  if (error || !data.user) {
+    if (/already|registered|exists/i.test(error?.message || '')) throw new Fail('USERNAME_TAKEN');
+    throw new Fail(`AUTH_ERROR: ${error?.message || 'unknown'}`, 500);
+  }
+
+  const profile = {
+    id: data.user.id,
+    role,
+    username,
+    name,
+    phone: clean(input.phone, 20),
+    address: clean(input.address, 300),
+  };
+  const { data: row, error: e2 } = await sb.from('profiles').insert(profile).select().single();
+  if (e2) {
+    await sb.auth.admin.deleteUser(data.user.id);
+    throw new Fail(`DB_ERROR: ${e2.message}`, 500);
+  }
+  return row;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return reply({ error: 'METHOD' }, 405);
+
+  try {
+    const input = await req.json().catch(() => ({})) as Record<string, unknown>;
+    const action = input.action;
+
+    // ---- أول حساب للمغسلة (مرة وحدة، يحتاج رمز الإعداد) ----
+    if (action === 'bootstrap') {
+      const token = typeof input.token === 'string' ? input.token : '';
+      const { data: ok } = await sb.from('app_setup').select('token').eq('token', token).maybeSingle();
+      if (!token || !ok) throw new Fail('NOT_ALLOWED', 403);
+      const { count } = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'admin');
+      if (count) throw new Fail('NOT_ALLOWED', 403);
+      const row = await createAccount({ ...input, role: 'admin' });
+      await sb.from('app_setup').delete().eq('token', token);
+      return reply({ profile: row });
+    }
+
+    const me = await callerProfile(req);
+    if (!me || me.role !== 'admin' || !me.active) throw new Fail('NOT_ALLOWED', 403);
+
+    // ---- حساب جديد ----
+    if (action === 'create') {
+      if (input.role !== 'hotel' && input.role !== 'driver') throw new Fail('BAD_ROLE');
+      return reply({ profile: await createAccount(input) });
+    }
+
+    // ---- تعديل حساب: البيانات، كلمة المرور، التفعيل ----
+    if (action === 'update') {
+      const id = typeof input.id === 'string' ? input.id : '';
+      const { data: target } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
+      if (!target) throw new Fail('NOT_FOUND', 404);
+
+      const patch: Record<string, unknown> = {};
+      if ('name' in input) {
+        const name = clean(input.name, 80);
+        if (!name) throw new Fail('MISSING_FIELDS');
+        patch.name = name;
+      }
+      if ('phone' in input) patch.phone = clean(input.phone, 20);
+      if ('address' in input) patch.address = clean(input.address, 300);
+      if ('active' in input) {
+        if (target.id === me.id) throw new Fail('CANNOT_DISABLE_SELF');
+        patch.active = Boolean(input.active);
+      }
+
+      const authPatch: Record<string, unknown> = {};
+      if (input.password) authPatch.password = checkPassword(input.password);
+      if ('active' in patch) authPatch.ban_duration = patch.active ? 'none' : BAN_FOREVER;
+      if (Object.keys(authPatch).length) {
+        const { error } = await sb.auth.admin.updateUserById(id, authPatch);
+        if (error) throw new Fail(`AUTH_ERROR: ${error.message}`, 500);
+      }
+
+      let row = target;
+      if (Object.keys(patch).length) {
+        const { data, error } = await sb.from('profiles').update(patch).eq('id', id).select().single();
+        if (error) throw new Fail(`DB_ERROR: ${error.message}`, 500);
+        row = data;
+      }
+      return reply({ profile: row });
+    }
+
+    throw new Fail('BAD_ACTION');
+  } catch (e) {
+    if (e instanceof Fail) return reply({ error: e.code }, e.status);
+    console.error(e);
+    return reply({ error: 'SERVER_ERROR' }, 500);
+  }
+});

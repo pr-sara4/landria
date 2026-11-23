@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>لاندريا</title>
+  <title>لاندريا · المغسلة</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="shared/style.css">
 </head>
-<body>
+<body class="booting">
   <div class="app">
 
     <!-- ============ القائمة الجانبية ============ -->
@@ -28,11 +28,15 @@
         <a href="#orders" data-page="orders" data-icon="clipboard">الطلبات <span class="nav-badge" id="navActiveCount">0</span></a>
         <a href="#dashboard" data-page="dashboard" data-icon="chart">الإحصائيات</a>
         <a href="#history" data-page="history" data-icon="clock">السجل</a>
+        <a href="#accounts" data-page="accounts" data-icon="users">الفنادق والمناديب</a>
       </nav>
 
       <div class="sidebar-foot">
-        <button class="btn-side" id="btnDemo">تحميل بيانات تجريبية</button>
-        <button class="btn-side" id="btnReset">مسح كل البيانات</button>
+        <button class="btn-side" id="btnImport" hidden>استيراد الطلبات القديمة من هذا المتصفح</button>
+        <div class="side-user">
+          <b id="meName"></b>
+          <button type="button" id="btnLogout" data-icon="logout">خروج</button>
+        </div>
       </div>
     </aside>
 
@@ -51,6 +55,7 @@
             </div>
           </div>
         </header>
+        <section class="incoming" id="incoming" hidden aria-label="طلبات الفنادق قبل وصولها"></section>
         <div class="board" id="board"></div>
       </section>
 
@@ -71,7 +76,7 @@
           </div>
         </div>
         <div id="dashBody"></div>
-        <p class="foot-note">الاختصارات: س = ساعة · د = دقيقة · ي = يوم. البيانات محفوظة في هذا المتصفح.</p>
+        <p class="foot-note">الاختصارات: س = ساعة · د = دقيقة · ي = يوم.</p>
       </section>
 
       <!-- ============ صفحة السجل ============ -->
@@ -89,6 +94,21 @@
           </div>
         </header>
         <div class="card" id="historyBody"></div>
+      </section>
+
+      <!-- ============ صفحة الفنادق والمناديب ============ -->
+      <section class="page" id="page-accounts" hidden>
+        <header class="page-head">
+          <div>
+            <h1>الفنادق والمناديب</h1>
+            <p class="page-sub">أنت اللي تنشئ حسابات الفنادق والمناديب. ما أحد يقدر يسجّل من نفسه.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-light" data-new-account="hotel" data-icon="building">إضافة فندق</button>
+            <button class="btn btn-primary" data-new-account="driver" data-icon="truck">إضافة مندوب</button>
+          </div>
+        </header>
+        <div class="acc-grid" id="accountsBody"></div>
       </section>
 
     </main>
@@ -116,7 +136,7 @@
         </label>
         <label class="field">
           <span>عدد القطع *</span>
-          <input name="items" class="input" type="number" min="1" max="999" value="1" required>
+          <input name="items" class="input" type="text" inputmode="numeric" dir="ltr" maxlength="4" value="1" autocomplete="off" required>
         </label>
         <label class="field full">
           <span>ملاحظات</span>
@@ -138,10 +158,15 @@
         <h2>تسليم الطلب للمندوب</h2>
         <p id="handoverInfo"></p>
       </header>
-      <label class="field mt">
+      <label class="field mt" id="handoverNameField">
         <span>اسم المندوب المستلم *</span>
-        <input name="pickup" class="input" list="agentList" required autocomplete="off">
+        <input name="pickup" class="input" list="agentList" autocomplete="off">
       </label>
+      <label class="field mt" id="handoverDriverField">
+        <span>المندوب اللي بيوصله للفندق *</span>
+        <select name="driver" class="input"></select>
+      </label>
+      <p class="form-error" id="handoverError" hidden></p>
       <footer class="dlg-foot">
         <button type="button" class="btn btn-light" data-close>إلغاء</button>
         <button type="submit" class="btn btn-primary" data-icon="check">تأكيد التسليم</button>
@@ -149,16 +174,65 @@
     </form>
   </dialog>
 
-  <!-- ============ نافذة: تأكيد ============ -->
-  <dialog id="dlgConfirm" class="dialog dialog-sm">
-    <form method="dialog">
+  <!-- ============ نافذة: حساب فندق / مندوب ============ -->
+  <dialog id="dlgAccount" class="dialog">
+    <form id="formAccount" method="dialog" novalidate>
       <header class="dlg-head">
-        <h2 id="confirmTitle"></h2>
-        <p id="confirmText"></p>
+        <h2 id="accTitle"></h2>
+        <p id="accSub"></p>
       </header>
+      <div class="form-grid">
+        <label class="field full">
+          <span id="accNameLabel">الاسم *</span>
+          <input name="name" class="input" maxlength="80" autocomplete="off">
+        </label>
+        <label class="field" data-create-only>
+          <span>اسم المستخدم * <span class="field-hint">إنجليزي صغير وأرقام</span></span>
+          <input name="username" class="input" dir="ltr" maxlength="32" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="hotel-rim">
+        </label>
+        <label class="field" data-create-only>
+          <span>كلمة المرور * <span class="field-hint">8 أحرف على الأقل</span></span>
+          <span class="input-row">
+            <input name="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password">
+            <button type="button" class="btn btn-light btn-sm" data-gen-pass>توليد</button>
+          </span>
+        </label>
+        <label class="field">
+          <span>رقم الجوال</span>
+          <input name="phone" class="input" inputmode="tel" dir="ltr" maxlength="20" placeholder="05xxxxxxxx" autocomplete="off">
+        </label>
+        <label class="field full" data-hotel-only>
+          <span>العنوان / الموقع <span class="field-hint">يشوفه المندوب ويفتحه في الخرائط</span></span>
+          <textarea name="address" class="input" rows="2" maxlength="300" placeholder="مثال: الرياض، حي العليا، طريق الملك فهد — المدخل الخلفي"></textarea>
+        </label>
+      </div>
+      <p class="form-error" id="accError" hidden></p>
+      <div class="cred-box" id="accCreds" hidden></div>
+      <footer class="dlg-foot" id="accFoot">
+        <button type="button" class="btn btn-light" data-close>إلغاء</button>
+        <button type="submit" class="btn btn-primary" id="accSubmit">حفظ</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============ نافذة: كلمة مرور جديدة ============ -->
+  <dialog id="dlgPassword" class="dialog dialog-sm">
+    <form id="formPassword" method="dialog" novalidate>
+      <header class="dlg-head">
+        <h2>كلمة مرور جديدة</h2>
+        <p id="passInfo"></p>
+      </header>
+      <label class="field mt">
+        <span>كلمة المرور الجديدة * <span class="field-hint">8 أحرف على الأقل</span></span>
+        <span class="input-row">
+          <input name="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password">
+          <button type="button" class="btn btn-light btn-sm" data-gen-pass>توليد</button>
+        </span>
+      </label>
+      <p class="form-error" id="passError" hidden></p>
       <footer class="dlg-foot">
-        <button value="cancel" class="btn btn-light">إلغاء</button>
-        <button value="ok" class="btn btn-primary" id="confirmOk">تأكيد</button>
+        <button type="button" class="btn btn-light" data-close>إلغاء</button>
+        <button type="submit" class="btn btn-primary">حفظ</button>
       </footer>
     </form>
   </dialog>
@@ -167,6 +241,9 @@
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+  <script src="shared/config.js"></script>
+  <script src="shared/common.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,485 @@
+'use strict';
+/* =====================================================
+   لاندريا — أدوات مشتركة بين صفحة المغسلة والفنادق والمناديب
+   ===================================================== */
+
+const MIN = 60 * 1000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+
+// مراحل التجهيز داخل المغسلة — كل طلب يمر عليها بالترتيب
+const STAGES = [
+  { name: 'تم الاستلام',  action: 'ابدأ الغسيل',      empty: 'لا توجد طلبات جديدة' },
+  { name: 'قيد الغسيل',   action: 'للكوي والتغليف',   empty: 'لا يوجد شيء في الغسيل' },
+  { name: 'كوي وتغليف',   action: 'جاهز للمندوب',     empty: 'لا يوجد شيء في الكوي' },
+  { name: 'جاهز للمندوب', action: 'سلّم للمندوب',     empty: 'لا توجد طلبات جاهزة' },
+  { name: 'تم التسليم' },
+];
+
+const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const WEEKDAYS_SHORT = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+
+/* ============ أدوات مساعدة ============ */
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+// توحيد الحروف العربية للبحث (أ إ آ ← ا، ة ← ه، ى ← ي)
+function norm(s) {
+  return String(s ?? '').toLowerCase()
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+}
+
+// الجمع في العربي: [مفرد، مثنى، جمع 3-10، 11 فأكثر]
+function plural(n, forms) {
+  if (n === 1) return forms[0];
+  if (n === 2) return forms[1];
+  if (n >= 3 && n <= 10) return `${n} ${forms[2]}`;
+  return `${n} ${forms[3]}`;
+}
+const ordersText = n => (n === 0 ? 'لا طلبات' : plural(n, ['طلب واحد', 'طلبان', 'طلبات', 'طلبًا']));
+const piecesText = n => plural(n, ['قطعة واحدة', 'قطعتان', 'قطع', 'قطعة']);
+
+const pad = n => String(n).padStart(2, '0');
+
+// تحويل الأرقام العربية (٠-٩) والفارسية (۰-۹) إلى إنجليزية — كيبورد الجوال العربي يكتبها كذا
+const normDigits = s => String(s ?? '')
+  .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+  .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0));
+// قراءة عدد صحيح من حقل نصي (NaN لو فاضي أو غلط)
+const toInt = s => { const t = normDigits(s).trim(); return /^\d+$/.test(t) ? Number(t) : NaN; };
+
+const avg = arr => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : NaN);
+
+function startOfDay(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function addDays(ts, n) { const d = new Date(ts); d.setDate(d.getDate() + n); return d.getTime(); }
+
+function fmtTime(ts) {
+  const d = new Date(ts);
+  const h = d.getHours();
+  return `${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? 'ص' : 'م'}`;
+}
+function fmtDate(ts) { const d = new Date(ts); return `${d.getDate()}/${d.getMonth() + 1}`; }
+function fmtDateTime(ts) {
+  const isToday = startOfDay(ts) === startOfDay(Date.now());
+  return `${isToday ? 'اليوم' : fmtDate(ts)} · ${fmtTime(ts)}`;
+}
+
+// تحويل المدة إلى أجزاء: [[2,'س'],[15,'د']]
+function durParts(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  const m = Math.round(ms / MIN);
+  if (m < 1) return [];
+  if (m < 60) return [[m, 'د']];
+  const h = Math.floor(m / 60), mm = m % 60;
+  if (h < 24) return mm ? [[h, 'س'], [mm, 'د']] : [[h, 'س']];
+  const d = Math.floor(h / 24), hh = h % 24;
+  return hh ? [[d, 'ي'], [hh, 'س']] : [[d, 'ي']];
+}
+function fmtDur(ms) {
+  const p = durParts(ms);
+  if (p === null) return '—';
+  if (!p.length) return 'أقل من دقيقة';
+  return p.map(([n, u]) => `${n} ${u}`).join(' ');
+}
+function fmtDurHTML(ms) {
+  const p = durParts(ms);
+  if (p === null) return '—';
+  if (!p.length) return '0<small>د</small>';
+  return p.map(([n, u]) => `${n}<small>${u}</small>`).join(' ');
+}
+// "منذ 5 د" — والوقت اللي أقل من دقيقة يصير "الآن"
+function ago(ts) {
+  const p = durParts(Date.now() - ts);
+  return p && p.length ? `منذ ${fmtDur(Date.now() - ts)}` : 'الآن';
+}
+
+// رابط اتصال ورابط خرائط
+const telHref = phone => `tel:${normDigits(phone).replace(/[^\d+]/g, '')}`;
+const mapHref = address => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+
+/* ============ الأيقونات ============ */
+
+const ICONS = {
+  washer: '<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><circle cx="12" cy="13.5" r="4.8"/><path d="M8 6.5h.01M11 6.5h.01M10 14.5c1.2-.9 2.8.9 4 0"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
+  chart: '<path d="M3 20h18M6 16v-5M11 16V6M16 16v-8"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  shirt: '<path d="M8.5 3 4 5.5 2.5 10l3 1.2V21h13v-9.8l3-1.2L20 5.5 15.5 3a3.5 3.5 0 0 1-7 0z"/>',
+  truck: '<path d="M2.5 6.5h11v10h-11zM13.5 9.5h4l3 3v4h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>',
+  undo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/>',
+  hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 6 10 9s-10 4-10 9M17 3c0 5-10 6-10 9s10 4 10 9"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>',
+  spinner: '<path d="M21 12a9 9 0 1 1-6.2-8.6"/><path d="M21 4v5h-5"/>',
+  building: '<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h3a1 1 0 0 1 1 1v11M3 21h18M8 7h4M8 11h4M8 15h4"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+  pin: '<path d="M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  power: '<path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+  upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  bag: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  inbox: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
+};
+function icon(name) {
+  return `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+}
+// إضافة الأيقونات للعناصر الثابتة في الصفحة
+function initIcons(root = document) {
+  $$('[data-icon]', root).forEach(el => {
+    if (!el.firstElementChild?.classList.contains('i')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
+  });
+}
+
+/* ============ الإشعار السفلي ============ */
+
+let toastTimer;
+function toast(msg) {
+  let el = $('#toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.append(el);
+  }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+/* ============ نافذة التأكيد ============ */
+
+function confirmAsk(title, text, okLabel = 'تأكيد') {
+  let dlg = $('#dlgConfirm');
+  if (!dlg) {
+    document.body.insertAdjacentHTML('beforeend', `
+      <dialog id="dlgConfirm" class="dialog dialog-sm">
+        <form method="dialog">
+          <header class="dlg-head"><h2 id="confirmTitle"></h2><p id="confirmText"></p></header>
+          <footer class="dlg-foot">
+            <button value="cancel" class="btn btn-light">رجوع</button>
+            <button value="ok" class="btn btn-primary" id="confirmOk">تأكيد</button>
+          </footer>
+        </form>
+      </dialog>`);
+    dlg = $('#dlgConfirm');
+  }
+  $('#confirmTitle').textContent = title;
+  $('#confirmText').textContent = text;
+  $('#confirmOk').textContent = okLabel;
+  dlg.returnValue = '';
+  dlg.showModal();
+  return new Promise(resolve => {
+    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
+  });
+}
+
+// أزرار الإغلاق داخل النوافذ
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-close]');
+  if (b) b.closest('dialog')?.close();
+});
+
+// تعطيل الزر أثناء الطلب عشان ما ينضغط مرتين
+async function busy(btn, fn) {
+  if (btn?.disabled) return undefined;
+  if (btn) btn.disabled = true;
+  try { return await fn(); } finally { if (btn) btn.disabled = false; }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const t = document.createElement('textarea');
+    t.value = text;
+    t.style.position = 'fixed';
+    t.style.opacity = '0';
+    document.body.append(t);
+    t.select();
+    document.execCommand('copy');
+    t.remove();
+  }
+  toast('تم النسخ ✓');
+}
+
+/* =====================================================
+   الاتصال بقاعدة البيانات
+   ===================================================== */
+
+const EMAIL_DOMAIN = 'laundria.local';
+const ROLE_NAMES = { admin: 'المغسلة', hotel: 'فندق', driver: 'مندوب' };
+
+// كل صفحة لها جلسة دخول مستقلة، عشان تقدر تفتح صفحة المغسلة والمندوب على نفس الجهاز
+function makeClient(app) {
+  const cfg = window.LAUNDRIA_CONFIG;
+  return window.supabase.createClient(cfg.url, cfg.key, {
+    auth: { storageKey: `laundria-${app}`, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  });
+}
+
+const ERRORS = {
+  NOT_ALLOWED: 'ما عندك صلاحية لهذا الإجراء',
+  ORDER_TAKEN: 'سبقك مندوب ثاني وقبل هذا الطلب',
+  CANNOT_CANCEL: 'ما يمكن إلغاء الطلب بعد ما استلمه المندوب',
+  CANNOT_RELEASE: 'ما يمكن التراجع عن هذا الطلب الحين',
+  BAD_STATE: 'حالة الطلب تغيّرت. تم تحديث البيانات',
+  STALE: 'الطلب تغيّر من جهاز ثاني. تم تحديث البيانات',
+  BAD_ITEMS: 'عدد القطع لازم يكون من 1 إلى 9999',
+  MISSING_FIELDS: 'فضلاً عبّئ الحقول المطلوبة',
+  BAD_DRIVER: 'اختر مندوب من المناديب المسجلين',
+  BAD_USERNAME: 'اسم المستخدم: حروف إنجليزية صغيرة وأرقام فقط، من 3 إلى 32',
+  BAD_PASSWORD: 'كلمة المرور لازم تكون 8 أحرف على الأقل',
+  USERNAME_TAKEN: 'اسم المستخدم مأخوذ، اختر اسم ثاني',
+  CANNOT_DISABLE_SELF: 'ما تقدر توقف حسابك أنت',
+  NOT_FOUND: 'الحساب غير موجود',
+  BAD_ROLE: 'نوع الحساب غير صحيح',
+};
+function errCode(e) {
+  const m = String(e?.message || e || '');
+  return Object.keys(ERRORS).find(k => m.includes(k)) || '';
+}
+function errText(e) {
+  const code = errCode(e);
+  if (code) return ERRORS[code];
+  const m = String(e?.message || e || '');
+  if (/invalid login credentials/i.test(m)) return 'اسم المستخدم أو كلمة المرور غير صحيحة';
+  if (/banned/i.test(m)) return 'هذا الحساب موقوف. تواصل مع المغسلة';
+  if (/failed to fetch|networkerror|network request|load failed/i.test(m)) return 'تعذّر الاتصال بالإنترنت. حاول مرة ثانية';
+  console.error(e);
+  return 'صار خطأ غير متوقع. حاول مرة ثانية';
+}
+
+// استدعاء دالة في قاعدة البيانات — يرمي خطأ لو فشلت
+async function rpc(db, name, args) {
+  const { data, error } = await db.rpc(name, args);
+  if (error) throw error;
+  return data;
+}
+
+const tsOf = v => (v ? Date.parse(v) : null);
+
+// تحويل صف قاعدة البيانات لشكل الطلب المستخدم في الصفحات
+function rowToOrder(r) {
+  return {
+    id: r.id,
+    source: r.source,
+    customer: r.customer,
+    phone: r.phone || '',
+    address: r.address || '',
+    agent: r.agent || '',
+    pickupAgent: r.pickup_agent || '',
+    items: r.items,
+    notes: r.notes || '',
+    stage: r.stage,
+    times: (r.times || []).map(t => Date.parse(t)),
+    hotelId: r.hotel_id,
+    requestedAt: tsOf(r.requested_at),
+    pickupDriverId: r.pickup_driver_id,
+    pickupDriverPhone: r.pickup_driver_phone || '',
+    pickupAcceptedAt: tsOf(r.pickup_accepted_at),
+    collectedAt: tsOf(r.collected_at),
+    returnDriverId: r.return_driver_id,
+    returnDriverName: r.return_driver_name || '',
+    returnDriverPhone: r.return_driver_phone || '',
+    returnAcceptedAt: tsOf(r.return_accepted_at),
+    deliveredAt: tsOf(r.delivered_at),
+    cancelledAt: tsOf(r.cancelled_at),
+    createdAt: tsOf(r.created_at),
+    updatedAt: tsOf(r.updated_at),
+  };
+}
+
+// حالة رحلة طلب الفندق
+function tripStatus(o) {
+  if (o.cancelledAt) return 'cancelled';
+  if (o.stage == null) return !o.pickupDriverId ? 'requested' : !o.collectedAt ? 'to_hotel' : 'to_laundry';
+  if (o.stage < 3) return 'washing';
+  if (o.stage === 3) return o.returnDriverId ? 'return_assigned' : 'ready';
+  return o.deliveredAt ? 'delivered' : 'out';
+}
+
+// الاستماع للتغييرات: إشارة لحظية + تحديث احتياطي كل 45 ثانية + عند الرجوع للصفحة
+function watchChanges(db, onChange) {
+  let running = false, again = false, timer = null;
+  const run = async () => {
+    if (running) { again = true; return; }
+    running = true;
+    try { await onChange(); } catch (e) { console.warn('sync', e); } finally {
+      running = false;
+      if (again) { again = false; run(); }
+    }
+  };
+  const fire = () => { clearTimeout(timer); timer = setTimeout(run, 250); };
+
+  db.channel('live-ping')
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'live_ping' }, fire)
+    .subscribe(status => { if (status === 'SUBSCRIBED') fire(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fire(); });
+  window.addEventListener('online', fire);
+  setInterval(() => { if (!document.hidden) fire(); }, 45 * 1000);
+  return fire;
+}
+
+/* ============ تسجيل الدخول ============ */
+
+async function loadProfile(db, uid) {
+  const { data, error } = await db.from('profiles').select('*').eq('id', uid).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+// يعرض شاشة الدخول لين يدخل حساب بالدور المطلوب، ثم ينادي onReady(profile)
+async function startApp({ db, role, subtitle, onReady }) {
+  document.body.classList.add('booting');
+  // لو انتهت الجلسة أو انسحبت (مثلاً الحساب انوقف) نرجع لشاشة الدخول
+  let ready = false;
+  db.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT' && ready) location.reload(); });
+  const done = onReady;
+  onReady = p => { ready = true; done(p); };
+  let note = '';
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    if (session) {
+      const p = await loadProfile(db, session.user.id);
+      if (p && p.role === role && p.active) {
+        document.body.classList.remove('booting');
+        onReady(p);
+        return;
+      }
+      note = p && p.role !== role
+        ? `هذا حساب ${ROLE_NAMES[p.role]}، وهذي صفحة ${ROLE_NAMES[role]}.`
+        : 'انتهت الجلسة. سجّل دخول مرة ثانية.';
+      await db.auth.signOut({ scope: 'local' });
+    }
+  } catch (e) {
+    note = errText(e);
+  }
+  showLogin({ db, role, subtitle, note, onReady });
+}
+
+function showLogin({ db, role, subtitle, note, onReady }) {
+  const wrap = document.createElement('div');
+  wrap.className = 'auth';
+  wrap.innerHTML = `
+    <form class="auth-card" novalidate>
+      <div class="auth-logo">${icon('washer')}</div>
+      <h1>لاندريا</h1>
+      <p class="auth-sub">${esc(subtitle)}</p>
+      <label class="field">
+        <span>اسم المستخدم</span>
+        <input name="username" class="input" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </label>
+      <label class="field">
+        <span>كلمة المرور</span>
+        <input name="password" type="password" class="input" dir="ltr" autocomplete="current-password" required>
+      </label>
+      <p class="form-error" ${note ? '' : 'hidden'}>${esc(note)}</p>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">دخول</button>
+      <p class="auth-help">الحساب تنشئه لك المغسلة. إذا نسيت كلمة المرور تواصل معهم.</p>
+    </form>`;
+  document.body.append(wrap);
+  document.body.classList.remove('booting');
+  document.body.classList.add('locked');
+  const form = $('form', wrap);
+  const err = $('.form-error', wrap);
+  form.elements.username.focus();
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('button[type=submit]', form);
+    const user = form.elements.username.value.trim().toLowerCase();
+    const pass = form.elements.password.value;
+    if (!user || !pass) {
+      err.textContent = 'اكتب اسم المستخدم وكلمة المرور';
+      err.hidden = false;
+      return;
+    }
+    await busy(btn, async () => {
+      btn.textContent = 'جاري الدخول…';
+      try {
+        const email = user.includes('@') ? user : `${user}@${EMAIL_DOMAIN}`;
+        const { data, error } = await db.auth.signInWithPassword({ email, password: pass });
+        if (error) throw error;
+        const p = await loadProfile(db, data.user.id);
+        if (!p || !p.active) {
+          await db.auth.signOut({ scope: 'local' });
+          throw new Error('banned');
+        }
+        if (p.role !== role) {
+          await db.auth.signOut({ scope: 'local' });
+          throw new Error(`ROLE:${p.role}`);
+        }
+        wrap.remove();
+        document.body.classList.remove('locked');
+        onReady(p);
+      } catch (ex) {
+        const m = String(ex?.message || '');
+        err.textContent = m.startsWith('ROLE:')
+          ? `هذا حساب ${ROLE_NAMES[m.slice(5)] || ''}، وهذي صفحة ${ROLE_NAMES[role]}.`
+          : errText(ex);
+        err.hidden = false;
+      } finally {
+        btn.textContent = 'دخول';
+      }
+    });
+  });
+}
+
+async function signOut(db) {
+  await db.auth.signOut({ scope: 'local' });
+  location.reload();
+}
+
+/* ============ تنبيه صوتي (للمندوب) ============ */
+
+let audioCtx = null;
+document.addEventListener('pointerdown', () => {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch { /* المتصفح ما يدعم الصوت */ }
+}, { passive: true });
+
+function beep() {
+  try {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const t = audioCtx.currentTime;
+    [0, 0.22].forEach((delay, i) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.value = i ? 1046 : 784;
+      g.gain.setValueAtTime(0.0001, t + delay);
+      g.gain.exponentialRampToValueAtTime(0.25, t + delay + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + delay + 0.18);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t + delay);
+      o.stop(t + delay + 0.2);
+    });
+  } catch { /* تجاهل */ }
+  if (navigator.vibrate) navigator.vibrate([180, 80, 180]);
+}
