@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>لاندريا</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+
+    <!-- ============ القائمة الجانبية ============ -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo" data-icon="washer"></div>
+        <div>
+          <div class="brand-name">لاندريا</div>
+          <div class="brand-sub">إدارة طلبات المناديب</div>
+        </div>
+      </div>
+
+      <button class="btn-new" id="btnNewOrder" data-icon="plus">طلب جديد</button>
+
+      <nav class="nav" aria-label="التنقل">
+        <a href="#orders" data-page="orders" data-icon="clipboard">الطلبات <span class="nav-badge" id="navActiveCount">0</span></a>
+        <a href="#dashboard" data-page="dashboard" data-icon="chart">الإحصائيات</a>
+        <a href="#history" data-page="history" data-icon="clock">السجل</a>
+      </nav>
+
+      <div class="sidebar-foot">
+        <button class="btn-side" id="btnDemo">تحميل بيانات تجريبية</button>
+        <button class="btn-side" id="btnReset">مسح كل البيانات</button>
+      </div>
+    </aside>
+
+    <main class="main">
+
+      <!-- ============ صفحة الطلبات الحالية ============ -->
+      <section class="page" id="page-orders" hidden>
+        <header class="page-head">
+          <div>
+            <h1>الطلبات الحالية</h1>
+            <p class="page-sub" id="ordersSub"></p>
+          </div>
+          <div class="head-actions">
+            <div class="search-box" data-icon="search">
+              <input type="search" id="orderSearch" class="input" placeholder="ابحث برقم الطلب أو اسم العميل أو المندوب">
+            </div>
+          </div>
+        </header>
+        <div class="board" id="board"></div>
+      </section>
+
+      <!-- ============ صفحة الإحصائيات ============ -->
+      <section class="page" id="page-dashboard" hidden>
+        <header class="page-head">
+          <div>
+            <h1>لوحة الإحصائيات</h1>
+            <p class="page-sub">كم مرة غسلنا، وكم ياخذ الطلب عادةً من وقت.</p>
+          </div>
+        </header>
+        <div class="filters" id="dashFilters">
+          <span class="filters-label">الفترة</span>
+          <div class="seg" id="rangeSeg" role="group" aria-label="الفترة الزمنية">
+            <button type="button" data-range="7" class="active">آخر 7 أيام</button>
+            <button type="button" data-range="30">آخر 30 يوم</button>
+            <button type="button" data-range="90">آخر 90 يوم</button>
+          </div>
+        </div>
+        <div id="dashBody"></div>
+        <p class="foot-note">الاختصارات: س = ساعة · د = دقيقة · ي = يوم. البيانات محفوظة في هذا المتصفح.</p>
+      </section>
+
+      <!-- ============ صفحة السجل ============ -->
+      <section class="page" id="page-history" hidden>
+        <header class="page-head">
+          <div>
+            <h1>سجل الطلبات المكتملة</h1>
+            <p class="page-sub" id="historySub"></p>
+          </div>
+          <div class="head-actions">
+            <div class="search-box" data-icon="search">
+              <input type="search" id="historySearch" class="input" placeholder="بحث في السجل">
+            </div>
+            <button class="btn btn-light" id="btnExport" data-icon="download">تصدير Excel</button>
+          </div>
+        </header>
+        <div class="card" id="historyBody"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ============ نافذة: طلب جديد ============ -->
+  <dialog id="dlgNew" class="dialog">
+    <form id="formNew" method="dialog">
+      <header class="dlg-head">
+        <h2>طلب جديد</h2>
+        <p>سجّل الأغراض التي أحضرها المندوب.</p>
+      </header>
+      <div class="form-grid">
+        <label class="field">
+          <span>اسم العميل *</span>
+          <input name="customer" class="input" required autocomplete="off">
+        </label>
+        <label class="field">
+          <span>رقم الجوال</span>
+          <input name="phone" class="input" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>اسم المندوب *</span>
+          <input name="agent" class="input" list="agentList" required autocomplete="off">
+        </label>
+        <label class="field">
+          <span>عدد القطع *</span>
+          <input name="items" class="input" type="number" min="1" max="999" value="1" required>
+        </label>
+        <label class="field full">
+          <span>ملاحظات</span>
+          <textarea name="notes" class="input" rows="2" placeholder="مثال: غسيل بارد، بدون نشا"></textarea>
+        </label>
+      </div>
+      <p class="form-error" id="newError" hidden></p>
+      <footer class="dlg-foot">
+        <button type="button" class="btn btn-light" data-close>إلغاء</button>
+        <button type="submit" class="btn btn-primary">تسجيل الطلب</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============ نافذة: تسليم للمندوب ============ -->
+  <dialog id="dlgHandover" class="dialog dialog-sm">
+    <form id="formHandover" method="dialog">
+      <header class="dlg-head">
+        <h2>تسليم الطلب للمندوب</h2>
+        <p id="handoverInfo"></p>
+      </header>
+      <label class="field mt">
+        <span>اسم المندوب المستلم *</span>
+        <input name="pickup" class="input" list="agentList" required autocomplete="off">
+      </label>
+      <footer class="dlg-foot">
+        <button type="button" class="btn btn-light" data-close>إلغاء</button>
+        <button type="submit" class="btn btn-primary" data-icon="check">تأكيد التسليم</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============ نافذة: تأكيد ============ -->
+  <dialog id="dlgConfirm" class="dialog dialog-sm">
+    <form method="dialog">
+      <header class="dlg-head">
+        <h2 id="confirmTitle"></h2>
+        <p id="confirmText"></p>
+      </header>
+      <footer class="dlg-foot">
+        <button value="cancel" class="btn btn-light">إلغاء</button>
+        <button value="ok" class="btn btn-primary" id="confirmOk">تأكيد</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <datalist id="agentList"></datalist>
+  <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
