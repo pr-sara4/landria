@@ -100,9 +100,8 @@ function ago(ts) {
   return p && p.length ? `منذ ${fmtDur(Date.now() - ts)}` : 'الآن';
 }
 
-// رابط اتصال ورابط خرائط
+// رابط اتصال
 const telHref = phone => `tel:${normDigits(phone).replace(/[^\d+]/g, '')}`;
-const mapHref = address => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
 /* ============ الأيقونات ============ */
 
@@ -454,7 +453,7 @@ async function signOut(db) {
   location.reload();
 }
 
-/* ============ تنبيه صوتي (للمندوب) ============ */
+/* ============ تنبيه صوتي (لما تتغير حالة طلب الفندق) ============ */
 
 let audioCtx = null;
 document.addEventListener('pointerdown', () => {

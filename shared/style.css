@@ -634,7 +634,7 @@ tr.row-off td { color: var(--ink-3); }
 .input-row { display: flex; gap: 8px; }
 .input-row .input { flex: 1; min-width: 0; }
 
-/* ============ صفحات الجوال (الفندق والمندوب) ============ */
+/* ============ صفحات الجوال (بوابة الفنادق) ============ */
 .shell { min-height: 100vh; }
 .topbar {
   position: sticky; top: 0; z-index: 20;
@@ -683,8 +683,6 @@ tr.row-off td { color: var(--ink-3); }
   background: #fff;
   box-shadow: var(--shadow);
 }
-.task.fresh { animation: fresh 1.6s ease-out; }
-@keyframes fresh { from { box-shadow: 0 0 0 4px var(--blue-300); } to { box-shadow: var(--shadow); } }
 .task-top { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-3); }
 .task-top .when { margin-inline-start: auto; white-space: nowrap; }
 .task-name { margin-top: 10px; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
@@ -745,38 +743,6 @@ tr.row-off td { color: var(--ink-3); }
 .mini-row .grow { flex: 1; min-width: 0; }
 .mini-row .grow b { display: block; font-weight: 600; }
 .mini-row .grow small { display: block; color: var(--ink-3); font-size: 12.5px; }
-
-/* تبويبات المندوب */
-.tabs {
-  position: sticky; top: 64px; z-index: 10;
-  display: flex; gap: 6px;
-  margin-bottom: 14px;
-  padding: 4px;
-  border-radius: 12px;
-  background: #e3ebf7;
-}
-.tabs button {
-  flex: 1;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 10px;
-  border: 0; border-radius: 9px;
-  background: transparent; color: var(--ink-2);
-  font-weight: 600;
-  cursor: pointer;
-}
-.tabs button.active { background: #fff; color: var(--blue-800); box-shadow: 0 1px 3px rgba(23, 37, 84, .12); }
-.tabs .col-count { margin: 0; background: var(--blue-100); color: var(--blue-800); }
-.tabs button.active .col-count { background: var(--blue-700); color: #fff; }
-.today-note { margin: 0 0 14px; color: var(--ink-2); font-size: 13.5px; }
-.sound-tip {
-  display: flex; align-items: center; gap: 8px;
-  margin-bottom: 14px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: var(--blue-50); color: var(--blue-900);
-  font-size: 13px;
-}
-.sound-tip .i { flex: none; }
 
 @media (max-width: 640px) {
   .incoming-list { grid-template-columns: minmax(0, 1fr); }

@@ -741,9 +741,10 @@ $('#btnExport').addEventListener('click', () => {
 
 /* ============ الفنادق والمناديب ============ */
 
-// رابط صفحة الفنادق/المناديب (على الجهاز نفتح الملف مباشرة، وعلى الاستضافة المجلد)
-function portalUrl(folder) {
-  const path = location.protocol === 'file:' ? `${folder}/index.html` : `${folder}/`;
+// رابط بوابة الفنادق (على الجهاز نفتح الملف مباشرة، وعلى الاستضافة المجلد)
+// المناديب ما لهم رابط هنا: بيكون لهم تطبيق منفصل يدخلون فيه بنفس الحسابات
+function hotelPortalUrl() {
+  const path = location.protocol === 'file:' ? 'hotel/index.html' : 'hotel/';
   return new URL(path, location.href).href;
 }
 
@@ -768,7 +769,7 @@ function renderAccounts() {
       return `<div class="empty">
         <div class="empty-icon">${icon(kind === 'hotel' ? 'building' : 'truck')}</div>
         <h3>${kind === 'hotel' ? 'لا توجد فنادق بعد' : 'لا يوجد مناديب بعد'}</h3>
-        <p>${kind === 'hotel' ? 'أضف الفندق، وأرسل له الرابط وبيانات الدخول، ويقدر يطلب مندوب من جواله.' : 'أضف المندوب، وأرسل له رابط صفحة المناديب وبيانات الدخول.'}</p>
+        <p>${kind === 'hotel' ? 'أضف الفندق، وأرسل له الرابط وبيانات الدخول، ويقدر يطلب مندوب من جواله.' : 'أضف المندوب، وأرسل له بيانات الدخول لتطبيق المناديب.'}</p>
         <button class="btn btn-primary" data-new-account="${kind}">${icon('plus')}${kind === 'hotel' ? 'إضافة فندق' : 'إضافة مندوب'}</button>
       </div>`;
     }
@@ -797,18 +798,13 @@ function renderAccounts() {
   root.innerHTML = `
     <section class="card">
       <header class="card-head">
-        <div><h3>الروابط</h3><p>أرسل الرابط مع بيانات الدخول لكل فندق أو مندوب.</p></div>
+        <div><h3>الروابط</h3><p>أرسل رابط البوابة مع بيانات الدخول لكل فندق.</p></div>
       </header>
       <div class="card-body links">
         <div class="copy-row">
           <span class="lbl">بوابة الفنادق</span>
-          <code>${esc(portalUrl('hotel'))}</code>
-          <button class="btn btn-light btn-sm" data-copy="${esc(portalUrl('hotel'))}">${icon('copy')}نسخ</button>
-        </div>
-        <div class="copy-row">
-          <span class="lbl">صفحة المناديب</span>
-          <code>${esc(portalUrl('driver'))}</code>
-          <button class="btn btn-light btn-sm" data-copy="${esc(portalUrl('driver'))}">${icon('copy')}نسخ</button>
+          <code>${esc(hotelPortalUrl())}</code>
+          <button class="btn btn-light btn-sm" data-copy="${esc(hotelPortalUrl())}">${icon('copy')}نسخ</button>
         </div>
         <div class="copy-row">
           <span class="lbl">حسابك</span>
@@ -825,7 +821,7 @@ function renderAccounts() {
     </section>
     <section class="card">
       <header class="card-head">
-        <div><h3>المناديب</h3><p>كل مندوب نشط يشوف طلبات الفنادق، وأول واحد يقبل ياخذ الطلب.</p></div>
+        <div><h3>المناديب</h3><p>يدخلون بهذي الحسابات في تطبيق المناديب. كل مندوب نشط يشوف طلبات الفنادق، وأول واحد يقبل ياخذ الطلب.</p></div>
       </header>
       <div class="card-body flush">${table(drv, 'driver')}</div>
     </section>`;
@@ -898,7 +894,7 @@ function openAccount(role, p = null) {
   $('#accTitle').textContent = p ? `تعديل ${p.name}` : (isHotel ? 'إضافة فندق' : 'إضافة مندوب');
   $('#accSub').textContent = p
     ? `اسم المستخدم: ${p.username}`
-    : (isHotel ? 'الفندق يدخل بهذي البيانات ويطلب مندوب.' : 'المندوب يدخل بهذي البيانات ويشوف طلبات الفنادق.');
+    : (isHotel ? 'الفندق يدخل بهذي البيانات ويطلب مندوب.' : 'المندوب يدخل بهذي البيانات في تطبيق المناديب.');
   $('#accNameLabel').textContent = isHotel ? 'اسم الفندق *' : 'اسم المندوب *';
   $$('[data-create-only]', form).forEach(el => { el.hidden = Boolean(p); });
   $$('[data-hotel-only]', form).forEach(el => { el.hidden = !isHotel; });
@@ -965,8 +961,9 @@ $('#formAccount').addEventListener('submit', async e => {
 
 // بعد إنشاء الحساب: نعرض بيانات الدخول مع زر نسخ رسالة جاهزة
 function showCredentials(p, password) {
-  const url = portalUrl(p.role === 'hotel' ? 'hotel' : 'driver');
-  const msg = `السلام عليكم، هذي بيانات دخول ${p.name} في لاندريا:\nالرابط: ${url}\nاسم المستخدم: ${p.username}\nكلمة المرور: ${password}`;
+  const msg = p.role === 'hotel'
+    ? `السلام عليكم، هذي بيانات دخول ${p.name} في لاندريا:\nالرابط: ${hotelPortalUrl()}\nاسم المستخدم: ${p.username}\nكلمة المرور: ${password}`
+    : `السلام عليكم، هذي بيانات دخولك في تطبيق المناديب (لاندريا):\nاسم المستخدم: ${p.username}\nكلمة المرور: ${password}`;
   $$('#formAccount .form-grid').forEach(el => { el.hidden = true; });
   $('#accTitle').textContent = 'تم إنشاء الحساب ✓';
   $('#accSub').textContent = 'انسخ الرسالة وأرسلها له (واتساب مثلاً). كلمة المرور ما تظهر مرة ثانية.';
