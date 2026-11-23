@@ -30,27 +30,6 @@
         <div class="h-stat"><span>مكتملة</span><b id="stDone">0</b></div>
       </div>
 
-      <!-- الطلبات -->
-      <div class="h-list-head">
-        <h2 id="listTitle">الطلبات الحالية</h2>
-        <span class="badge" id="listCount">0 طلبات</span>
-      </div>
-      <div class="h-filters">
-        <label>عرض:
-          <select id="filterView">
-            <option value="all">جميع الطلبات</option>
-            <option value="active">الجارية</option>
-            <option value="done">المكتملة</option>
-            <option value="cancelled">الملغية</option>
-          </select>
-        </label>
-        <select id="sortOrder" aria-label="الترتيب">
-          <option value="new">الأحدث أولاً</option>
-          <option value="old">الأقدم أولاً</option>
-        </select>
-      </div>
-      <div class="list" id="orderList"></div>
-
       <!-- طلب جديد -->
       <section class="card h-new">
         <button type="button" class="h-new-head" id="newToggle" aria-expanded="false" aria-controls="formRequest">
@@ -77,6 +56,27 @@
           <button class="btn btn-primary btn-lg btn-block" type="submit" data-icon="truck">إرسال الطلب للمندوبين</button>
         </form>
       </section>
+
+      <!-- الطلبات -->
+      <div class="h-list-head">
+        <h2 id="listTitle">الطلبات الحالية</h2>
+        <span class="badge" id="listCount">0 طلبات</span>
+      </div>
+      <div class="h-filters">
+        <label>عرض:
+          <select id="filterView">
+            <option value="all">جميع الطلبات</option>
+            <option value="active">الجارية</option>
+            <option value="done">المكتملة</option>
+            <option value="cancelled">الملغية</option>
+          </select>
+        </label>
+        <select id="sortOrder" aria-label="الترتيب">
+          <option value="new">الأحدث أولاً</option>
+          <option value="old">الأقدم أولاً</option>
+        </select>
+      </div>
+      <div class="list" id="orderList"></div>
     </main>
   </div>
 

@@ -523,38 +523,29 @@ function renderDashboard() {
   const readyAt = o => o.times[3];
 
   const done = allDone.filter(o => inRange(readyAt(o)));
-  const picked = done.filter(o => o.stage === 4);
   const active = known.filter(isActive);
-  const doneToday = allDone.filter(o => readyAt(o) >= today && readyAt(o) < to);
   const prepAvg = avg(done.map(o => o.times[3] - o.times[0]));
-  const totalAvg = avg(picked.map(o => o.times[4] - o.times[0]));
   const pieces = done.reduce((s, o) => s + o.items, 0);
-  const waitingNow = allDone.filter(isWaiting).length;
 
   // ---- الأرباح ----
   const money = list => list.reduce((s, o) => s + (o.amount || 0), 0);
   const income = money(done);
-  const incomeToday = money(doneToday);
-  const unpriced = done.filter(o => o.amount == null).length;
 
   // ---- البطاقات ----
-  const tile = (ic, label, value, sub) => `
+  const tile = (ic, label, value) => `
     <div class="stat">
       <div class="stat-icon">${icon(ic)}</div>
       <div class="stat-label">${label}</div>
       <div class="stat-value">${value}</div>
-      <div class="stat-sub">${sub}</div>
     </div>`;
 
   const stats = `
     <div class="stats">
-      ${tile('tag', 'أرباح الطلبات', `${fmtNum(income)}<small>ر.س</small>`,
-        `اليوم: ${fmtMoney(incomeToday)}${unpriced ? ` · بدون سعر: ${unpriced}` : ''}`)}
-      ${tile('washer', 'مرات الغسيل (طلبات جاهزة)', done.length, `اليوم: ${doneToday.length}`)}
-      ${tile('timer', 'متوسط وقت التجهيز', fmtDurHTML(prepAvg), 'من الاستلام حتى يصير جاهزًا')}
-      ${tile('hourglass', 'متوسط المدة الكاملة', fmtDurHTML(totalAvg), 'حتى يستلمه المندوب')}
-      ${tile('shirt', 'القطع المغسولة', pieces, done.length ? `بمعدل ${Math.round(pieces / done.length)} للطلب` : '—')}
-      ${tile('layers', 'قيد التجهيز الآن', active.length, `جاهز بانتظار المندوب: ${waitingNow}`)}
+      ${tile('tag', 'أرباح الطلبات', `${fmtNum(income)}<small>ر.س</small>`)}
+      ${tile('washer', 'مرات الغسيل (طلبات جاهزة)', done.length)}
+      ${tile('timer', 'متوسط وقت التجهيز', fmtDurHTML(prepAvg))}
+      ${tile('shirt', 'القطع المغسولة', pieces)}
+      ${tile('layers', 'قيد التجهيز الآن', active.length)}
     </div>`;
 
   // ---- يوميًا: الطلبات والأرباح ----
