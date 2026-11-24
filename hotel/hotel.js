@@ -197,7 +197,6 @@ function renderHome() {
   $('#stWaiting').textContent = count(['requested', 'to_hotel']);
   $('#stProcessing').textContent = count(['to_laundry', 'washing', 'ready', 'return_assigned']);
   $('#stDelivering').textContent = count(['out']);
-  $('#navActive').textContent = active.length;
 
   // المستحق (من الفواتير)
   const s = invoiceSummary();
