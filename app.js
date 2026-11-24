@@ -250,7 +250,7 @@ function renderBoard() {
 }
 
 // نوع العميل حسب ما سجّل: فندق / شقق مفروشة / مطعم
-const customerChip = o => `<span class="chip">${icon('building')}${typeLabel(o.customerType)}</span>`;
+const customerChip = o => `<span class="chip">${icon('building')}${esc(typeLabel(o.customerType))}</span>`;
 
 // شارة «مستعجل» مع موعد الرجوع، وتصير «متأخر» إذا عدّى الوقت
 function urgentChip(o, withDue = true) {

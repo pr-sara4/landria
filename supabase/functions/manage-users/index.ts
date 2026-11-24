@@ -49,7 +49,7 @@ function checkPassword(v: unknown) {
 }
 
 // ---- التحقق من بيانات المنشأة والفرع (نفس شروط الصفحة) ----
-const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant'];
+const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant', 'other'];
 const digits = (v: unknown) => (typeof v === 'string' ? v : '')
   .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
   .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
@@ -62,6 +62,7 @@ function checkFacility(v: unknown, kind: string) {
   const t = (k: string, max: number) => clean(f[k], max) || '';
   const row = {
     facility_type: t('facility_type', 30),
+    facility_type_other: t('facility_type_other', 40),
     brand_name: t('brand_name', 120),
     cr_name: t('cr_name', 150),
     cr_number: digits(f.cr_number),
@@ -74,8 +75,10 @@ function checkFacility(v: unknown, kind: string) {
     contact_email: t('contact_email', 150).toLowerCase(),
     contact_title: t('contact_title', 100),
   };
-  if (kind === 'laundry') row.facility_type = 'laundry';
+  if (kind === 'laundry') { row.facility_type = 'laundry'; row.facility_type_other = ''; }
   else if (!HOTEL_TYPES.includes(row.facility_type)) throw new Fail('BAD_FACILITY');
+  if (row.facility_type !== 'other') row.facility_type_other = '';
+  else if (!row.facility_type_other) throw new Fail('BAD_FACILITY');
   if (!row.brand_name || !row.cr_name || !row.manager_name || !row.contact_name || !row.contact_title) throw new Fail('BAD_FACILITY');
   if (!/^\d{10}$/.test(row.cr_number) || !/^3\d{13}3$/.test(row.vat_number)) throw new Fail('BAD_FACILITY');
   if (!phoneOk(row.manager_phone) || !phoneOk(row.contact_phone)) throw new Fail('BAD_FACILITY');

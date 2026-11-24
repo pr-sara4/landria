@@ -170,7 +170,7 @@ function renderHeader() {
   const name = facility?.brand_name || me.name;
   $('#welcomeName').textContent = name;
   $('#sideName').textContent = name;
-  const type = FACILITY_TYPES[facility?.facility_type] || 'منشأة';
+  const type = facilityTypeText(facility);
   if (isBranchUser()) {
     const myBranch = branches.find(b => b.id === me.branch_id);
     $('#welcomeSub').textContent = `حساب فرع – ${myBranch ? myBranch.name : type}`;
@@ -195,7 +195,7 @@ function renderHome() {
   const count = keys => active.filter(o => keys.includes(tripStatus(o))).length;
   $('#stTotal').textContent = totalCount;
   $('#stWaiting').textContent = count(['requested', 'to_hotel']);
-  $('#stProcessing').textContent = count(['to_laundry', 'washing', 'ready', 'return_assigned']);
+  $('#stUrgent').textContent = active.filter(o => o.urgent).length;
   $('#stDelivering').textContent = count(['out']);
 
   // المستحق (من الفواتير)

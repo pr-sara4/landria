@@ -10,10 +10,14 @@ const FACILITY_TYPES = {
   hotel: 'فندق',
   furnished_apartments: 'شقق مفروشة',
   restaurant: 'مطعم',
+  other: 'أخرى',
   laundry: 'مغسلة',
 };
-const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant'];
-const typeLabel = t => FACILITY_TYPES[t] || 'منشأة';
+const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant', 'other'];
+// اسم النوع للعرض: «أخرى» تعرض النص اللي كتبته المنشأة
+const facilityTypeText = f => (f?.facility_type === 'other' && f.facility_type_other ? f.facility_type_other : FACILITY_TYPES[f?.facility_type]) || 'منشأة';
+// نوع الطلب: القيم المعروفة لها اسم، وغيرها هو نص كتبته المنشأة (نفس الشي يوم يكون «أخرى»)
+const typeLabel = t => FACILITY_TYPES[t] || t || 'منشأة';
 const RIYADH = [24.7136, 46.6753];
 const RIYADH_BOUNDS = [[24.30, 46.20], [25.20, 47.30]];   // نفس حدود قاعدة البيانات
 const inRiyadh = p => p.lat >= 24.30 && p.lat <= 25.20 && p.lng >= 46.20 && p.lng <= 47.30;
@@ -36,6 +40,7 @@ function facilityComplete(f, withType) {
   const need = ['brand_name', 'cr_name', 'cr_number', 'vat_number', 'manager_name', 'manager_phone', 'manager_email',
     'contact_name', 'contact_phone', 'contact_email', 'contact_title'];
   if (withType) need.push('facility_type');
+  if (withType && f.facility_type === 'other') need.push('facility_type_other');
   return need.every(k => f[k] && String(f[k]).trim());
 }
 
@@ -72,7 +77,11 @@ function facilitySectionsHTML(types, nums = [1, 2]) {
               <div class="seg seg-wrap" role="radiogroup" aria-label="نوع المنشأة">
                 ${types.map(t => `<label class="seg-opt"><input type="radio" name="facility_type" value="${t}"><span>${FACILITY_TYPES[t]}</span></label>`).join('')}
               </div>
-            </div>` : ''}
+            </div>
+            <label class="field full" data-other hidden>
+              <span>وش نوع منشأتكم؟ *</span>
+              <input name="facility_type_other" class="input" maxlength="40" autocomplete="off" placeholder="مثال: مستشفى، صالون، نادي رياضي">
+            </label>` : ''}
           ${facField('brand_name', 'اسم العلامة التجارية', { req: true, max: 120 })}
           ${facField('cr_name', 'اسم السجل التجاري', { req: true, max: 150 })}
           ${facField('cr_number', 'رقم السجل التجاري', { req: true, ltr: true, mode: 'numeric', max: 10, hint: '10 أرقام' })}
@@ -93,12 +102,25 @@ const phoneOk = p => /^(05\d{8}|\+?9665\d{8})$/.test(p);
 const mailOk = m => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m);
 
 // يقرا بيانات المنشأة ويتحقق من كل خانة → { row, errors: [{ name, msg }] }
+function bindOtherType(form) {
+  const sync = () => {
+    const other = form.querySelector('input[name="facility_type"]:checked')?.value === 'other';
+    const box = form.querySelector('[data-other]');
+    if (!box) return;
+    box.hidden = !other;
+    if (other && document.activeElement?.name === 'facility_type') box.querySelector('input').focus();
+  };
+  form.addEventListener('change', e => { if (e.target.name === 'facility_type') sync(); });
+  return sync;
+}
+
 function readFacilityForm(form, types) {
   const f = form.elements;
   const val = k => (f[k] ? f[k].value.trim() : '');
   const digits = k => normDigits(val(k)).replace(/\s+/g, '');
   const row = {
     facility_type: types ? (form.querySelector('input[name="facility_type"]:checked')?.value || '') : 'laundry',
+    facility_type_other: '',
     brand_name: val('brand_name'),
     cr_name: val('cr_name'),
     cr_number: digits('cr_number'),
@@ -113,7 +135,9 @@ function readFacilityForm(form, types) {
   };
   const errors = [];
   const need = (name, ok, msg) => { if (!ok) errors.push({ name, msg }); };
+  if (row.facility_type === 'other') row.facility_type_other = val('facility_type_other');
   if (types) need('facility_type', row.facility_type, 'اختاروا نوع المنشأة');
+  if (row.facility_type === 'other') need('facility_type_other', row.facility_type_other, 'اكتبوا نوع المنشأة');
   need('brand_name', row.brand_name, 'اكتبوا اسم العلامة التجارية');
   need('cr_name', row.cr_name, 'اكتبوا اسم السجل التجاري');
   need('cr_number', /^\d{10}$/.test(row.cr_number), row.cr_number ? 'رقم السجل التجاري 10 أرقام' : 'اكتبوا رقم السجل التجاري');
@@ -142,6 +166,7 @@ function renderFacilityForm(container, { db, me, types, onSaved }) {
   const form = $('form', container);
   const err = $('.form-error', form);
   const f = form.elements;
+  const syncOther = bindOtherType(form);
 
   loadFacility(db, me.id).then(data => {
     if (!data) return;
@@ -153,6 +178,7 @@ function renderFacilityForm(container, { db, me, types, onSaved }) {
         f[k].value = v;
       }
     }
+    syncOther();
     if (data.updated_at) $('.fac-saved', form).textContent = `آخر تحديث: ${fmtDateTime(Date.parse(data.updated_at))}`;
   }).catch(e => toast(errText(e)));
 
@@ -557,6 +583,7 @@ function openSignupPage({ db, kind }) {
   document.body.append(page);
   document.body.classList.remove('booting');
   const form = $('#formSignup', page);
+  bindOtherType(form);
   const autofill = bindAddressAutofill(form, $('#suCoords', page));
   const picker = createMapPicker($('#suMap', page), $('#suCoords', page), $('#suLocate', page), p => autofill(p));
   picker.show();
