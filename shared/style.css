@@ -1031,6 +1031,30 @@ tr.row-off td { color: var(--ink-3); }
 .bu-form .dlg-foot { margin-top: 16px; }
 .cred-box .btn { margin-top: 8px; }
 
+/* صلاحيات حسابات الفروع */
+.perm-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.perm-opt { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1.5px solid var(--line-strong); border-radius: 12px; background: #fff; cursor: pointer; }
+.perm-opt:has(input:checked) { border-color: var(--blue-600); background: var(--blue-50); }
+.perm-opt input { margin-top: 4px; accent-color: var(--blue-700); }
+.perm-opt b { display: block; color: var(--ink); }
+.perm-opt small { display: block; color: var(--ink-2); font-weight: 400; font-size: 12.5px; }
+.perm-opts.invalid { border: 1.5px solid #dc2626; border-radius: 14px; padding: 6px; }
+.perm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.perm-chip {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px 9px;
+  border: 1px solid var(--line-strong); border-radius: 99px;
+  background: #fff; color: var(--ink-3);
+  font-size: 12px; font-weight: 600;
+  cursor: pointer;
+}
+.perm-chip .i { width: 12px; height: 12px; }
+.perm-chip.on { border-color: var(--blue-600); background: var(--blue-700); color: #fff; }
+/* حساب الفرع: نخفي اللي ما له صلاحية */
+.no-orders .nav a[data-page="orders"], .no-orders #page-home .h-tiles, .no-orders #page-home .h-section,
+.no-new .nav a[data-page="new"], .no-new #page-home .h-actionbar,
+.no-invoices .nav a[data-page="invoices"], .no-invoices #homeDue { display: none !important; }
+
 /* نسيت كلمة المرور */
 .auth-forgot { align-self: flex-start; margin-top: -6px; padding: 2px 0; }
 
@@ -1154,6 +1178,7 @@ tr.row-off td { color: var(--ink-3); }
   .svc-opts { grid-template-columns: minmax(0, 1fr); }
   .sel-row { grid-template-columns: minmax(0, 1fr) auto; }
   .addr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .perm-opts { grid-template-columns: minmax(0, 1fr); }
   .sel-row .stepper { grid-column: 1 / -1; grid-row: 2; }
   .signup-head { align-items: flex-start; }
   .doc-scroll { padding: 10px; }

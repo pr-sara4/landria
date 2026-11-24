@@ -26,6 +26,14 @@ const isBranchUser = () => Boolean(me?.branch_id);
 const orgId = () => me.org_id || me.id;
 const activeBranches = () => branches.filter(b => b.active);
 const viewBranch = () => (isBranchUser() ? me.branch_id : branchView);
+// صلاحيات حساب الفرع (الحساب الرئيسي عنده كل شي)
+const PERMS = {
+  orders: ['الطلبات', 'يشوف الطلبات ويتابعها'],
+  new: ['طلب جديد', 'يرسل طلبات ويلغيها'],
+  invoices: ['الفواتير', 'يشوف الفواتير والمستحق'],
+};
+const PAGE_PERM = { orders: 'orders', new: 'new', invoices: 'invoices' };
+const can = p => !isBranchUser() || (me.perms || []).includes(p);
 const scoped = q => { const b = viewBranch(); return b ? q.eq('branch_id', b) : q; };
 
 const TRACK = ['الطلب', 'الاستلام', 'الغسيل', 'التوصيل', 'تم'];
@@ -175,7 +183,7 @@ function renderHeader() {
     // قائمة الفروع: الحساب الرئيسي يختار فرع ويشوف بياناته
     const sel = $('#branchView');
     const list = activeBranches();
-    sel.hidden = list.length < 2 && !branchView;
+    sel.hidden = false;   // مكان «متصل»: الحساب الرئيسي يختار الفرع
     sel.innerHTML = '<option value="">كل الفروع</option>'
       + list.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
     sel.value = branchView ? String(branchView) : '';
@@ -291,7 +299,7 @@ function renderInvoices() {
     ${card('wallet', 'amber', 'المستحق عليكم', s.dueKnown || !s.duePending ? fmtMoney(s.due) : 'بانتظار التسعير')}
     ${card('cart', 'blue', 'طلبات غير مسددة', s.dueOrders)}
     ${card('receipt', 'purple', `طلبات ${MONTHS[new Date().getMonth()]}`, s.monthOrders)}
-    ${card('checkCircle', 'green', 'كل الطلبات المكتملة', s.totalOrders)}`;
+    ${card('checkCircle', 'green', 'جميع الفواتير المستحقة', s.totalOrders)}`;
 
   $('#invTable').innerHTML = s.months.length ? `
     <div class="table-wrap"><table class="table h-table">
@@ -479,7 +487,7 @@ function renderOrderDetails() {
   const st = tripStatus(o);
   const [title, sub] = statusText(o);
   const d = currentDriver(o);
-  const canCancel = st === 'requested' || st === 'to_hotel';
+  const canCancel = (st === 'requested' || st === 'to_hotel') && can('new');
   $('#orderDetails').innerHTML = `
     <header class="dlg-head">
       <h2>الطلب #${o.id}${urgentTag(o)}</h2>
@@ -685,6 +693,12 @@ function ensureBranchUsersDialog() {
             ${facField('email', 'الإيميل', { req: true, ltr: true, mode: 'email', max: 150, hint: 'لاستعادة كلمة المرور', ph: 'name@company.com' })}
             ${facField('username', 'اسم المستخدم', { req: true, ltr: true, max: 32, hint: 'إنجليزي صغير وأرقام' })}
             ${facField('phone', 'الجوال', { ltr: true, mode: 'tel', max: 20, ph: '05xxxxxxxx' })}
+            <div class="field full">
+              <span>الصلاحيات * <span class="field-hint">وش يقدر يشوف ويسوي هذا الحساب</span></span>
+              <div class="perm-opts">${Object.entries(PERMS).map(([k, [t, d]]) => `
+                <label class="perm-opt"><input type="checkbox" name="perm" value="${k}" checked><span><b>${t}</b><small>${d}</small></span></label>`).join('')}
+              </div>
+            </div>
             <label class="field full">
               <span>كلمة المرور * <span class="field-hint">8 أحرف على الأقل</span></span>
               <span class="input-row">
@@ -722,12 +736,16 @@ function ensureBranchUsersDialog() {
     if (!/^[a-z0-9._-]{3,32}$/.test(body.username)) errors.push({ name: 'username', msg: ERRORS.BAD_USERNAME });
     if (body.phone && !/^(05\d{8}|\+?9665\d{8})$/.test(body.phone)) errors.push({ name: 'phone', msg: 'رقم الجوال مثل 05xxxxxxxx' });
     if (body.password.length < 8) errors.push({ name: 'password', msg: ERRORS.BAD_PASSWORD });
+    const perms = $('input[name="perm"]:checked', form).map(x => x.value);
+    if (!perms.length) errors.push({ el: $('.perm-opts', form), msg: 'اختاروا صلاحية وحدة على الأقل' });
     if (showFieldErrors(form, errors, err)) return;
     await busy(e.submitter, async () => {
       try {
-        await callFunction(db, body);
+        const res = await callFunction(db, body);
+        if (perms.length < Object.keys(PERMS).length) await rpc(db, 'hotel_set_user_perms', { p_user: res.profile.id, p_perms: perms });
         showBranchCreds(body.username, body.password, `تم إنشاء حساب ${body.name} ✓`);
         form.reset();
+        $('input[name="perm"]', form).forEach(x => { x.checked = true; });
         f.password.type = 'password';
         await loadBranchUsers();
       } catch (ex) {
@@ -737,6 +755,22 @@ function ensureBranchUsersDialog() {
     });
   });
   $('#buList').addEventListener('click', async e => {
+    const chip = e.target.closest('[data-perm]');
+    if (chip) {
+      const u = buUsers.find(x => x.id === chip.closest('[data-uid]').dataset.uid);
+      if (!u) return;
+      const set = new Set(u.perms || []);
+      if (set.has(chip.dataset.perm)) set.delete(chip.dataset.perm); else set.add(chip.dataset.perm);
+      if (!set.size) { toast('لازم يبقى للحساب صلاحية وحدة على الأقل'); return; }
+      await busy(chip, async () => {
+        try {
+          await rpc(db, 'hotel_set_user_perms', { p_user: u.id, p_perms: [...set] });
+          await loadBranchUsers();
+          toast('تم تعديل الصلاحيات ✓');
+        } catch (ex) { toast(errText(ex)); }
+      });
+      return;
+    }
     const btn = e.target.closest('[data-bu]');
     if (!btn) return;
     const u = buUsers.find(x => x.id === btn.closest('[data-uid]').dataset.uid);
@@ -781,12 +815,14 @@ async function loadBranchUsers() {
   buUsers = data;
   $('#buList').innerHTML = data.length ? `
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الإيميل</th><th>الحالة</th><th></th></tr></thead>
+      <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحيات</th><th>الحالة</th><th></th></tr></thead>
       <tbody>${data.map(u => `
         <tr data-uid="${u.id}" class="${u.active ? '' : 'row-off'}">
           <td>${esc(u.name)}${u.phone ? `<div class="cell-sub" dir="ltr">${esc(u.phone)}</div>` : ''}</td>
-          <td><span dir="ltr">${esc(u.username)}</span></td>
-          <td><span dir="ltr">${esc(u.email || '—')}</span></td>
+          <td><span dir="ltr">${esc(u.username)}</span>${u.email ? `<div class="cell-sub" dir="ltr">${esc(u.email)}</div>` : ''}</td>
+          <td><div class="perm-chips">${Object.entries(PERMS).map(([k, [t]]) => `
+            <button type="button" class="perm-chip${(u.perms || []).includes(k) ? ' on' : ''}" data-perm="${k}" aria-pressed="${(u.perms || []).includes(k)}" title="اضغط لتشغيل أو إيقاف الصلاحية">${icon((u.perms || []).includes(k) ? 'check' : 'x')}${t}</button>`).join('')}
+          </div></td>
           <td><span class="status-dot ${u.active ? '' : 'off'}">${u.active ? 'نشط' : 'موقوف'}</span></td>
           <td><div class="cell-actions">
             <button type="button" class="icon-btn" data-bu="pass" title="كلمة مرور جديدة" aria-label="كلمة مرور جديدة">${icon('key')}</button>
@@ -817,7 +853,10 @@ function currentPage() {
 
 function route() {
   let page = currentPage();
-  if (isBranchUser() && SETUP_PAGES.includes(page)) { location.hash = '#home'; return; }
+  if (isBranchUser() && (SETUP_PAGES.includes(page) || (PAGE_PERM[page] && !can(PAGE_PERM[page])))) {
+    if (location.hash !== '#home') { location.hash = '#home'; return; }
+    page = 'home';
+  }
   // ما يقدر يستخدم البوابة لين يكمّل كل البيانات ويضيف فرع
   if (!setupDone() && !SETUP_PAGES.includes(page)) {
     page = facilityComplete(facility, true) ? 'branches' : 'facility';
@@ -853,6 +892,7 @@ $('#btnLogout').addEventListener('click', () => signOut(db));
 
 function setConn(on) {
   const el = $('#conn');
+  if (!el) return;
   el.classList.toggle('on', on);
   el.textContent = on ? 'متصل' : 'غير متصل';
 }
@@ -865,6 +905,7 @@ startApp({
   onReady: async profile => {
     me = profile;
     document.body.classList.toggle('branch-user', isBranchUser());
+    for (const p of Object.keys(PERMS)) document.body.classList.toggle(`no-${p}`, !can(p));
     try {
       await Promise.all([loadSetup(), loadOrders(), loadInvoices()]);
     } catch (e) {

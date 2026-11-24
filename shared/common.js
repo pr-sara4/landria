@@ -299,6 +299,7 @@ const ERRORS = {
   BAD_CODE: 'الرمز غير صحيح',
   CODE_EXPIRED: 'الرمز انتهت صلاحيته. اطلبوا رمز جديد',
   BAD_EMAIL: 'الإيميل غير صحيح',
+  BAD_PERMS: 'اختاروا صلاحية وحدة على الأقل',
 };
 function errCode(e) {
   const m = String(e?.message || e || '');
