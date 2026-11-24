@@ -19,7 +19,7 @@
         <div class="brand-logo" data-icon="washer"></div>
         <div>
           <div class="brand-name">لاندريا</div>
-          <div class="brand-sub">إدارة طلبات الفنادق</div>
+          <div class="brand-sub">إدارة طلبات المنشآت</div>
         </div>
       </div>
 
@@ -27,7 +27,7 @@
         <a href="#orders" data-page="orders" data-icon="clipboard">الطلبات <span class="nav-badge" id="navActiveCount">0</span></a>
         <a href="#dashboard" data-page="dashboard" data-icon="chart">الإحصائيات</a>
         <a href="#history" data-page="history" data-icon="clock">السجل</a>
-        <a href="#accounts" data-page="accounts" data-icon="users">الحسابات</a>
+        <a href="#accounts" data-page="accounts" data-icon="users">المناديب</a>
         <a href="#facility" data-page="facility" data-icon="building">المنشأة</a>
       </nav>
 
@@ -55,7 +55,7 @@
             </div>
           </div>
         </header>
-        <section class="incoming" id="incoming" hidden aria-label="طلبات الفنادق قبل وصولها"></section>
+        <section class="incoming" id="incoming" hidden aria-label="طلبات المنشآت قبل وصولها"></section>
         <div class="board" id="board"></div>
       </section>
 
@@ -97,15 +97,14 @@
       </section>
 
 
-      <!-- ============ صفحة الفنادق والمناديب ============ -->
+      <!-- ============ صفحة المناديب ============ -->
       <section class="page" id="page-accounts" hidden>
         <header class="page-head">
           <div>
-            <h1>الفنادق والمناديب</h1>
-            <p class="page-sub">أنت اللي تنشئ حسابات الفنادق والمناديب. ما أحد يقدر يسجّل من نفسه.</p>
+            <h1>المناديب</h1>
+            <p class="page-sub">مناديب مغسلتكم. أنتم اللي تنشئون حساباتهم.</p>
           </div>
           <div class="head-actions">
-            <button class="btn btn-light" data-new-account="hotel" data-icon="building">إضافة فندق</button>
             <button class="btn btn-primary" data-new-account="driver" data-icon="truck">إضافة مندوب</button>
           </div>
         </header>
@@ -120,8 +119,9 @@
             <p class="page-sub">بيانات منشأتكم وفروعكم. ما يشوفها أحد غيركم.</p>
           </div>
         </header>
+        <div class="setup-bar" id="setupBar" hidden></div>
         <div id="facilityForm"></div>
-        <h2 class="sub-title">الفروع</h2>
+        <h2 class="sub-title" id="branchesTitle">الفروع</h2>
         <div id="facilityBranches"></div>
       </section>
 
@@ -157,7 +157,7 @@
         <input name="pickup" class="input" list="agentList" autocomplete="off">
       </label>
       <label class="field mt" id="handoverDriverField">
-        <span>المندوب اللي بيوصله للفندق *</span>
+        <span>المندوب اللي بيوصله للعميل *</span>
         <select name="driver" class="input"></select>
       </label>
       <p class="form-error" id="handoverError" hidden></p>
@@ -168,7 +168,7 @@
     </form>
   </dialog>
 
-  <!-- ============ نافذة: حساب فندق / مندوب ============ -->
+  <!-- ============ نافذة: حساب مندوب ============ -->
   <dialog id="dlgAccount" class="dialog">
     <form id="formAccount" method="dialog" novalidate>
       <header class="dlg-head">
@@ -196,7 +196,6 @@
           <input name="phone" class="input" inputmode="tel" dir="ltr" maxlength="20" placeholder="05xxxxxxxx" autocomplete="off">
         </label>
       </div>
-      <p class="field-hint mt" data-hotel-only>الفندق يكمّل بيانات منشأته وفروعه بنفسه من بوابته أول ما يدخل.</p>
       <p class="form-error" id="accError" hidden></p>
       <div class="cred-box" id="accCreds" hidden></div>
       <footer class="dlg-foot" id="accFoot">

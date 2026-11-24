@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================
-   لاندريا — أدوات مشتركة بين صفحة المغسلة والفنادق والمناديب
+   لاندريا — أدوات مشتركة بين صفحة المغسلة وبوابة المنشآت
    ===================================================== */
 
 const MIN = 60 * 1000;
@@ -258,7 +258,7 @@ async function copyText(text) {
    ===================================================== */
 
 const EMAIL_DOMAIN = 'laundria.local';
-const ROLE_NAMES = { admin: 'المغسلة', hotel: 'فندق', driver: 'مندوب' };
+const ROLE_NAMES = { admin: 'مغسلة', hotel: 'منشأة', driver: 'مندوب' };
 
 // كل صفحة لها جلسة دخول مستقلة، عشان تقدر تفتح صفحة المغسلة والمندوب على نفس الجهاز
 function makeClient(app) {
@@ -289,6 +289,7 @@ const ERRORS = {
   BAD_BRANCH: 'اختر الفرع اللي بيستلم منه المندوب',
   OUTDATED: 'الصفحة قديمة. حدّث الصفحة وحاول مرة ثانية',
   PROFILE_INCOMPLETE: 'كمّلوا بيانات المنشأة أول من «معلومات المنشأة»',
+  NO_LAUNDRY: 'ما فيه مغسلة متاحة الحين. حاولوا بعد شوي أو تواصلوا مع لاندريا',
 };
 function errCode(e) {
   const m = String(e?.message || e || '');
@@ -343,6 +344,8 @@ function rowToOrder(r) {
     lines: Array.isArray(r.lines) ? r.lines.map(l => ({ ...l, price: l.price == null ? null : Number(l.price), qty: Number(l.qty) })) : null,
     amount: r.amount == null ? null : Number(r.amount),
     urgent: Boolean(r.urgent),
+    customerType: r.customer_type || '',
+    laundryId: r.laundry_id,
     branchId: r.branch_id,
     branchName: r.branch_name || '',
     lat: r.lat,

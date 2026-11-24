@@ -1,6 +1,7 @@
 // =====================================================
 // manage-users — إنشاء وتعديل حسابات الفنادق والمناديب
-// signup: الفندق يسجّل بنفسه (الحساب + بيانات المنشأة + أول فرع). الباقي لحساب المغسلة (admin) فقط.
+// signup: المنشأة أو المغسلة تسجّل بنفسها (الحساب + البيانات + أول فرع).
+// create/update: المغسلة (admin) تدير مناديبها بس.
 // تسجيل الدخول باسم مستخدم: نحوله داخليًا إلى بريد <username>@laundria.local
 // =====================================================
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
@@ -51,7 +52,7 @@ const digits = (v: unknown) => (typeof v === 'string' ? v : '')
 const phoneOk = (p: string) => /^(05\d{8}|\+?9665\d{8})$/.test(p);
 const mailOk = (m: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m) && m.length <= 150;
 
-function checkFacility(v: unknown) {
+function checkFacility(v: unknown, kind: string) {
   const f = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const t = (k: string, max: number) => clean(f[k], max) || '';
   const row = {
@@ -68,7 +69,8 @@ function checkFacility(v: unknown) {
     contact_email: t('contact_email', 150).toLowerCase(),
     contact_title: t('contact_title', 100),
   };
-  if (!HOTEL_TYPES.includes(row.facility_type)) throw new Fail('BAD_FACILITY');
+  if (kind === 'laundry') row.facility_type = 'laundry';
+  else if (!HOTEL_TYPES.includes(row.facility_type)) throw new Fail('BAD_FACILITY');
   if (!row.brand_name || !row.cr_name || !row.manager_name || !row.contact_name || !row.contact_title) throw new Fail('BAD_FACILITY');
   if (!/^\d{10}$/.test(row.cr_number) || !/^3\d{13}3$/.test(row.vat_number)) throw new Fail('BAD_FACILITY');
   if (!phoneOk(row.manager_phone) || !phoneOk(row.contact_phone)) throw new Fail('BAD_FACILITY');
@@ -122,6 +124,7 @@ async function createAccount(input: Record<string, unknown>) {
     name,
     phone: clean(input.phone, 20),
     address: clean(input.address, 300),
+    laundry_id: typeof input.laundry_id === 'string' ? input.laundry_id : null,
   };
   const { data: row, error: e2 } = await sb.from('profiles').insert(profile).select().single();
   if (e2) {
@@ -146,17 +149,18 @@ Deno.serve(async (req) => {
       if (!token || !ok) throw new Fail('NOT_ALLOWED', 403);
       const { count } = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'admin');
       if (count) throw new Fail('NOT_ALLOWED', 403);
-      const row = await createAccount({ ...input, role: 'admin' });
+      const row = await createAccount({ ...input, role: 'admin', laundry_id: null });
       await sb.from('app_setup').delete().eq('token', token);
       return reply({ profile: row });
     }
 
-    // ---- تسجيل فندق جديد بنفسه: الحساب + بيانات المنشأة + أول فرع ----
+    // ---- تسجيل منشأة أو مغسلة جديدة بنفسها: الحساب + البيانات + أول فرع ----
     if (action === 'signup') {
-      const facility = checkFacility(input.facility);
+      const kind = input.kind === 'laundry' ? 'laundry' : 'hotel';
+      const facility = checkFacility(input.facility, kind);
       const branch = checkBranch(input.branch);
       const profile = await createAccount({
-        role: 'hotel', username: input.username, password: input.password, name: facility.brand_name,
+        role: kind === 'laundry' ? 'admin' : 'hotel', username: input.username, password: input.password, name: facility.brand_name,
         phone: facility.contact_phone,
       });
       const { error: e1 } = await sb.from('facilities').insert({ id: profile.id, ...facility });
@@ -171,10 +175,10 @@ Deno.serve(async (req) => {
     const me = await callerProfile(req);
     if (!me || me.role !== 'admin' || !me.active) throw new Fail('NOT_ALLOWED', 403);
 
-    // ---- حساب جديد ----
+    // ---- مندوب جديد يتبع هذي المغسلة ----
     if (action === 'create') {
-      if (input.role !== 'hotel' && input.role !== 'driver') throw new Fail('BAD_ROLE');
-      return reply({ profile: await createAccount(input) });
+      if (input.role !== 'driver') throw new Fail('BAD_ROLE');
+      return reply({ profile: await createAccount({ ...input, laundry_id: me.id }) });
     }
 
     // ---- تعديل حساب: البيانات، كلمة المرور، التفعيل ----
@@ -182,6 +186,8 @@ Deno.serve(async (req) => {
       const id = typeof input.id === 'string' ? input.id : '';
       const { data: target } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
       if (!target) throw new Fail('NOT_FOUND', 404);
+      // المغسلة تعدّل حسابها ومناديبها بس
+      if (target.id !== me.id && target.laundry_id !== me.id) throw new Fail('NOT_ALLOWED', 403);
 
       const patch: Record<string, unknown> = {};
       if ('name' in input) {

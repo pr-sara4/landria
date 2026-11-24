@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================
-   لاندريا — بيانات المنشأة والفروع (مشترك بين صفحة المغسلة وبوابة الفنادق)
+   لاندريا — بيانات المنشأة والفروع (مشترك بين صفحة المغسلة وبوابة المنشآت)
    كل حساب يعبّي بيانات منشأته وفروعه بنفسه، وما أحد يشوف بيانات الثاني.
    الخريطة: Leaflet + خرائط OpenStreetMap (بدون مفتاح، وأسماء الشوارع بالعربي)
    ===================================================== */
@@ -11,6 +11,8 @@ const FACILITY_TYPES = {
   restaurant: 'مطعم',
   laundry: 'مغسلة',
 };
+const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant'];
+const typeLabel = t => FACILITY_TYPES[t] || 'منشأة';
 const RIYADH = [24.7136, 46.6753];
 
 async function loadFacility(db, id) {
@@ -365,4 +367,90 @@ function openBranch(db, b, onSaved) {
       onSaved?.();
     });
   };
+}
+
+/* ============ إنشاء حساب (المنشأة أو المغسلة تسجّل بنفسها) ============ */
+
+function openSignupPage({ db, kind }) {
+  const laundry = kind === 'laundry';
+  const types = laundry ? null : HOTEL_TYPES;
+  document.body.classList.add('locked');
+  const page = document.createElement('div');
+  page.className = 'signup-page';
+  page.innerHTML = `
+    <div class="signup-inner">
+      <header class="signup-head">
+        <div class="auth-logo">${icon('washer')}</div>
+        <div>
+          <h1>${laundry ? 'إنشاء حساب مغسلة في لاندريا' : 'إنشاء حساب منشأة في لاندريا'}</h1>
+          <p>${laundry ? 'عبّوا بيانات المغسلة كاملة، وأول فرع، وبيانات الدخول. الطلبات توصلكم من المنشآت القريبة من فروعكم.' : 'عبّوا بيانات منشأتكم كاملة، وأول فرع، وبيانات الدخول. بعدها تقدرون تطلبون على طول.'}</p>
+        </div>
+      </header>
+      <form id="formSignup" novalidate>
+        ${facilitySectionsHTML(types)}
+        <section class="card fac-card">
+          <header class="card-head"><div><h3>3. الفرع</h3><p>${laundry ? 'الطلبات تروح لأقرب فرع مغسلة لموقع المنشأة. تقدرون تضيفون فروع ثانية بعدين.' : 'المندوب يستلم الغسيل من هذا الفرع. تقدرون تضيفون فروع ثانية بعدين.'}</p></div></header>
+          <div class="card-body">${branchFieldsHTML('su')}</div>
+        </section>
+        <section class="card fac-card">
+          <header class="card-head"><div><h3>4. بيانات الدخول</h3><p>تدخلون فيها كل مرة.</p></div></header>
+          <div class="card-body">
+            <div class="form-grid">
+              ${facField('username', 'اسم المستخدم', { req: true, ltr: true, max: 32, hint: 'إنجليزي صغير وأرقام', ph: laundry ? 'laundry-name' : 'hotel-name', auto: 'username' })}
+              <span></span>
+              ${facField('password', 'كلمة المرور', { req: true, type: 'password', ltr: true, max: 72, hint: '8 أحرف على الأقل', auto: 'new-password' })}
+              ${facField('password2', 'تأكيد كلمة المرور', { req: true, type: 'password', ltr: true, max: 72, auto: 'new-password' })}
+            </div>
+          </div>
+        </section>
+        <p class="form-error" id="suError" hidden></p>
+        <div class="fac-actions">
+          <button type="button" class="link-btn" id="suBack">عندكم حساب؟ تسجيل الدخول</button>
+          <button type="submit" class="btn btn-primary btn-lg">${icon('check')}إنشاء الحساب</button>
+        </div>
+      </form>
+    </div>`;
+  document.body.append(page);
+  document.body.classList.remove('booting');
+  const form = $('#formSignup', page);
+  const picker = createMapPicker($('#suMap', page), $('#suCoords', page), $('#suLocate', page));
+  picker.show();
+  $('#suBack', page).onclick = () => location.reload();
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('#suError', page);
+    const bad = m => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+    const fac = readFacilityForm(form, types);
+    if (fac.error) return bad(fac.error);
+    const br = readBranchFields(form, picker);
+    if (br.error) return bad(br.error);
+    const username = form.elements.username.value.trim().toLowerCase();
+    const password = form.elements.password.value;
+    if (!/^[a-z0-9._-]{3,32}$/.test(username)) return bad(ERRORS.BAD_USERNAME);
+    if (password.length < 8) return bad(ERRORS.BAD_PASSWORD);
+    if (password !== form.elements.password2.value) return bad('كلمتين المرور مو متطابقة.');
+    err.hidden = true;
+
+    await busy(e.submitter, async () => {
+      try {
+        const { data, error } = await db.functions.invoke('manage-users', {
+          body: { action: 'signup', kind, username, password, facility: fac.row, branch: br.row },
+        });
+        if (error) {
+          let code = '';
+          try { code = (await error.context.json()).error; } catch { /* لا شيء */ }
+          throw new Error(code || error.message);
+        }
+        if (!data?.profile) throw new Error('SERVER_ERROR');
+        const { error: e2 } = await db.auth.signInWithPassword({ email: `${username}@${EMAIL_DOMAIN}`, password });
+        if (e2) throw e2;
+        toast('تم إنشاء الحساب ✓');
+        location.hash = laundry ? '#orders' : '#home';
+        location.reload();
+      } catch (ex) {
+        bad(errText(ex));
+      }
+    });
+  });
 }
