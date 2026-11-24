@@ -4,6 +4,8 @@
 // forgot / reset: نسيت كلمة المرور (رمز من 6 أرقام يوصل للإيميل المسجّل)
 // create / update: المغسلة (admin) تدير مناديبها
 // branch_user_create / update: الحساب الرئيسي للمنشأة يدير حسابات فروعه
+// staff_bootstrap: أول حساب لإدارة لاندريا (مرة وحدة، برمز الإعداد)
+// staff_create / staff_update: فريق لاندريا (يحتاج صلاحية «team»)، وإيقاف/تفعيل المغاسل والمنشآت (laundries / facilities)
 // تسجيل الدخول باسم مستخدم: نحوله داخليًا إلى بريد <username>@laundria.local
 // =====================================================
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
@@ -14,7 +16,8 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 const EMAIL_DOMAIN = 'laundria.local';
-const ROLES = ['admin', 'hotel', 'driver'];
+const ROLES = ['admin', 'hotel', 'driver', 'staff'];
+const STAFF_PERMS = ['overview', 'laundries', 'facilities', 'orders', 'finance', 'prices', 'research', 'field', 'team'];
 const BAN_FOREVER = '876000h';
 // إرسال الإيميل: يحتاج مفتاح Resend في أسرار الدوال (RESEND_API_KEY) وعنوان المرسل (RESET_EMAIL_FROM)
 const RESEND_KEY = Deno.env.get('RESEND_API_KEY') || '';
@@ -86,6 +89,13 @@ function checkFacility(v: unknown, kind: string) {
   return row;
 }
 
+// صلاحيات الفريق: قائمة من القيم المعروفة فقط، وما تكون فاضية
+function checkStaffPerms(v: unknown) {
+  const list = Array.isArray(v) ? [...new Set(v.map(String))] : [];
+  if (!list.length || !list.every((x) => STAFF_PERMS.includes(x))) throw new Fail('BAD_PERMS');
+  return list;
+}
+
 function checkBranch(v: unknown) {
   const b = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const row = {
@@ -124,7 +134,7 @@ async function callerProfile(req: Request) {
 // extra: حقول يحددها السيرفر بس (المغسلة/المنشأة/الفرع اللي يتبعها الحساب)
 async function createAccount(
   input: Record<string, unknown>,
-  extra: { laundry_id?: string | null; org_id?: string | null; branch_id?: number | null } = {},
+  extra: { laundry_id?: string | null; org_id?: string | null; branch_id?: number | null; staff_perms?: string[]; staff_title?: string | null } = {},
 ) {
   const role = String(input.role);
   if (!ROLES.includes(role)) throw new Fail('BAD_ROLE');
@@ -159,6 +169,7 @@ async function createAccount(
     laundry_id: extra.laundry_id ?? null,
     org_id: extra.org_id ?? null,
     branch_id: extra.branch_id ?? null,
+    ...(role === 'staff' ? { staff_perms: extra.staff_perms ?? [], staff_title: extra.staff_title ?? null } : {}),
   };
   const { data: row, error: e2 } = await sb.from('profiles').insert(profile).select().single();
   if (e2) {
@@ -251,6 +262,18 @@ Deno.serve(async (req) => {
       return reply({ profile: row });
     }
 
+    // ---- أول حساب لإدارة لاندريا (مرة وحدة، يحتاج رمز الإعداد، وما يشتغل إذا فيه فريق) ----
+    if (action === 'staff_bootstrap') {
+      const token = typeof input.token === 'string' ? input.token : '';
+      const { data: ok } = await sb.from('app_setup').select('token').eq('token', token).maybeSingle();
+      if (!token || !ok) throw new Fail('NOT_ALLOWED', 403);
+      const { count } = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'staff');
+      if (count) throw new Fail('NOT_ALLOWED', 403);
+      const row = await createAccount({ ...input, role: 'staff' }, { staff_perms: STAFF_PERMS, staff_title: clean(input.title, 60) || 'مدير النظام' });
+      await sb.from('app_setup').delete().eq('token', token);
+      return reply({ profile: row });
+    }
+
     // ---- تسجيل منشأة أو مغسلة جديدة بنفسها: الحساب + البيانات + أول فرع ----
     if (action === 'signup') {
       const kind = input.kind === 'laundry' ? 'laundry' : 'hotel';
@@ -313,6 +336,53 @@ Deno.serve(async (req) => {
     if (!me || !me.active) throw new Fail('NOT_ALLOWED', 403);
     const isLaundry = me.role === 'admin';
     const isOrgOwner = me.role === 'hotel' && !me.org_id;
+
+    const isStaff = me.role === 'staff';
+    const can = (perm: string) => isStaff && Array.isArray(me.staff_perms) && me.staff_perms.includes(perm);
+
+    // ---- فريق لاندريا: حساب جديد (يحتاج «team») ----
+    if (action === 'staff_create') {
+      if (!can('team')) throw new Fail('NOT_ALLOWED', 403);
+      const email = clean(input.email, 150)?.toLowerCase() || '';
+      if (!mailOk(email)) throw new Fail('BAD_EMAIL');
+      const perms = checkStaffPerms(input.perms);
+      return reply({ profile: await createAccount({ ...input, role: 'staff' }, { staff_perms: perms, staff_title: clean(input.title, 60) }) });
+    }
+
+    // ---- فريق لاندريا: تعديل عضو، أو إيقاف/تفعيل مغسلة أو منشأة ----
+    if (action === 'staff_update') {
+      const id = typeof input.id === 'string' ? input.id : '';
+      const { data: target } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
+      if (!target) throw new Fail('NOT_FOUND', 404);
+      if (target.role === 'staff') {
+        if (!can('team')) throw new Fail('NOT_ALLOWED', 403);
+        const patch: Record<string, unknown> = {};
+        if ('title' in input) patch.staff_title = clean(input.title, 60);
+        if ('perms' in input) {
+          const perms = checkStaffPerms(input.perms);
+          // ما يسحب صلاحية الفريق من نفسه (عشان ما ينقفل خارج الإدارة)
+          if (target.id === me.id && !perms.includes('team')) throw new Fail('CANNOT_DISABLE_SELF');
+          patch.staff_perms = perms;
+        }
+        if (Object.keys(patch).length) {
+          const { error } = await sb.from('profiles').update(patch).eq('id', target.id);
+          if (error) throw new Fail(`DB_ERROR: ${error.message}`, 500);
+        }
+        const row = await updateAccount(me, target, input);
+        const { data: fresh } = await sb.from('profiles').select('*').eq('id', row.id).single();
+        return reply({ profile: fresh });
+      }
+      // مغسلة (ومناديبها) أو منشأة (وحسابات فروعها): تفعيل / إيقاف بس
+      const perm = target.role === 'hotel' ? 'facilities' : 'laundries';
+      if (!can(perm) || !('active' in input)) throw new Fail('NOT_ALLOWED', 403);
+      const row = await updateAccount(me, target, { active: input.active });
+      // الإيقاف يشمل التابعين (حسابات الفروع / المناديب). التفعيل للحساب الرئيسي بس، والتابعين يفعّلهم صاحب الحساب.
+      if (!input.active && !target.org_id && !target.laundry_id) {
+        const { data: kids } = await sb.from('profiles').select('*').or(`org_id.eq.${target.id},laundry_id.eq.${target.id}`).eq('active', true);
+        for (const k of kids || []) await updateAccount(me, k, { active: false });
+      }
+      return reply({ profile: row });
+    }
 
     // ---- المغسلة: مندوب جديد يتبعها ----
     if (action === 'create') {

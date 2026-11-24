@@ -1,0 +1,226 @@
+'use strict';
+/* =====================================================
+   لوحة إدارة لاندريا — النواة: التنقل حسب الصلاحيات، وأدوات الرسوم المشتركة
+   كل صفحة تسجّل نفسها في Pages (في ملفاتها) وتظهر بس لمن عنده صلاحيتها.
+   ===================================================== */
+
+const db = makeClient('staff');
+let me = null;
+
+const has = p => (me?.staff_perms || []).includes(p);
+const hasAny = (...ps) => ps.some(has);
+
+/* ============ الصلاحيات ============ */
+const PERM_INFO = {
+  overview:   ['النظرة العامة', 'الأرقام والرسوم البيانية للمنصة'],
+  laundries:  ['المغاسل', 'المغاسل المسجلة، وإيقافها وتفعيلها'],
+  facilities: ['المنشآت', 'الفنادق والمطاعم المسجلة، وإيقافها وتفعيلها'],
+  orders:     ['الطلبات', 'كل طلبات المنصة وتفاصيلها'],
+  finance:    ['المالية', 'الفواتير الشهرية وتسجيل السداد'],
+  prices:     ['الأسعار', 'أسعار الأصناف وإعدادات المستعجل'],
+  research:   ['إدارة الرصد', 'كل رصد الباحثين وأداءهم'],
+  field:      ['باحث ميداني', 'يرصد المغاسل ويتابع زياراته'],
+  team:       ['الفريق', 'إضافة الحسابات وتحديد الصلاحيات'],
+};
+const PERM_ORDER = ['overview', 'laundries', 'facilities', 'orders', 'finance', 'prices', 'research', 'field', 'team'];
+const PRESETS = {
+  owner:      { label: 'مدير النظام', perms: PERM_ORDER },
+  ops:        { label: 'مدير عمليات', perms: ['overview', 'laundries', 'facilities', 'orders', 'research'] },
+  finance:    { label: 'مالية', perms: ['overview', 'orders', 'finance', 'prices'] },
+  supervisor: { label: 'مشرف رصد ميداني', perms: ['overview', 'research', 'field'] },
+  researcher: { label: 'باحث ميداني', perms: ['field'] },
+};
+
+/* ============ الصفحات ============ */
+const Pages = {};                 // name → { icon, group, title(), sub(), allowed(), tools?(), show(el), refresh?() }
+const NAV_ORDER = ['overview', 'map', 'laundries', 'facilities', 'orders', 'finance', 'prices', 'leads', 'team'];
+let current = null;
+
+function buildNav() {
+  const groups = new Map();
+  for (const n of NAV_ORDER) {
+    const p = Pages[n];
+    if (!p || !p.allowed()) continue;
+    if (!groups.has(p.group)) groups.set(p.group, []);
+    groups.get(p.group).push(n);
+  }
+  $('#nav').innerHTML = [...groups].map(([g, names]) => `
+    <div class="nav-group">${esc(g)}</div>
+    ${names.map(n => `<a href="#${n}" data-page="${n}">${icon(Pages[n].icon)}${esc(Pages[n].title())}</a>`).join('')}`).join('');
+}
+
+// أول صفحة تفتح: النظرة العامة، وللباحث الميداني صفحة رصداته
+const firstPage = () => (has('overview') ? 'overview' : hasAny('field', 'research') ? 'leads' : NAV_ORDER.find(n => Pages[n]?.allowed()));
+
+async function route() {
+  let name = location.hash.slice(1).split('/')[0];
+  if (!Pages[name]?.allowed()) {
+    name = firstPage();
+    if (!name) { $('#pageTitle').textContent = 'ما فيه صلاحيات'; $('#pageSub').textContent = 'حسابك ما عنده أي صلاحية بعد. تواصل مع مدير النظام.'; return; }
+    if (location.hash !== `#${name}`) { location.hash = `#${name}`; return; }
+  }
+  const p = Pages[name];
+  current = name;
+  $$('.page').forEach(s => { s.hidden = s.id !== `page-${name}`; });
+  $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.page === name));
+  $('#pageTitle').textContent = p.title();
+  $('#pageSub').textContent = p.sub ? p.sub() : '';
+  $('#pageTools').innerHTML = '';
+  window.scrollTo(0, 0);
+  try { await p.show($(`#page-${name}`)); } catch (e) {
+    console.error(e);
+    $(`#page-${name}`).innerHTML = `<div class="card"><div class="a-empty">${icon('x')}<b>تعذّر تحميل الصفحة</b>${esc(errText(e))}</div></div>`;
+  }
+}
+
+/* ============ أدوات عامة ============ */
+const MONTH_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const dayDate = s => new Date(`${String(s).slice(0, 10)}T00:00:00`);
+const fmtDay = s => { const d = dayDate(s); return `${d.getDate()}/${d.getMonth() + 1}`; };
+const fmtMonthKey = s => { const d = dayDate(s); return `${MONTH_AR[d.getMonth()]} ${d.getFullYear()}`; };
+const fmtHours = h => (h == null ? '—' : Number(h) < 1 ? `${Math.round(Number(h) * 60)} د` : `${Number(h)} س`);
+const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+const nz = v => Number(v || 0);
+
+const ORDER_STATUS = {
+  requested: ['بانتظار مندوب', 'wait'], to_hotel: ['المندوب في الطريق للمنشأة', 'proc'], to_laundry: ['في الطريق للمغسلة', 'proc'],
+  washing: ['قيد الغسيل', 'proc'], ready: ['جاهز للتوصيل', 'deliv'], return_assigned: ['مندوب التوصيل معيّن', 'deliv'],
+  out: ['في الطريق للمنشأة', 'deliv'], delivered: ['مكتمل', 'done'], cancelled: ['ملغي', 'off'],
+};
+const STATUS_ORDER = ['requested', 'to_hotel', 'to_laundry', 'washing', 'ready', 'return_assigned', 'out', 'delivered', 'cancelled'];
+const statusBadge = s => { const [t, tone] = ORDER_STATUS[s] || [s, 'off']; return `<span class="badge ${tone}">${esc(t)}</span>`; };
+
+const LEAD_STATUS = {
+  new: ['جديد', 'wait'], contacted: ['تم التواصل', 'proc'], visited: ['تمت الزيارة', 'proc'], interested: ['مهتم', 'deliv'],
+  negotiating: ['قيد التفاوض', 'deliv'], signed: ['تم التسجيل', 'done'], rejected: ['مرفوض', 'off'],
+};
+const LEAD_FLOW = ['new', 'contacted', 'visited', 'interested', 'negotiating', 'signed'];
+const leadBadge = s => { const [t, tone] = LEAD_STATUS[s] || [s, 'off']; return `<span class="badge ${tone}">${esc(t)}</span>`; };
+const LEAD_KIND = { traditional: 'مغسلة تقليدية', industrial: 'مغسلة صناعية', dry_clean: 'تنظيف جاف', self_service: 'ذاتية الخدمة', other: 'أخرى' };
+const LEAD_SERVICES = { wash: 'غسيل', iron: 'كوي', dry_clean: 'تنظيف جاف', carpets: 'سجاد', curtains: 'ستائر', uniforms: 'ملابس موظفين', bedding: 'مفارش' };
+const PRICE_LEVEL = { low: 'منخفضة', mid: 'متوسطة', high: 'مرتفعة' };
+
+/* ============ مكونات الرسوم ============ */
+function deltaChip(cur, prev) {
+  cur = nz(cur); prev = nz(prev);
+  if (!prev && !cur) return '<span class="delta">—</span>';
+  if (!prev) return `<span class="delta up">${icon('trendUp')}جديد</span>`;
+  const d = Math.round(((cur - prev) / prev) * 100);
+  if (d === 0) return '<span class="delta">ثابت</span>';
+  return `<span class="delta ${d > 0 ? 'up' : 'down'}">${icon(d > 0 ? 'trendUp' : 'trendDown')}${d > 0 ? '+' : ''}${d}%</span>`;
+}
+
+// خط صغير يوضح الاتجاه (من غير محاور)
+function spark(values) {
+  const v = values.map(Number);
+  if (v.length < 2 || Math.max(...v) === 0) return '';
+  const W = 88, H = 32, max = Math.max(...v), step = W / (v.length - 1);
+  const pts = v.map((y, i) => [i * step, H - 3 - (y / max) * (H - 8)]);
+  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const [lx, ly] = pts[pts.length - 1];
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+    <polygon points="0,${H} ${line} ${W},${H}" fill="var(--viz-1)" opacity=".12"/>
+    <polyline points="${line}" fill="none" stroke="var(--viz-1)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="3" fill="var(--viz-1)" stroke="#fff" stroke-width="1.5"/></svg>`;
+}
+
+function kpi({ ic, label, value, unit, delta, foot, sparkValues, tone }) {
+  const sp = sparkValues ? spark(sparkValues) : '';
+  return `<div class="kpi${sp ? ' has-spark' : ''}">
+    <div class="kpi-top"><span class="kpi-ic"${tone ? ` style="background:${tone[0]};color:${tone[1]}"` : ''}>${icon(ic)}</span>${esc(label)}</div>
+    <b class="kpi-val">${value}${unit ? `<small>${esc(unit)}</small>` : ''}</b>
+    <div class="kpi-foot">${delta || ''}${foot ? `<span>${foot}</span>` : ''}</div>${sp}</div>`;
+}
+
+// أعمدة مرتبة أفقية (للمقارنة بين أسماء)
+function rank(items, { cls = '', unit = '', emptyText = 'ما فيه بيانات بعد' } = {}) {
+  if (!items.length) return `<p class="rank-empty">${esc(emptyText)}</p>`;
+  const max = Math.max(...items.map(i => nz(i.n)), 1);
+  const total = items.reduce((s, i) => s + nz(i.n), 0);
+  return `<ul class="rank">${items.map(i => `
+    <li title="${esc(i.name)}: ${nz(i.n)}${unit ? ' ' + unit : ''}">
+      <span class="r-name">${esc(i.name)}</span>
+      <span class="r-bar"><i class="${i.cls || cls}" style="width:${(nz(i.n) / max) * 100}%"></i></span>
+      <span class="r-val">${nz(i.n)}${total ? `<small>${pct(nz(i.n), total)}</small>` : ''}</span>
+    </li>`).join('')}</ul>`;
+}
+
+function cardHTML({ title, ic, sub, tools = '', body, cls = '', id = '' }) {
+  return `<section class="card a-card ${cls}"${id ? ` id="${id}"` : ''}>
+    <header class="card-head"><div><h3>${ic ? icon(ic) : ''}${esc(title)}</h3>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${tools ? `<div class="card-tools">${tools}</div>` : ''}</header>
+    <div class="card-body">${body}</div></section>`;
+}
+
+const emptyHTML = (ic, title, text = '') => `<div class="a-empty">${icon(ic)}<b>${esc(title)}</b>${esc(text)}</div>`;
+
+// جدول بديل للرسم (للقراءة بدون لون)
+function dataTable(headers, rows) {
+  return `<table class="table"><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${r.map(c => `<td class="num">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
+/* ============ Chart.js ============ */
+const charts = {};
+function drawChart(key, canvas, cfg) {
+  charts[key]?.destroy();
+  if (!canvas || !window.Chart) return null;
+  const C = window.Chart;
+  C.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  C.defaults.font.size = 12;
+  C.defaults.color = '#7180a0';
+  charts[key] = new C(canvas, cfg);
+  return charts[key];
+}
+// خيارات مشتركة: محاور من اليمين لليسار (يتماشى مع الصفحة)، وخطوط شبكة خفيفة
+function baseChartOptions({ legend = true, titles = [], suffix = '' } = {}) {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { display: legend, position: 'top', align: 'start', rtl: true, textDirection: 'rtl', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14, color: '#44557a' } },
+      tooltip: {
+        rtl: true, textDirection: 'rtl', backgroundColor: '#0f1f3d', padding: 10, cornerRadius: 10, titleFont: { weight: '600' }, boxPadding: 4,
+        callbacks: { title: items => titles[items[0].dataIndex] || items[0].label, label: c => ` ${c.dataset.label}: ${c.formattedValue}${suffix}` },
+      },
+    },
+    scales: {
+      x: { reverse: true, grid: { display: false }, border: { color: '#c3c2b7' }, ticks: { maxTicksLimit: 8, maxRotation: 0 } },
+      y: { position: 'right', beginAtZero: true, grid: { color: '#e8eef8' }, border: { display: false }, ticks: { precision: 0, maxTicksLimit: 6 } },
+    },
+  };
+}
+
+/* ============ نافذة التفاصيل ============ */
+function openView(html) {
+  $('#viewBody').innerHTML = html;
+  const d = $('#dlgView');
+  if (!d.open) d.showModal();
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) $('#dlgView').close();
+});
+$('#dlgView').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+
+const dvRow = (label, value) => `<div><dt>${esc(label)}</dt><dd>${value == null || value === '' ? '—' : value}</dd></div>`;
+const mapLink = (lat, lng, label = 'فتح في الخريطة') =>
+  lat != null && lng != null ? `<a class="link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}">${icon('pin')}${esc(label)}</a>` : '';
+const telLink = p => (p ? `<a dir="ltr" href="${telHref(p)}">${esc(p)}</a>` : '—');
+
+// تصدير CSV (يفتح بالإكسل بالعربي)
+function downloadCSV(name, header, rows) {
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const text = '﻿' + [header, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = name;
+  document.body.append(a); a.click(); a.remove();
+}
+
+const skeleton = (n = 3) => `<div class="a-row" style="margin-top:0">${Array.from({ length: n }, () => '<div class="skeleton"></div>').join('')}</div>`;
+
+// تحديث لحظي: لو تغير شي في الطلبات تتحدث الصفحة الحالية (بدون ما يضيع مكان المستخدم)
+let refreshTimer = null;
+function liveRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => { if (!document.querySelector('dialog[open]')) Pages[current]?.refresh?.(); }, 400);
+}

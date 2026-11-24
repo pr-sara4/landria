@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1e3a8a">
+  <title>لاندريا · لوحة الإدارة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="../shared/style.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body class="booting">
+  <div class="app">
+
+    <!-- ============ القائمة الجانبية ============ -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo" data-icon="washer"></div>
+        <div>
+          <div class="brand-name">لاندريا</div>
+          <div class="brand-sub">لوحة الإدارة</div>
+        </div>
+      </div>
+      <nav class="nav a-nav" id="nav" aria-label="التنقل"></nav>
+      <div class="sidebar-foot">
+        <div class="side-user">
+          <b id="sideName"></b>
+          <button type="button" id="btnLogout" data-icon="logout">خروج</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="a-top">
+        <div class="a-title">
+          <h1 id="pageTitle"></h1>
+          <p id="pageSub" class="page-sub"></p>
+        </div>
+        <div class="a-tools">
+          <div id="pageTools" class="a-page-tools"></div>
+          <div class="h-user">
+            <div class="h-avatar" data-icon="user"></div>
+            <div><b id="userName"></b><small id="userTitle"></small></div>
+          </div>
+        </div>
+      </header>
+
+      <section class="page" id="page-overview" hidden></section>
+      <section class="page" id="page-map" hidden></section>
+      <section class="page" id="page-leads" hidden></section>
+      <section class="page" id="page-laundries" hidden></section>
+      <section class="page" id="page-facilities" hidden></section>
+      <section class="page" id="page-orders" hidden></section>
+      <section class="page" id="page-finance" hidden></section>
+      <section class="page" id="page-prices" hidden></section>
+      <section class="page" id="page-team" hidden></section>
+    </main>
+  </div>
+
+  <!-- نافذة عامة للتفاصيل -->
+  <dialog id="dlgView" class="dialog dialog-lg">
+    <div class="dialog-body" id="viewBody"></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="../shared/config.js"></script>
+  <script src="../shared/common.js"></script>
+  <script src="../shared/facility.js"></script>
+  <script src="core.js"></script>
+  <script src="overview.js"></script>
+  <script src="entities.js"></script>
+  <script src="field.js"></script>
+  <script src="team.js"></script>
+  <script src="boot.js"></script>
+</body>
+</html>

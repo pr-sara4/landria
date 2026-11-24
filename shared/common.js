@@ -123,6 +123,16 @@ const ICONS = {
   washer: '<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><circle cx="12" cy="13.5" r="4.8"/><path d="M8 6.5h.01M11 6.5h.01M10 14.5c1.2-.9 2.8.9 4 0"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
+  map: '<path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7 9 4z"/><path d="M9 4v13M15 7v13"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
+  shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.1 8 7.5 9.5 4.4-1.5 7.5-4.9 7.5-9.5V6L12 3z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
+  coins: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  trendUp: '<path d="m3 17 6-6 4 4 8-8M15 7h6v6"/>',
+  trendDown: '<path d="m3 7 6 6 4-4 8 8M15 17h6v-6"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
+  star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8L3.5 9.7l5.9-.9L12 3.5z"/>',
+  filter: '<path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5z"/>',
+  gauge: '<path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="m12 13 4-4"/>',
   bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.5 1.1-2.1A6 6 0 0 0 12 3z"/>',
   clipboardCheck: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 13l2 2 4-4"/>',
   clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
@@ -262,7 +272,7 @@ async function copyText(text) {
    ===================================================== */
 
 const EMAIL_DOMAIN = 'laundria.local';
-const ROLE_NAMES = { admin: 'مغسلة', hotel: 'منشأة', driver: 'مندوب' };
+const ROLE_NAMES = { admin: 'مغسلة', hotel: 'منشأة', driver: 'مندوب', staff: 'فريق لاندريا' };
 
 // كل صفحة لها جلسة دخول مستقلة، عشان تقدر تفتح صفحة المغسلة والمندوب على نفس الجهاز
 function makeClient(app) {
@@ -423,7 +433,7 @@ async function loadProfile(db, uid) {
 }
 
 // يعرض شاشة الدخول لين يدخل حساب بالدور المطلوب، ثم ينادي onReady(profile)
-async function startApp({ db, role, subtitle, onReady, onSignup }) {
+async function startApp({ db, role, subtitle, onReady, onSignup, help }) {
   document.body.classList.add('booting');
   // لو انتهت الجلسة أو انسحبت (مثلاً الحساب انوقف) نرجع لشاشة الدخول
   let ready = false;
@@ -448,10 +458,10 @@ async function startApp({ db, role, subtitle, onReady, onSignup }) {
   } catch (e) {
     note = errText(e);
   }
-  showLogin({ db, role, subtitle, note, onReady, onSignup });
+  showLogin({ db, role, subtitle, note, onReady, onSignup, help });
 }
 
-function showLogin({ db, role, subtitle, note, onReady, onSignup }) {
+function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
   const wrap = document.createElement('div');
   wrap.className = 'auth';
   wrap.innerHTML = `
@@ -472,7 +482,7 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup }) {
       <button class="btn btn-primary btn-lg btn-block" type="submit">دخول</button>
       ${onSignup
         ? '<p class="auth-help">ما عندكم حساب؟ <button type="button" class="link-btn" data-signup>إنشاء حساب جديد</button></p>'
-        : '<p class="auth-help">الحساب تنشئه لك المغسلة.</p>'}
+        : `<p class="auth-help">${esc(help || 'الحساب تنشئه لك المغسلة.')}</p>`}
     </form>`;
   document.body.append(wrap);
   document.body.classList.remove('booting');
