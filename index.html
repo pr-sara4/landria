@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <link rel="stylesheet" href="shared/style.css">
 </head>
 <body class="booting">
@@ -26,8 +27,8 @@
         <a href="#orders" data-page="orders" data-icon="clipboard">الطلبات <span class="nav-badge" id="navActiveCount">0</span></a>
         <a href="#dashboard" data-page="dashboard" data-icon="chart">الإحصائيات</a>
         <a href="#history" data-page="history" data-icon="clock">السجل</a>
-        <a href="#prices" data-page="prices" data-icon="tag">الأسعار</a>
         <a href="#accounts" data-page="accounts" data-icon="users">الحسابات</a>
+        <a href="#facility" data-page="facility" data-icon="building">المنشأة</a>
       </nav>
 
       <div class="sidebar-foot">
@@ -75,7 +76,7 @@
           </div>
         </div>
         <div id="dashBody"></div>
-        <p class="foot-note">الأرباح = مجموع مبالغ الطلبات الجاهزة حسب قائمة الأسعار. الاختصارات: س = ساعة · د = دقيقة · ي = يوم.</p>
+        <p class="foot-note">الأرباح تظهر لما تتحدد الأسعار من لاندريا. الاختصارات: س = ساعة · د = دقيقة · ي = يوم.</p>
       </section>
 
       <!-- ============ صفحة السجل ============ -->
@@ -95,19 +96,6 @@
         <div class="card" id="historyBody"></div>
       </section>
 
-      <!-- ============ صفحة الأسعار ============ -->
-      <section class="page" id="page-prices" hidden>
-        <header class="page-head">
-          <div>
-            <h1>الأسعار</h1>
-            <p class="page-sub">سعر كل نوع قطعة. لما يوصل الطلب تعدّون القطع حسب نوعها، والمبلغ ينحسب تلقائيًا.</p>
-          </div>
-          <div class="head-actions">
-            <button class="btn btn-primary" id="btnAddPrice" data-icon="plus">إضافة نوع</button>
-          </div>
-        </header>
-        <div class="card" id="pricesBody"></div>
-      </section>
 
       <!-- ============ صفحة الفنادق والمناديب ============ -->
       <section class="page" id="page-accounts" hidden>
@@ -122,6 +110,19 @@
           </div>
         </header>
         <div class="acc-grid" id="accountsBody"></div>
+      </section>
+
+      <!-- ============ صفحة المنشأة (بيانات المغسلة وفروعها) ============ -->
+      <section class="page" id="page-facility" hidden>
+        <header class="page-head">
+          <div>
+            <h1>بيانات المغسلة</h1>
+            <p class="page-sub">بيانات منشأتكم وفروعكم. ما يشوفها أحد غيركم.</p>
+          </div>
+        </header>
+        <div id="facilityForm"></div>
+        <h2 class="sub-title">الفروع</h2>
+        <div id="facilityBranches"></div>
       </section>
 
     </main>
@@ -140,29 +141,6 @@
       <footer class="dlg-foot">
         <button type="button" class="btn btn-light" data-close id="linesCancel">إلغاء</button>
         <button type="submit" class="btn btn-primary" id="linesSubmit">حفظ</button>
-      </footer>
-    </form>
-  </dialog>
-
-  <!-- ============ نافذة: نوع قطعة وسعره ============ -->
-  <dialog id="dlgPrice" class="dialog dialog-sm">
-    <form id="formPrice" method="dialog" novalidate>
-      <header class="dlg-head">
-        <h2 id="priceTitle">إضافة نوع</h2>
-        <p>مثال: شرشف، منشفة، ثوب، روب.</p>
-      </header>
-      <label class="field mt">
-        <span>اسم النوع *</span>
-        <input name="name" class="input" maxlength="60" autocomplete="off">
-      </label>
-      <label class="field mt">
-        <span>سعر القطعة (ر.س) *</span>
-        <input name="price" class="input" type="text" inputmode="decimal" dir="ltr" maxlength="9" autocomplete="off" placeholder="0.00">
-      </label>
-      <p class="form-error" id="priceError" hidden></p>
-      <footer class="dlg-foot">
-        <button type="button" class="btn btn-light" data-close>إلغاء</button>
-        <button type="submit" class="btn btn-primary">حفظ</button>
       </footer>
     </form>
   </dialog>
@@ -213,15 +191,12 @@
             <button type="button" class="btn btn-light btn-sm" data-gen-pass>توليد</button>
           </span>
         </label>
-        <label class="field">
+        <label class="field" data-driver-only>
           <span>رقم الجوال</span>
           <input name="phone" class="input" inputmode="tel" dir="ltr" maxlength="20" placeholder="05xxxxxxxx" autocomplete="off">
         </label>
-        <label class="field full" data-hotel-only>
-          <span>العنوان / الموقع <span class="field-hint">يشوفه المندوب ويفتحه في الخرائط</span></span>
-          <textarea name="address" class="input" rows="2" maxlength="300" placeholder="مثال: الرياض، حي العليا، طريق الملك فهد — المدخل الخلفي"></textarea>
-        </label>
       </div>
+      <p class="field-hint mt" data-hotel-only>الفندق يكمّل بيانات منشأته وفروعه بنفسه من بوابته أول ما يدخل.</p>
       <p class="form-error" id="accError" hidden></p>
       <div class="cred-box" id="accCreds" hidden></div>
       <footer class="dlg-foot" id="accFoot">
@@ -261,8 +236,10 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="shared/config.js"></script>
   <script src="shared/common.js"></script>
+  <script src="shared/facility.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

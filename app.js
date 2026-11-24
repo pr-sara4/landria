@@ -13,7 +13,7 @@ const IMPORTED_FLAG = 'laundry-orders-v1-imported';
 // الفترات بين المراحل (للإحصائيات)
 const STEP_NAMES = ['انتظار قبل الغسيل', 'الغسيل', 'الكوي والتغليف', 'انتظار المندوب'];
 
-const PAGES = ['orders', 'dashboard', 'history', 'prices', 'accounts'];
+const PAGES = ['orders', 'dashboard', 'history', 'accounts', 'facility'];
 
 // حالة الواجهة
 const state = {
@@ -27,9 +27,11 @@ const db = makeClient('admin');
 let me = null;          // حساب المغسلة الحالي
 let orders = [];        // كل الطلبات
 let profiles = [];      // حسابات الفنادق والمناديب
-let priceItems = [];    // قائمة الأسعار
+let priceItems = [];    // أنواع القطع (الأسعار تتحدد من داشبورد لاندريا)
+let settings = { urgent_hours: 6, urgent_multiplier: 1.5 };
 let lastSync = 0;       // آخر updated_at وصلنا
 let lastFull = 0;       // آخر تحميل كامل
+let facilityReady = false;
 
 /* ============ البيانات ============ */
 
@@ -80,11 +82,18 @@ async function loadProfiles() {
   profiles = data;
 }
 
-async function loadPrices() {
-  const { data, error } = await db.from('price_items').select('*').order('sort').order('id');
-  if (error) throw error;
-  priceItems = data.map(p => ({ ...p, price: Number(p.price) }));
+async function loadTypes() {
+  const [t, s] = await Promise.all([
+    db.from('price_items').select('id,name,sort').order('sort').order('id'),
+    db.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+  ]);
+  if (t.error) throw t.error;
+  priceItems = t.data;
+  if (s.data) settings = s.data;
 }
+
+// فيه طلبات انحسب لها مبلغ؟ (الأسعار تتحدد من لاندريا، وقبلها نخفي الأرباح)
+const hasPrices = () => orders.some(o => o.amount != null);
 
 // تنفيذ إجراء على الطلب: يعطّل الزر، يحدّث الطلب، ويعرض رسالة
 function run(btn, fn, okMsg) {
@@ -126,7 +135,11 @@ function route() {
   renderAll();
   window.scrollTo(0, 0);
   if (page === 'accounts') loadProfiles().then(renderAccounts).catch(e => toast(errText(e)));
-  if (page === 'prices') loadPrices().then(renderPrices).catch(e => toast(errText(e)));
+  if (page === 'facility' && !facilityReady) {
+    facilityReady = true;
+    renderFacilityForm($('#facilityForm'), { db, me, types: null });
+    renderBranches($('#facilityBranches'), { db });
+  }
 }
 
 function renderAll() {
@@ -135,8 +148,7 @@ function renderAll() {
   if (page === 'orders') renderBoard();
   else if (page === 'dashboard') renderDashboard();
   else if (page === 'history') renderHistory();
-  else if (page === 'prices') renderPrices();
-  else renderAccounts();
+  else if (page === 'accounts') renderAccounts();
 }
 
 // الأشياء المشتركة: عدد الطلبات في القائمة + أسماء المناديب للاقتراح
@@ -169,7 +181,9 @@ function renderBoard() {
 
   const active = all.filter(o => matches(o, q));
   $('#board').innerHTML = STAGES.slice(0, BOARD_STAGES).map((stage, i) => {
-    const list = active.filter(o => o.stage === i).sort((a, b) => a.times[i] - b.times[i]);
+    // المستعجل أول، وبعدها الأقدم
+    const list = active.filter(o => o.stage === i)
+      .sort((a, b) => (b.urgent - a.urgent) || (a.times[i] - b.times[i]));
     const body = list.length
       ? list.map(o => orderCard(o, now)).join('')
       : `<div class="col-empty">${q ? 'لا توجد نتائج' : stage.empty}</div>`;
@@ -187,28 +201,39 @@ function renderBoard() {
 
 const hotelChip = () => `<span class="chip">${icon('building')}فندق</span>`;
 
-// المبلغ في البطاقة، أو تنبيه إن القطع ما انعدّت حسب النوع
-function amountMeta(o) {
-  if (o.amount != null) return `<span>${icon('tag')}${fmtMoney(o.amount)}</span>`;
-  return priceItems.length ? `<span class="muted">${icon('tag')}ما انحسب السعر</span>` : '';
+// شارة «مستعجل» مع موعد الرجوع، وتصير «متأخر» إذا عدّى الوقت
+function urgentChip(o, withDue = true) {
+  if (!o.urgent) return '';
+  const due = withDue ? urgentDue(o, settings.urgent_hours) : null;
+  if (!due) return `<span class="chip urgent">${icon('bolt')}مستعجل</span>`;
+  const late = Date.now() > due && !(o.stage >= 3);
+  return `<span class="chip urgent${late ? ' late' : ''}" title="يرجع قبل ${fmtDateTime(due)}">${icon('bolt')}${late ? 'متأخر' : `قبل ${fmtTime(due)}`}</span>`;
 }
+
+// الأصناف والمبلغ (المبلغ يظهر بس إذا تحددت الأسعار)
+function itemsMeta(o) {
+  return `
+    <span>${icon('shirt')}${piecesText(o.items)}</span>
+    ${o.amount != null ? `<span>${icon('tag')}${fmtMoney(o.amount)}</span>` : ''}`;
+}
+const linesBlock = o => (o.lines?.length ? `<div class="oc-lines">${esc(linesDetail(o))}</div>` : '');
 
 function orderCard(o, now) {
   const s = o.stage;
   const hotel = o.source === 'hotel';
   const last = s === BOARD_STAGES - 1;   // آخر مرحلة: الزر يجهّز الطلب ويطبع الفاتورة
   return `
-    <article class="order-card" data-id="${o.id}">
+    <article class="order-card${o.urgent ? ' is-urgent' : ''}" data-id="${o.id}">
       <div class="oc-top">
-        <span class="oc-tags"><span class="oc-id">#${o.id}</span>${hotel ? hotelChip() : ''}</span>
+        <span class="oc-tags"><span class="oc-id">#${o.id}</span>${hotel ? hotelChip() : ''}${urgentChip(o)}</span>
         <span title="وقت الاستلام: ${esc(fmtDateTime(o.times[0]))}">منذ ${fmtDur(now - o.times[0])}</span>
       </div>
-      <div class="oc-name">${esc(o.customer)}</div>
+      <div class="oc-name">${esc(o.customer)}${o.branchName ? ` <span class="muted">· ${esc(o.branchName)}</span>` : ''}</div>
       <div class="oc-meta">
-        <span>${icon('shirt')}${piecesText(o.items)}</span>
-        ${amountMeta(o)}
+        ${itemsMeta(o)}
         ${o.agent ? `<span>${icon('truck')}${esc(o.agent)}</span>` : ''}
       </div>
+      ${linesBlock(o)}
       ${o.notes ? `<div class="oc-notes">${esc(o.notes)}</div>` : ''}
       <div class="oc-progress" role="img" aria-label="المرحلة ${s + 1} من ${BOARD_STAGES}">
         ${STAGES.slice(0, BOARD_STAGES).map((_, i) => `<span class="${i <= s ? 'on' : ''}"></span>`).join('')}
@@ -216,7 +241,7 @@ function orderCard(o, now) {
       <div class="oc-stage-time">في هذه المرحلة منذ ${fmtDur(now - o.times[s])}</div>
       <div class="oc-actions">
         <button class="btn btn-primary btn-sm" data-act="next">${last ? icon('printer') : ''}${STAGES[s].action}</button>
-        ${priceItems.length ? `<button class="icon-btn" data-act="lines" title="القطع والسعر" aria-label="القطع والسعر">${icon('tag')}</button>` : ''}
+        ${priceItems.length ? `<button class="icon-btn" data-act="lines" title="تعديل القطع" aria-label="تعديل القطع">${icon('clipboard')}</button>` : ''}
         ${s > 0 ? `<button class="icon-btn" data-act="back" title="إرجاع للمرحلة السابقة" aria-label="إرجاع للمرحلة السابقة">${icon('undo')}</button>` : ''}
       </div>
     </article>`;
@@ -230,16 +255,11 @@ $('#board').addEventListener('click', e => {
 
   const act = btn.dataset.act;
   if (act === 'next') {
-    if (o.stage === BOARD_STAGES - 1) {
-      // قبل ما يجهز: لازم تنعد القطع حسب النوع (إذا فيه قائمة أسعار)
-      if (priceItems.length && !o.lines) openLines(o, 'ready');
-      else markReady(btn, o);
-      return;
-    }
+    if (o.stage === BOARD_STAGES - 1) { markReady(btn, o); return; }
     run(btn, () => rpc(db, 'admin_advance', { p_id: o.id, p_from: o.stage }),
       x => `الطلب #${x.id} ← ${STAGES[x.stage].name}`);
   } else if (act === 'lines') {
-    openLines(o, 'edit');
+    openLines(o);
   } else if (act === 'back') {
     run(btn, () => rpc(db, 'admin_back', { p_id: o.id, p_from: o.stage }),
       x => `تم إرجاع الطلب #${x.id} إلى «${STAGES[x.stage].name}»`);
@@ -261,7 +281,7 @@ function renderIncoming(list, total) {
   const box = $('#incoming');
   box.hidden = !total;
   if (!total) { box.innerHTML = ''; return; }
-  list.sort((a, b) => a.requestedAt - b.requestedAt);
+  list.sort((a, b) => (b.urgent - a.urgent) || (a.requestedAt - b.requestedAt));
   box.innerHTML = `
     <header class="incoming-head">
       ${icon('building')}
@@ -281,15 +301,14 @@ function incomingCard(o) {
     to_laundry: `${icon('truck')}${esc(o.agent)} استلم الغسيل وجاي للمغسلة`,
   }[st];
   return `
-    <article class="order-card" data-id="${o.id}">
+    <article class="order-card${o.urgent ? ' is-urgent' : ''}" data-id="${o.id}">
       <div class="oc-top">
-        <span class="oc-tags"><span class="oc-id">#${o.id}</span>${hotelChip()}</span>
+        <span class="oc-tags"><span class="oc-id">#${o.id}</span>${hotelChip()}${urgentChip(o, false)}</span>
         <span>${fmtDateTime(o.requestedAt)}</span>
       </div>
-      <div class="oc-name">${esc(o.customer)}</div>
-      <div class="oc-meta">
-        <span>${icon('shirt')}${piecesText(o.items)} <span class="muted">(حسب الفندق)</span></span>
-      </div>
+      <div class="oc-name">${esc(o.customer)}${o.branchName ? ` <span class="muted">· ${esc(o.branchName)}</span>` : ''}</div>
+      <div class="oc-meta">${itemsMeta(o)}</div>
+      ${linesBlock(o)}
       ${o.notes ? `<div class="oc-notes">${esc(o.notes)}</div>` : ''}
       <div class="oc-trip">${line}</div>
       <div class="oc-actions">
@@ -305,45 +324,40 @@ $('#incoming').addEventListener('click', async e => {
   const o = findOrder(Number(btn.closest('[data-id]').dataset.id));
   if (!o) return;
   if (btn.dataset.inc === 'receive') {
-    const row = await run(btn, () => rpc(db, 'receive_at_laundry', { p_id: o.id }),
+    run(btn, () => rpc(db, 'receive_at_laundry', { p_id: o.id }),
       x => `الطلب #${x.id} وصل المغسلة ← ${STAGES[0].name}`);
-    // أول ما يوصل: نعد القطع حسب النوع
-    if (row && row.id && priceItems.length) openLines(findOrder(row.id), 'count');
   } else {
     const ok = await confirmAsk('إلغاء طلب الفندق', `إلغاء الطلب #${o.id} من ${o.customer}؟ بيختفي من عند المناديب، والفندق بيشوفه ملغي.`, 'إلغاء الطلب');
     if (ok) run(null, () => rpc(db, 'admin_cancel', { p_id: o.id }), `تم إلغاء الطلب #${o.id}`);
   }
 });
 
-/* ============ القطع حسب النوع والسعر ============ */
+/* ============ تعديل القطع (لو العدد اختلف عن طلب الفندق) ============ */
 
 let linesOrderId = null;
-let linesMode = 'edit';   // count: بعد الاستلام · edit: تعديل · ready: قبل «جاهز» والطباعة
+let linesOriginal = 0;
 
-function openLines(o, mode) {
+function openLines(o) {
   linesOrderId = o.id;
-  linesMode = mode;
+  linesOriginal = o.items;
   const qty = new Map((o.lines || []).map(l => [Number(l.item_id), l.qty]));
-  // لو فيه نوع انحذف من القائمة بعد ما انحسب، نعرضه بسعره القديم عشان ما يضيع
+  // لو فيه نوع انشال من القائمة بعد الطلب، نعرضه عشان ما يضيع
   const rows = [
-    ...priceItems.map(p => ({ id: p.id, name: p.name, price: p.price })),
+    ...priceItems.map(p => ({ id: p.id, name: p.name })),
     ...(o.lines || []).filter(l => !priceItems.some(p => p.id === Number(l.item_id)))
-      .map(l => ({ id: Number(l.item_id), name: l.name, price: l.price, gone: true })),
+      .map(l => ({ id: Number(l.item_id), name: l.name, gone: true })),
   ];
-  $('#linesTitle').textContent = mode === 'count' ? `وصل الطلب #${o.id} — عدّ القطع` : `القطع والسعر — الطلب #${o.id}`;
-  $('#linesSub').textContent = `${o.customer} · ${o.source === 'hotel' ? `الفندق كتب ${piecesText(o.items)}` : piecesText(o.items)}`;
+  $('#linesTitle').textContent = `تعديل القطع — الطلب #${o.id}`;
+  $('#linesSub').textContent = `${o.customer} · الفندق طلب ${piecesText(o.items)}. عدّلوا لو العدد الفعلي مختلف.`;
   $('#linesList').innerHTML = rows.map(r => `
-    <div class="line-row" data-item="${r.id}" data-price="${r.price}">
-      <span class="line-name">${esc(r.name)}${r.gone ? ' <span class="muted">(محذوف من القائمة)</span>' : ''}</span>
-      <span class="line-price">${fmtMoney(r.price)}</span>
+    <div class="line-row" data-item="${r.id}">
+      <span class="line-name">${esc(r.name)}${r.gone ? ' <span class="muted">(انشال من القائمة)</span>' : ''}</span>
       <div class="stepper sm">
         <button type="button" data-q="1" aria-label="زيادة">${icon('plus')}</button>
         <input class="input" type="text" inputmode="numeric" dir="ltr" maxlength="4" value="${qty.get(r.id) || 0}" aria-label="عدد ${esc(r.name)}">
         <button type="button" data-q="-1" aria-label="إنقاص">${icon('minus')}</button>
       </div>
     </div>`).join('');
-  $('#linesCancel').textContent = mode === 'count' ? 'لاحقًا' : 'إلغاء';
-  $('#linesSubmit').innerHTML = mode === 'ready' ? `${icon('printer')}حفظ، جاهز، واطبع الفاتورة` : 'حفظ';
   $('#linesError').hidden = true;
   updateLinesSum();
   $('#dlgLines').showModal();
@@ -353,7 +367,6 @@ function openLines(o, mode) {
 function readLines() {
   return $$('#linesList .line-row').map(r => ({
     item_id: Number(r.dataset.item),
-    price: Number(r.dataset.price),
     qty: toInt($('input', r).value),
   }));
 }
@@ -362,14 +375,11 @@ function updateLinesSum() {
   const lines = readLines();
   const bad = lines.some(l => Number.isNaN(l.qty));
   const pieces = lines.reduce((s, l) => s + (l.qty || 0), 0);
-  const total = lines.reduce((s, l) => s + (l.qty || 0) * l.price, 0);
   $$('#linesList .line-row').forEach((r, i) => r.classList.toggle('on', lines[i].qty > 0));
-  const o = findOrder(linesOrderId);
-  const diff = o && o.source === 'hotel' && pieces && pieces !== o.items && !o.lines
-    ? `<small>الفندق كتب ${o.items}، وعدّكم ${pieces}</small>` : '';
+  const diff = pieces && pieces !== linesOriginal ? `<small>الفندق طلب ${linesOriginal}</small>` : '';
   $('#linesSum').innerHTML = bad
     ? '<span>اكتب أرقام صحيحة</span>'
-    : `<span>${piecesText(pieces) || '0 قطعة'}${diff}</span><b>${fmtMoney(total)}</b>`;
+    : `<span>المجموع${diff}</span><b>${pieces ? piecesText(pieces) : '0 قطعة'}</b>`;
 }
 
 $('#linesList').addEventListener('click', e => {
@@ -398,11 +408,7 @@ $('#formLines').addEventListener('submit', async e => {
       upsertRows([row]);
       $('#dlgLines').close();
       renderAll();
-      if (linesMode === 'ready') {
-        await markReady(null, findOrder(o.id));
-      } else {
-        toast(`تم حفظ القطع: ${piecesText(row.items)} · ${fmtMoney(row.amount)}`);
-      }
+      toast(`تم حفظ القطع: ${piecesText(row.items)} ✓`);
     } catch (ex) {
       err.textContent = errText(ex);
       err.hidden = false;
@@ -427,11 +433,12 @@ function qrSvg(text) {
 function printInvoice(o) {
   if (!o) return;
   const code = qrSvg(`laundria:order:${o.id}`);
+  const priced = o.amount != null && o.lines?.every(l => l.price != null);
   const lines = o.lines?.length ? `
     <table class="inv-lines">
-      <thead><tr><th>النوع</th><th>العدد</th><th>السعر</th><th>المجموع</th></tr></thead>
+      <thead><tr><th>النوع</th><th>العدد</th>${priced ? '<th>السعر</th><th>المجموع</th>' : ''}</tr></thead>
       <tbody>${o.lines.map(l => `
-        <tr><td>${esc(l.name)}</td><td>${l.qty}</td><td>${fmtNum(l.price)}</td><td>${fmtNum(l.price * l.qty)}</td></tr>`).join('')}
+        <tr><td>${esc(l.name)}</td><td>${l.qty}</td>${priced ? `<td>${fmtNum(l.price)}</td><td>${fmtNum(l.price * l.qty)}</td>` : ''}</tr>`).join('')}
       </tbody>
     </table>` : '';
   $('#printArea').innerHTML = `
@@ -440,7 +447,9 @@ function printInvoice(o) {
       <div class="inv-title">بيان الطلب</div>
       ${code ? `<div class="inv-qr">${code}</div>` : ''}
       <div class="inv-no">#${o.id}</div>
+      ${o.urgent ? '<div class="inv-urgent">مستعجل</div>' : ''}
       <div class="inv-row"><span>العميل</span><b>${esc(o.customer)}</b></div>
+      ${o.branchName ? `<div class="inv-row"><span>الفرع</span><b>${esc(o.branchName)}</b></div>` : ''}
       <div class="inv-row"><span>عدد القطع</span><b>${o.items}</b></div>
       <div class="inv-row"><span>الاستلام</span><b>${fmtFull(o.times[0])}</b></div>
       ${o.times[3] ? `<div class="inv-row"><span>جاهز</span><b>${fmtFull(o.times[3])}</b></div>` : ''}
@@ -527,7 +536,8 @@ function renderDashboard() {
   const prepAvg = avg(done.map(o => o.times[3] - o.times[0]));
   const pieces = done.reduce((s, o) => s + o.items, 0);
 
-  // ---- الأرباح ----
+  // ---- الأرباح (تظهر بس بعد ما تتحدد الأسعار من لاندريا) ----
+  const priced = hasPrices();
   const money = list => list.reduce((s, o) => s + (o.amount || 0), 0);
   const income = money(done);
 
@@ -541,7 +551,7 @@ function renderDashboard() {
 
   const stats = `
     <div class="stats">
-      ${tile('tag', 'أرباح الطلبات', `${fmtNum(income)}<small>ر.س</small>`)}
+      ${priced ? tile('tag', 'أرباح الطلبات', `${fmtNum(income)}<small>ر.س</small>`) : ''}
       ${tile('washer', 'مرات الغسيل (طلبات جاهزة)', done.length)}
       ${tile('timer', 'متوسط وقت التجهيز', fmtDurHTML(prepAvg))}
       ${tile('shirt', 'القطع المغسولة', pieces)}
@@ -582,7 +592,7 @@ function renderDashboard() {
   const customers = topRows([...byCustomer].map(([label, value]) => ({ label, value })));
 
   const none = '<p class="muted-note">لا توجد طلبات جاهزة في هذه الفترة</p>';
-  const noMoney = `<p class="muted-note">ما فيه طلبات انحسب سعرها في هذه الفترة.${priceItems.length ? '' : ' أضف الأسعار من صفحة «الأسعار».'}</p>`;
+  const noMoney = '<p class="muted-note">ما فيه طلبات انحسب سعرها في هذه الفترة.</p>';
 
   const incomeCard = chartCard('income', 'الأرباح يوميًا', `آخر ${N} يوم · بالريال`,
     income ? columnChart(days.map(d => ({ value: d.income, label: d.label, tipLabel: d.tipLabel })), fmtMoney) : noMoney,
@@ -595,7 +605,8 @@ function renderDashboard() {
 
   const agentsCard = chartCard('agents', 'الطلبات حسب المندوب', 'عدد الطلبات التي أحضرها كل مندوب',
     done.length ? hbarChart(agents, v => String(v)) : none,
-    done.length ? dataTable(['المندوب', 'عدد الطلبات'], agents.map(a => [a.label, a.value])) : none);
+    done.length ? dataTable(['المندوب', 'عدد الطلبات'], agents.map(a => [a.label, a.value])) : none,
+    priced ? '' : 'span-2');
 
   const dailyCard = chartCard('daily', 'الطلبات الجاهزة يوميًا', `آخر ${N} يوم`,
     columnChart(days.map(d => ({ value: d.count, label: d.label, tipLabel: d.tipLabel }))),
@@ -618,13 +629,13 @@ function renderDashboard() {
       <div class="card-body flush">
         ${recent.length ? `
           <div class="table-wrap"><table class="table">
-            <thead><tr><th>الطلب</th><th>العميل</th><th>القطع</th><th>المبلغ</th><th>وقت التجهيز</th><th>جاهز</th></tr></thead>
+            <thead><tr><th>الطلب</th><th>العميل</th><th>القطع</th>${priced ? '<th>المبلغ</th>' : ''}<th>وقت التجهيز</th><th>جاهز</th></tr></thead>
             <tbody>${recent.map(o => `
               <tr>
                 <td><span class="pill">#${o.id}</span></td>
                 <td>${esc(o.customer)}</td>
                 <td>${o.items}</td>
-                <td>${o.amount != null ? fmtMoney(o.amount) : '—'}</td>
+                ${priced ? `<td>${o.amount != null ? fmtMoney(o.amount) : '—'}</td>` : ''}
                 <td>${fmtDur(o.times[3] - o.times[0])}</td>
                 <td>${fmtDateTime(o.times[3])}</td>
               </tr>`).join('')}
@@ -633,7 +644,7 @@ function renderDashboard() {
       </div>
     </section>`;
 
-  root.innerHTML = `${stats}<div class="dash-grid">${incomeCard}${customersCard}${agentsCard}${dailyCard}${stagesCard}</div>${recentCard}`;
+  root.innerHTML = `${stats}<div class="dash-grid">${priced ? incomeCard + customersCard : ''}${agentsCard}${dailyCard}${stagesCard}</div>${recentCard}`;
 }
 
 // أعلى 5 + «آخرون»
@@ -818,18 +829,19 @@ function renderHistory() {
     return;
   }
 
+  const priced = hasPrices();
   body.innerHTML = `
     <div class="table-wrap"><table class="table">
       <thead><tr>
-        <th>الطلب</th><th>العميل</th><th>القطع</th><th>المبلغ</th><th>أحضره</th>
+        <th>الطلب</th><th>العميل</th><th>القطع</th>${priced ? '<th>المبلغ</th>' : ''}<th>أحضره</th>
         <th>جاهز</th><th>وقت التجهيز</th><th>الحالة</th><th></th>
       </tr></thead>
       <tbody>${list.slice(0, LIMIT).map(o => `
         <tr data-id="${o.id}">
-          <td><span class="pill">#${o.id}</span></td>
-          <td>${esc(o.customer)}</td>
+          <td><span class="pill">#${o.id}</span>${o.urgent ? `<div class="cell-sub">${urgentChip(o, false)}</div>` : ''}</td>
+          <td>${esc(o.customer)}${o.branchName ? `<div class="cell-sub">${esc(o.branchName)}</div>` : ''}</td>
           <td>${o.items}</td>
-          <td>${o.amount != null ? fmtMoney(o.amount) : '—'}</td>
+          ${priced ? `<td>${o.amount != null ? fmtMoney(o.amount) : '—'}</td>` : ''}
           <td>${esc(o.agent || '—')}</td>
           <td>${fmtDateTime(o.times[3])}</td>
           <td>${fmtDur(o.times[3] - o.times[0])}</td>
@@ -838,7 +850,7 @@ function renderHistory() {
             <button class="icon-btn" data-hist="print" title="طباعة الفاتورة مرة ثانية" aria-label="طباعة الفاتورة">${icon('printer')}</button>
             ${o.stage === 3 ? `
               <button class="icon-btn" data-hist="handover" title="سلّم للمندوب يدويًا" aria-label="سلّم للمندوب">${icon('truck')}</button>
-              ${priceItems.length ? `<button class="icon-btn" data-hist="lines" title="القطع والسعر" aria-label="القطع والسعر">${icon('tag')}</button>` : ''}` : ''}
+              ${priceItems.length ? `<button class="icon-btn" data-hist="lines" title="تعديل القطع" aria-label="تعديل القطع">${icon('clipboard')}</button>` : ''}` : ''}
             <button class="icon-btn" data-hist="back" title="${o.stage === 3 ? 'إرجاع إلى «كوي وتغليف»' : 'إرجاع إلى «بانتظار المندوب»'}" aria-label="إرجاع مرحلة">${icon('undo')}</button>
           </div></td>
         </tr>`).join('')}
@@ -855,7 +867,7 @@ $('#historyBody').addEventListener('click', e => {
   const act = btn.dataset.hist;
   if (act === 'print') printInvoice(o);
   else if (act === 'handover') openHandover(o);
-  else if (act === 'lines') openLines(o, 'edit');
+  else if (act === 'lines') openLines(o);
   else if (act === 'back') {
     run(btn, () => rpc(db, 'admin_back', { p_id: o.id, p_from: o.stage }),
       x => `الطلب #${x.id} رجع إلى «${STAGES[x.stage].name}»`);
@@ -870,11 +882,11 @@ $('#btnExport').addEventListener('click', () => {
   if (!done.length) { toast('لا توجد طلبات جاهزة للتصدير'); return; }
 
   const iso = ts => { if (!ts) return ''; const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-  const head = ['رقم الطلب', 'النوع', 'العميل', 'عدد القطع', 'تفاصيل القطع', 'المبلغ (ر.س)', 'المندوب (أحضره)', 'المندوب (استلمه)',
+  const head = ['رقم الطلب', 'النوع', 'الخدمة', 'العميل', 'الفرع', 'عدد القطع', 'تفاصيل القطع', 'المبلغ (ر.س)', 'المندوب (أحضره)', 'المندوب (استلمه)',
     'وقت الاستلام', 'جاهز في', 'استلمه المندوب في', 'سُلّم للفندق في', 'وقت التجهيز (دقيقة)', 'ملاحظات'];
   const rows = done.map(o => [
-    o.id, o.source === 'hotel' ? 'فندق' : 'حضوري', o.customer, o.items,
-    (o.lines || []).map(l => `${l.name} × ${l.qty}`).join('، '), o.amount ?? '',
+    o.id, o.source === 'hotel' ? 'فندق' : 'حضوري', o.urgent ? 'مستعجل' : 'عادي', o.customer, o.branchName, o.items,
+    linesDetail(o), o.amount ?? '',
     o.agent, o.pickupAgent,
     iso(o.times[0]), iso(o.times[3]), iso(o.times[4]), iso(o.deliveredAt),
     Math.round((o.times[3] - o.times[0]) / MIN), o.notes,
@@ -893,91 +905,6 @@ $('#btnExport').addEventListener('click', () => {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
-
-/* ============ الأسعار ============ */
-
-function renderPrices() {
-  const body = $('#pricesBody');
-  if (!priceItems.length) {
-    body.innerHTML = `
-      <div class="empty">
-        <div class="empty-icon">${icon('tag')}</div>
-        <h3>ما فيه أسعار بعد</h3>
-        <p>أضف أنواع القطع وسعر كل نوع (شرشف، منشفة، ثوب…). بعدها لما يوصل طلب تعدّون القطع حسب نوعها، وينحسب مبلغ الطلب والأرباح.</p>
-        <button class="btn btn-primary" data-add-price>${icon('plus')}إضافة نوع</button>
-      </div>`;
-    return;
-  }
-  body.innerHTML = `
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>النوع</th><th>سعر القطعة</th><th></th></tr></thead>
-      <tbody>${priceItems.map(p => `
-        <tr data-pid="${p.id}">
-          <td>${esc(p.name)}</td>
-          <td>${fmtMoney(p.price)}</td>
-          <td><div class="cell-actions">
-            <button class="icon-btn" data-price="edit" title="تعديل" aria-label="تعديل">${icon('edit')}</button>
-            <button class="icon-btn" data-price="delete" title="حذف" aria-label="حذف">${icon('trash')}</button>
-          </div></td>
-        </tr>`).join('')}
-      </tbody>
-    </table></div>
-    <p class="table-note">تغيير السعر يطبّق على الطلبات الجاية بس. الطلبات اللي انحسبت قبل تبقى بسعرها.</p>`;
-}
-
-let priceEditing = null;
-
-function openPrice(p = null) {
-  priceEditing = p;
-  const f = $('#formPrice').elements;
-  $('#formPrice').reset();
-  $('#priceTitle').textContent = p ? `تعديل ${p.name}` : 'إضافة نوع';
-  $('#priceError').hidden = true;
-  if (p) { f.name.value = p.name; f.price.value = p.price; }
-  $('#dlgPrice').showModal();
-  f.name.focus();
-}
-
-$('#btnAddPrice').addEventListener('click', () => openPrice());
-$('#pricesBody').addEventListener('click', async e => {
-  if (e.target.closest('[data-add-price]')) { openPrice(); return; }
-  const btn = e.target.closest('[data-price]');
-  if (!btn) return;
-  const p = priceItems.find(x => x.id === Number(btn.closest('[data-pid]').dataset.pid));
-  if (!p) return;
-  if (btn.dataset.price === 'edit') { openPrice(p); return; }
-  const ok = await confirmAsk('حذف النوع', `حذف «${p.name}» من قائمة الأسعار؟ الطلبات اللي انحسبت قبل تبقى زي ما هي.`, 'حذف');
-  if (!ok) return;
-  const { error } = await db.from('price_items').delete().eq('id', p.id);
-  if (error) { toast(errText(error)); return; }
-  priceItems = priceItems.filter(x => x.id !== p.id);
-  renderAll();
-  toast(`تم حذف ${p.name}`);
-});
-
-$('#formPrice').addEventListener('submit', async e => {
-  e.preventDefault();
-  const f = e.target.elements;
-  const err = $('#priceError');
-  const name = f.name.value.trim();
-  const price = toPrice(f.price.value);
-  if (!name) { err.textContent = 'اكتب اسم النوع.'; err.hidden = false; return; }
-  if (!(price >= 0 && price <= 100000)) { err.textContent = 'اكتب السعر بالأرقام، مثل 5 أو 7.50'; err.hidden = false; return; }
-  if (priceItems.some(p => norm(p.name) === norm(name) && p !== priceEditing)) {
-    err.textContent = 'هذا النوع موجود في القائمة.'; err.hidden = false; return;
-  }
-  await busy(e.submitter, async () => {
-    const q = priceEditing
-      ? db.from('price_items').update({ name, price }).eq('id', priceEditing.id)
-      : db.from('price_items').insert({ name, price, sort: priceItems.length });
-    const { error } = await q;
-    if (error) { err.textContent = errText(error); err.hidden = false; return; }
-    await loadPrices().catch(() => {});
-    $('#dlgPrice').close();
-    renderAll();
-    toast(priceEditing ? 'تم حفظ السعر ✓' : `تمت إضافة ${name} ✓`);
-  });
 });
 
 /* ============ الفنادق والمناديب ============ */
@@ -1016,20 +943,19 @@ function renderAccounts() {
         <button class="btn btn-primary" data-new-account="${kind}">${icon('plus')}${kind === 'hotel' ? 'إضافة فندق' : 'إضافة مندوب'}</button>
       </div>`;
     }
+    // الفندق: الاسم بس (بياناته وفروعه عنده هو). المندوب: معه رقم الجوال
+    const isDriver = kind === 'driver';
     return `
       <div class="table-wrap"><table class="table">
         <thead><tr>
-          <th>${kind === 'hotel' ? 'الفندق' : 'المندوب'}</th><th>اسم المستخدم</th><th>الجوال</th>
-          <th>${kind === 'hotel' ? 'طلبات جارية' : 'مهام جارية'}</th><th>الحالة</th><th></th>
+          <th>${isDriver ? 'المندوب' : 'الفندق'}</th><th>اسم المستخدم</th>${isDriver ? '<th>الجوال</th>' : ''}
+          <th>${isDriver ? 'مهام جارية' : 'طلبات جارية'}</th><th>الحالة</th><th></th>
         </tr></thead>
         <tbody>${rows.map(p => `
           <tr data-pid="${p.id}" class="${p.active ? '' : 'row-off'}">
-            <td>
-              <div>${esc(p.name)}</div>
-              ${p.address ? `<div class="cell-sub">${esc(p.address)}</div>` : ''}
-            </td>
+            <td>${esc(p.name)}</td>
             <td><span dir="ltr">${esc(p.username)}</span></td>
-            <td>${p.phone ? `<span dir="ltr">${esc(p.phone)}</span>` : '—'}</td>
+            ${isDriver ? `<td>${p.phone ? `<span dir="ltr">${esc(p.phone)}</span>` : '—'}</td>` : ''}
             <td>${activeCount(p.id)}</td>
             <td>${status(p)}</td>
             <td>${actions(p)}</td>
@@ -1137,7 +1063,8 @@ function openAccount(role, p = null) {
     : (isHotel ? 'الفندق يدخل بهذي البيانات ويطلب مندوب.' : 'المندوب يدخل بهذي البيانات في تطبيق المناديب.');
   $('#accNameLabel').textContent = isHotel ? 'اسم الفندق *' : 'اسم المندوب *';
   $$('[data-create-only]', form).forEach(el => { el.hidden = Boolean(p); });
-  $$('[data-hotel-only]', form).forEach(el => { el.hidden = !isHotel; });
+  $$('[data-hotel-only]', form).forEach(el => { el.hidden = !isHotel || Boolean(p); });
+  $$('[data-driver-only]', form).forEach(el => { el.hidden = isHotel; });
   $('#accError').hidden = true;
   $('#accCreds').hidden = true;
   $('#accFoot').innerHTML = `
@@ -1147,7 +1074,6 @@ function openAccount(role, p = null) {
   if (p) {
     f.name.value = p.name;
     f.phone.value = p.phone || '';
-    f.address.value = p.address || '';
   } else {
     f.password.value = genPassword();
   }
@@ -1160,11 +1086,8 @@ $('#formAccount').addEventListener('submit', async e => {
   const f = e.target.elements;
   const err = $('#accError');
   const show = msg => { err.textContent = msg; err.hidden = false; };
-  const body = {
-    name: f.name.value.trim(),
-    phone: normDigits(f.phone.value).trim(),
-  };
-  if (accRole === 'hotel') body.address = f.address.value.trim();
+  const body = { name: f.name.value.trim() };
+  if (accRole === 'driver') body.phone = normDigits(f.phone.value).trim();
   if (!body.name) { show(accRole === 'hotel' ? 'اكتب اسم الفندق.' : 'اكتب اسم المندوب.'); return; }
 
   if (!accEditing) {
@@ -1302,7 +1225,7 @@ startApp({
     me = profile;
     $('#meName').textContent = profile.name;
     try {
-      await Promise.all([loadAllOrders(), loadProfiles(), loadPrices()]);
+      await Promise.all([loadAllOrders(), loadProfiles(), loadTypes()]);
     } catch (e) {
       toast(errText(e));
     }
