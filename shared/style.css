@@ -974,6 +974,37 @@ tr.row-off td { color: var(--ink-3); }
   #printArea .iv-table th, #printArea .iv-logo, #printArea .iv-grand { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
+/* الخانة الناقصة أو الغلط: حولها أحمر وتحتها السبب */
+.input.invalid, .seg.invalid, .type-chips.invalid, .map-wrap.invalid .map, .sel-row.invalid {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px #fee2e2 !important;
+}
+.seg.invalid, .type-chips.invalid { border: 1.5px solid #dc2626; border-radius: 12px; padding: 4px; }
+.field.has-err > span:first-child { color: #b91c1c; }
+.field-err { display: block; margin-top: 2px; color: #b91c1c; font-size: 12.5px; font-weight: 500; }
+.form-error { border: 1px solid #fecaca; background: #fef2f2 !important; color: #991b1b !important; }
+
+/* عين كلمة المرور */
+.pw-wrap { position: relative; display: block; flex: 1; min-width: 0; }
+.pw-wrap .input { padding-inline-end: 44px; }
+.pw-wrap .input[dir="ltr"] { padding-inline-end: 12px; padding-right: 12px; padding-left: 44px; }
+.pw-eye {
+  position: absolute; top: 50%; left: 6px;
+  transform: translateY(-50%);
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 8px;
+  background: none; color: var(--ink-3);
+  cursor: pointer;
+}
+.pw-eye:hover { background: var(--blue-50); color: var(--blue-700); }
+.pw-eye .i { width: 18px; height: 18px; }
+
+/* العنوان الوطني */
+.addr-grid { margin-top: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.addr-grid .input[readonly] { background: var(--surface-2); color: var(--ink-2); }
+.br-warn { color: #b45309; font-size: 12.5px; }
+
 /* جدول الطلبات */
 .h-table td { white-space: normal; }
 .h-table .h-items { max-width: 280px; color: var(--ink-2); }
@@ -1093,6 +1124,7 @@ tr.row-off td { color: var(--ink-3); }
   .h-user small { display: none; }
   .svc-opts { grid-template-columns: minmax(0, 1fr); }
   .sel-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .addr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sel-row .stepper { grid-column: 1 / -1; grid-row: 2; }
   .signup-head { align-items: flex-start; }
   .doc-scroll { padding: 10px; }

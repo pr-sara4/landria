@@ -1109,19 +1109,21 @@ $('#formAccount').addEventListener('submit', async e => {
   const show = msg => { err.textContent = msg; err.hidden = false; };
   const body = { name: f.name.value.trim() };
   if (accRole === 'driver') body.phone = normDigits(f.phone.value).trim();
-  if (!body.name) { show('اكتب اسم المندوب.'); return; }
+  const errors = [];
+  if (!body.name) errors.push({ name: 'name', msg: 'اكتب اسم المندوب' });
 
   if (!accEditing) {
     body.action = 'create';
     body.role = accRole;
     body.username = f.username.value.trim().toLowerCase();
     body.password = f.password.value;
-    if (!/^[a-z0-9._-]{3,32}$/.test(body.username)) { show(ERRORS.BAD_USERNAME); return; }
-    if (body.password.length < 8) { show(ERRORS.BAD_PASSWORD); return; }
+    if (!/^[a-z0-9._-]{3,32}$/.test(body.username)) errors.push({ name: 'username', msg: ERRORS.BAD_USERNAME });
+    if (body.password.length < 8) errors.push({ name: 'password', msg: ERRORS.BAD_PASSWORD });
   } else {
     body.action = 'update';
     body.id = accEditing.id;
   }
+  if (showFieldErrors(e.target, errors, err)) return;
 
   await busy(e.submitter, async () => {
     try {
@@ -1175,7 +1177,7 @@ $('#formPassword').addEventListener('submit', async e => {
   e.preventDefault();
   const password = e.target.elements.password.value;
   const err = $('#passError');
-  if (password.length < 8) { err.textContent = ERRORS.BAD_PASSWORD; err.hidden = false; return; }
+  if (showFieldErrors(e.target, password.length < 8 ? [{ name: 'password', msg: ERRORS.BAD_PASSWORD }] : [], err)) return;
   await busy(e.submitter, async () => {
     try {
       if (passFor) {

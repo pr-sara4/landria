@@ -587,10 +587,12 @@ formNew.addEventListener('submit', async e => {
   const show = m => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   if (!branches.length) return show('أضيفوا فرع أول من «إدارة الفروع».');
   const lines = readItems();
-  if (!lines.length) return show('اختاروا أنواع القطع اللي بترسلونها أول.');
-  const missing = lines.filter(l => !(l.qty >= 1 && l.qty <= 9999)).map(l => types.find(t => t.id === l.item_id)?.name);
-  if (missing.length) return show(`اكتبوا عدد القطع (من 1 إلى 9999) لـ: ${missing.join('، ')}`);
-  err.hidden = true;
+  const errors = [];
+  if (!lines.length) errors.push({ el: $('#noTypes'), msg: 'اختاروا أنواع القطع اللي بترسلونها' });
+  for (const l of lines) {
+    if (!(l.qty >= 1 && l.qty <= 9999)) errors.push({ el: $(`#noItems [data-item="${l.item_id}"]`), msg: 'اكتبوا العدد (من 1 إلى 9999) للأنواع المحددة بالأحمر' });
+  }
+  if (showFieldErrors(formNew, errors, err)) return;
 
   const urgent = formNew.elements.urgent.value === '1';
   const waiting = active.find(o => tripStatus(o) === 'requested');

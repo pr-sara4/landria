@@ -80,9 +80,24 @@ function checkFacility(v: unknown, kind: string) {
 
 function checkBranch(v: unknown) {
   const b = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  const row = { name: clean(b.name, 80) || '', address: clean(b.address, 300) || '', lat: Number(b.lat), lng: Number(b.lng) };
-  if (!row.name || row.address.length < 3) throw new Fail('BAD_BRANCH');
-  if (!(row.lat >= -90 && row.lat <= 90 && row.lng >= -180 && row.lng <= 180)) throw new Fail('BAD_BRANCH');
+  const row = {
+    name: clean(b.name, 80) || '',
+    address: clean(b.address, 300) || '',
+    city: 'الرياض',
+    district: clean(b.district, 80) || '',
+    street: clean(b.street, 120) || '',
+    building_no: digits(b.building_no),
+    postal_code: digits(b.postal_code),
+    additional_no: digits(b.additional_no) || null,
+    address_note: clean(b.address_note, 200),
+    lat: Number(b.lat),
+    lng: Number(b.lng),
+  };
+  if (!row.name || row.address.length < 3 || !row.district || !row.street) throw new Fail('BAD_BRANCH');
+  if (!/^\d{4}$/.test(row.building_no) || !/^\d{5}$/.test(row.postal_code)) throw new Fail('BAD_BRANCH');
+  if (row.additional_no && !/^\d{4}$/.test(row.additional_no)) throw new Fail('BAD_BRANCH');
+  // داخل الرياض بس
+  if (!(row.lat >= 24.30 && row.lat <= 25.20 && row.lng >= 46.20 && row.lng <= 47.30)) throw new Fail('BAD_BRANCH');
   return row;
 }
 

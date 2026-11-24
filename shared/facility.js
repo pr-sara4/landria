@@ -2,7 +2,8 @@
 /* =====================================================
    لاندريا — بيانات المنشأة والفروع (مشترك بين صفحة المغسلة وبوابة المنشآت)
    كل حساب يعبّي بيانات منشأته وفروعه بنفسه، وما أحد يشوف بيانات الثاني.
-   الخريطة: Leaflet + خرائط OpenStreetMap (بدون مفتاح، وأسماء الشوارع بالعربي)
+   الخريطة: Leaflet + خرائط Esri (بدون مفتاح)، محصورة على الرياض.
+   تحديد الموقع على الخريطة يعبّي الحي والشارع والرمز البريدي تلقائيًا (Esri reverse geocode).
    ===================================================== */
 
 const FACILITY_TYPES = {
@@ -14,6 +15,8 @@ const FACILITY_TYPES = {
 const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant'];
 const typeLabel = t => FACILITY_TYPES[t] || 'منشأة';
 const RIYADH = [24.7136, 46.6753];
+const RIYADH_BOUNDS = [[24.30, 46.20], [25.20, 47.30]];   // نفس حدود قاعدة البيانات
+const inRiyadh = p => p.lat >= 24.30 && p.lat <= 25.20 && p.lng >= 46.20 && p.lng <= 47.30;
 
 async function loadFacility(db, id) {
   const { data, error } = await db.from('facilities').select('*').eq('id', id).maybeSingle();
@@ -42,7 +45,8 @@ const facField = (name, label, opts = {}) => `
   <label class="field${opts.full ? ' full' : ''}">
     <span>${label}${opts.req ? ' *' : ''}${opts.hint ? ` <span class="field-hint">${opts.hint}</span>` : ''}</span>
     <input name="${name}" class="input" ${opts.type ? `type="${opts.type}"` : ''} ${opts.ltr ? 'dir="ltr"' : ''} ${opts.mode ? `inputmode="${opts.mode}"` : ''}
-           maxlength="${opts.max || 100}" autocomplete="${opts.auto || 'off'}" ${opts.ph ? `placeholder="${opts.ph}"` : ''}>
+           maxlength="${opts.max || 100}" autocomplete="${opts.auto || 'off'}" ${opts.ph ? `placeholder="${opts.ph}"` : ''}
+           ${opts.value ? `value="${esc(opts.value)}"` : ''} ${opts.readonly ? 'readonly' : ''}>
   </label>`;
 
 // القسم 1: بيانات المنشأة · القسم 2: بيانات التواصل (يستخدمها نموذج المنشأة وإنشاء الحساب)
@@ -63,12 +67,12 @@ function facilitySectionsHTML(types, nums = [1, 2]) {
       <div class="card-body">
         <div class="form-grid">
           ${types ? `
-            <label class="field full">
+            <div class="field full">
               <span>نوع المنشأة *</span>
               <div class="seg seg-wrap" role="radiogroup" aria-label="نوع المنشأة">
                 ${types.map(t => `<label class="seg-opt"><input type="radio" name="facility_type" value="${t}"><span>${FACILITY_TYPES[t]}</span></label>`).join('')}
               </div>
-            </label>` : ''}
+            </div>` : ''}
           ${facField('brand_name', 'اسم العلامة التجارية', { req: true, max: 120 })}
           ${facField('cr_name', 'اسم السجل التجاري', { req: true, max: 150 })}
           ${facField('cr_number', 'رقم السجل التجاري', { req: true, ltr: true, mode: 'numeric', max: 10, hint: '10 أرقام' })}
@@ -85,7 +89,10 @@ function facilitySectionsHTML(types, nums = [1, 2]) {
     </section>`;
 }
 
-// يقرا بيانات المنشأة من النموذج ويتحقق منها → { row } أو { error }
+const phoneOk = p => /^(05\d{8}|\+?9665\d{8})$/.test(p);
+const mailOk = m => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m);
+
+// يقرا بيانات المنشأة ويتحقق من كل خانة → { row, errors: [{ name, msg }] }
 function readFacilityForm(form, types) {
   const f = form.elements;
   const val = k => (f[k] ? f[k].value.trim() : '');
@@ -104,19 +111,23 @@ function readFacilityForm(form, types) {
     contact_email: val('contact_email').toLowerCase(),
     contact_title: val('contact_title'),
   };
-  const phoneOk = p => /^(05\d{8}|\+?9665\d{8})$/.test(p);
-  const mailOk = m => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m);
-  if (types && !row.facility_type) return { error: 'اختر نوع المنشأة.' };
-  if (!row.brand_name || !row.cr_name) return { error: 'اكتب اسم العلامة التجارية واسم السجل التجاري.' };
-  if (!/^\d{10}$/.test(row.cr_number)) return { error: 'رقم السجل التجاري لازم يكون 10 أرقام.' };
-  if (!/^3\d{13}3$/.test(row.vat_number)) return { error: 'الرقم الضريبي 15 رقم، يبدأ وينتهي بـ 3.' };
-  if (!row.manager_name || !row.contact_name || !row.contact_title) return { error: 'اكتب اسم المدير المفوض، واسم الشخص المسؤول ومسماه الوظيفي.' };
-  if (!phoneOk(row.manager_phone) || !phoneOk(row.contact_phone)) return { error: 'رقم الجوال لازم يكون مثل 05xxxxxxxx.' };
-  if (!mailOk(row.manager_email) || !mailOk(row.contact_email)) return { error: 'اكتب إيميل صحيح للمدير المفوض وللشخص المسؤول.' };
-  return { row };
+  const errors = [];
+  const need = (name, ok, msg) => { if (!ok) errors.push({ name, msg }); };
+  if (types) need('facility_type', row.facility_type, 'اختاروا نوع المنشأة');
+  need('brand_name', row.brand_name, 'اكتبوا اسم العلامة التجارية');
+  need('cr_name', row.cr_name, 'اكتبوا اسم السجل التجاري');
+  need('cr_number', /^\d{10}$/.test(row.cr_number), row.cr_number ? 'رقم السجل التجاري 10 أرقام' : 'اكتبوا رقم السجل التجاري');
+  need('vat_number', /^3\d{13}3$/.test(row.vat_number), row.vat_number ? 'الرقم الضريبي 15 رقم، يبدأ وينتهي بـ 3' : 'اكتبوا الرقم الضريبي');
+  for (const p of ['manager', 'contact']) {
+    need(`${p}_name`, row[`${p}_name`], 'اكتبوا الاسم');
+    need(`${p}_phone`, phoneOk(row[`${p}_phone`]), row[`${p}_phone`] ? 'رقم الجوال مثل 05xxxxxxxx' : 'اكتبوا رقم الجوال');
+    need(`${p}_email`, mailOk(row[`${p}_email`]), row[`${p}_email`] ? 'الإيميل غير صحيح' : 'اكتبوا الإيميل');
+  }
+  need('contact_title', row.contact_title, 'اكتبوا المسمى الوظيفي');
+  return { row, errors };
 }
 
-// types: أنواع المنشأة المسموحة (للفندق)، أو null للمغسلة (النوع ثابت: مغسلة)
+// types: أنواع المنشأة المسموحة (للمنشآت)، أو null للمغسلة (النوع ثابت: مغسلة)
 function renderFacilityForm(container, { db, me, types, onSaved }) {
   container.innerHTML = `
     <form class="facility-form" novalidate>
@@ -147,18 +158,16 @@ function renderFacilityForm(container, { db, me, types, onSaved }) {
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    const bad = msg => { err.textContent = msg; err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
-    const { row: data, error } = readFacilityForm(form, types);
-    if (error) return bad(error);
+    const { row: data, errors } = readFacilityForm(form, types);
+    if (showFieldErrors(form, errors, err)) return;
     const row = { id: me.id, ...data };
-    err.hidden = true;
 
     await busy(e.submitter, async () => {
-      const { data, error } = await db.from('facilities').upsert(row, { onConflict: 'id' }).select().single();
-      if (error) { bad(errText(error)); return; }
-      $('.fac-saved', form).textContent = `آخر تحديث: ${fmtDateTime(Date.parse(data.updated_at))}`;
+      const { data: saved, error } = await db.from('facilities').upsert(row, { onConflict: 'id' }).select().single();
+      if (error) { err.textContent = errText(error); err.hidden = false; return; }
+      $('.fac-saved', form).textContent = `آخر تحديث: ${fmtDateTime(Date.parse(saved.updated_at))}`;
       toast('تم حفظ بيانات المنشأة ✓');
-      onSaved?.(data);
+      onSaved?.(saved);
     });
   });
 }
@@ -172,6 +181,15 @@ const pinIcon = () => window.L.divIcon({
   iconAnchor: [17, 32],
 });
 const mapsLink = b => `https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`;
+
+// تفاصيل العنوان الوطني للعرض
+function branchDetails(b) {
+  return [
+    b.building_no && `مبنى ${b.building_no}`,
+    b.postal_code && `الرمز البريدي ${b.postal_code}`,
+    b.additional_no && `الرقم الإضافي ${b.additional_no}`,
+  ].filter(Boolean).join(' · ');
+}
 
 function renderBranches(container, { db, onChange }) {
   let branches = [];
@@ -188,6 +206,7 @@ function renderBranches(container, { db, onChange }) {
           <div class="br-body">
             <b>${esc(b.name)}</b>
             <span>${esc(b.address)}</span>
+            ${branchDetails(b) ? `<small class="muted">${esc(branchDetails(b))}</small>` : '<small class="br-warn">العنوان ناقص: عدّلوا الفرع وكمّلوا خانات العنوان</small>'}
             <a href="${mapsLink(b)}" target="_blank" rel="noopener">عرض على الخريطة</a>
           </div>
           <div class="cell-actions">
@@ -198,7 +217,7 @@ function renderBranches(container, { db, onChange }) {
         <div class="card empty">
           <div class="empty-icon">${icon('pin')}</div>
           <h3>أضف أول فرع</h3>
-          <p>حدد موقع الفرع على الخريطة واكتب الشارع والحي، عشان يعرف المندوب وين يروح.</p>
+          <p>حدد موقع الفرع على الخريطة، وخانات العنوان تتعبى تلقائيًا. عشان يعرف المندوب وين يروح.</p>
           <button type="button" class="btn btn-primary" data-br="add">${icon('plus')}إضافة فرع</button>
         </div>`}`;
   };
@@ -229,30 +248,53 @@ function renderBranches(container, { db, onChange }) {
   return { reload };
 }
 
-// ---- خريطة لاختيار الموقع: ضغطة تحط الدبوس، والدبوس يتسحب ----
-// mapEl: عنصر الخريطة · coordsEl: سطر يوضح الموقع · locateBtn: زر «موقعي الحالي»
-function createMapPicker(mapEl, coordsEl, locateBtn) {
+// ---- العنوان من موقع الدبوس (Esri) ----
+async function reverseGeocode(p) {
+  const url = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${p.lng},${p.lat}&f=json&langCode=ar`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('geocode');
+  const a = (await res.json()).address || {};
+  return {
+    district: (a.District || a.Neighborhood || '').trim(),
+    street: (a.Address || a.ShortLabel || '').replace(/^\d+\s*/, '').trim(),
+    postal: /^\d{5}$/.test(a.Postal || '') ? a.Postal : '',
+    building: /^\d{4}$/.test(a.AddNum || '') ? a.AddNum : '',
+  };
+}
+
+// ---- خريطة لاختيار الموقع: ضغطة تحط الدبوس، والدبوس يتسحب (داخل الرياض بس) ----
+// mapEl: عنصر الخريطة · coordsEl: سطر يوضح الموقع · locateBtn: زر «موقعي الحالي» · onPick(latlng)
+function createMapPicker(mapEl, coordsEl, locateBtn, onPick) {
   let map = null;
   let marker = null;
   const say = t => { if (coordsEl) coordsEl.textContent = t; };
 
-  const setPin = (latlng, pan = true) => {
+  const setPin = (latlng, pan = true, user = true) => {
+    if (!inRiyadh(latlng)) { toast('الموقع لازم يكون داخل الرياض'); return; }
     if (marker) marker.setLatLng(latlng);
     else {
       marker = window.L.marker(latlng, { draggable: true, icon: pinIcon() }).addTo(map);
-      marker.on('dragend', () => setPin(marker.getLatLng(), false));
+      marker.on('dragend', () => {
+        const p = marker.getLatLng();
+        if (!inRiyadh(p)) { toast('الموقع لازم يكون داخل الرياض'); return; }
+        setPin(p, false);
+      });
     }
     if (pan) map.panTo(latlng);
     const p = marker.getLatLng();
     say(`تم تحديد الموقع (${p.lat.toFixed(5)}, ${p.lng.toFixed(5)})`);
+    clearOneField({ target: mapEl });
+    if (user) onPick?.(p);
   };
 
   const ensure = () => {
     if (map || !window.L) return Boolean(map);
-    map = window.L.map(mapEl, { zoomControl: true }).setView(RIYADH, 11);
-    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const bounds = window.L.latLngBounds(RIYADH_BOUNDS);
+    map = window.L.map(mapEl, { zoomControl: true, minZoom: 10, maxBounds: bounds.pad(0.05), maxBoundsViscosity: 1 })
+      .setView(RIYADH, 11);
+    window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 19,
-      attribution: '© OpenStreetMap',
+      attribution: 'Tiles © Esri',
     }).addTo(map);
     map.on('click', ev => setPin(ev.latlng));
     return true;
@@ -262,7 +304,12 @@ function createMapPicker(mapEl, coordsEl, locateBtn) {
     locateBtn.onclick = () => {
       if (!navigator.geolocation || !map) { toast('المتصفح ما يدعم تحديد الموقع'); return; }
       navigator.geolocation.getCurrentPosition(
-        pos => { map.setView([pos.coords.latitude, pos.coords.longitude], 17); setPin({ lat: pos.coords.latitude, lng: pos.coords.longitude }, false); },
+        pos => {
+          const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          if (!inRiyadh(p)) { toast('موقعك الحالي برا الرياض. حدد موقع الفرع على الخريطة.'); return; }
+          map.setView([p.lat, p.lng], 17);
+          setPin(p, false);
+        },
         () => toast('ما قدرنا نحدد موقعك. حدده على الخريطة بنفسك.'),
         { enableHighAccuracy: true, timeout: 10000 },
       );
@@ -273,53 +320,117 @@ function createMapPicker(mapEl, coordsEl, locateBtn) {
     // نعرضها بعد ما يظهر العنصر (الخريطة تحتاج مقاسها)
     show(point = null) {
       if (!ensure()) { say('تعذّر تحميل الخريطة. تأكد من الإنترنت وحاول مرة ثانية.'); return; }
-      if (marker) { marker.remove(); marker = null; }
-      say('ما تحدد الموقع بعد');
+      if (marker) { map.removeLayer(marker); marker = null; }
+      say('ما تحدد الموقع بعد. اضغطوا على الخريطة.');
       setTimeout(() => {
         map.invalidateSize();
-        if (point) { map.setView([point.lat, point.lng], 16); setPin(point, false); }
+        if (point && inRiyadh(point)) { map.setView([point.lat, point.lng], 16); setPin(point, false, false); }
         else map.setView(RIYADH, 11);
       }, 60);
     },
-    refresh() { if (map) setTimeout(() => map.invalidateSize(), 60); },
     get() { return marker ? marker.getLatLng() : null; },
   };
 }
 
-// حقول الفرع (الاسم + الخريطة + الشارع والحي) — تستخدمها نافذة الفرع وإنشاء الحساب
+// حقول الفرع: الاسم + الخريطة + العنوان الوطني (تتعبى من الخريطة) — نافذة الفرع وإنشاء الحساب
 function branchFieldsHTML(prefix) {
+  const ph = { district: 'تتعبى من الخريطة', street: 'تتعبى من الخريطة', note: 'مثال: المدخل الخلفي، بجانب الصيدلية' };
   return `
-    <label class="field mt">
-      <span>اسم الفرع *</span>
-      <input name="branch_name" class="input" maxlength="80" autocomplete="off" placeholder="مثال: الفرع الرئيسي">
-    </label>
+    ${facField('branch_name', 'اسم الفرع', { req: true, max: 80, ph: 'مثال: الفرع الرئيسي' })}
     <div class="field mt">
-      <span>الموقع على الخريطة * <span class="field-hint">اضغط على الخريطة لتحديد موقع الفرع، أو اسحب الدبوس</span></span>
-      <div class="map-wrap">
+      <span>الموقع على الخريطة * <span class="field-hint">اضغطوا على مكان الفرع، أو اسحبوا الدبوس. العنوان يتعبى تلقائيًا</span></span>
+      <div class="map-wrap" id="${prefix}MapWrap">
         <div id="${prefix}Map" class="map" dir="ltr"></div>
         <button type="button" class="btn btn-light btn-sm map-locate" id="${prefix}Locate">${icon('pin')}موقعي الحالي</button>
       </div>
       <span class="field-hint" id="${prefix}Coords">ما تحدد الموقع بعد</span>
     </div>
-    <label class="field mt">
-      <span>العنوان: الشارع والحي *</span>
-      <textarea name="branch_address" class="input" rows="2" maxlength="300" placeholder="مثال: طريق الملك فهد، حي العليا، الرياض — المدخل الخلفي"></textarea>
-    </label>`;
+    <div class="form-grid addr-grid">
+      ${facField('br_city', 'المدينة', { value: 'الرياض', readonly: true })}
+      ${facField('br_district', 'الحي', { req: true, max: 80, ph: ph.district })}
+      ${facField('br_street', 'الشارع', { req: true, max: 120, ph: ph.street })}
+      ${facField('br_building', 'رقم المبنى', { req: true, ltr: true, mode: 'numeric', max: 4, hint: '4 أرقام', ph: '0000' })}
+      ${facField('br_postal', 'الرمز البريدي', { req: true, ltr: true, mode: 'numeric', max: 5, hint: '5 أرقام', ph: '00000' })}
+      ${facField('br_additional', 'الرقم الإضافي', { ltr: true, mode: 'numeric', max: 4, hint: 'اختياري، 4 أرقام', ph: '0000' })}
+      ${facField('br_note', 'وصف إضافي', { full: true, max: 200, hint: 'اختياري', ph: ph.note })}
+    </div>`;
 }
 
-// يقرا الفرع ويتحقق منه → { row } أو { error }
-function readBranchFields(form, picker) {
-  const name = form.elements.branch_name.value.trim();
-  const address = form.elements.branch_address.value.trim();
+// ربط الخريطة بخانات العنوان: لما يتحدد الموقع تتعبى الخانات اللي ما كتب فيها المستخدم بنفسه
+function bindAddressAutofill(form, coordsEl) {
+  const auto = ['br_district', 'br_street', 'br_postal', 'br_building'];
+  auto.forEach(n => form.elements[n].addEventListener('input', () => { form.elements[n].dataset.typed = '1'; }));
+  return async p => {
+    const before = coordsEl?.textContent;
+    if (coordsEl) coordsEl.textContent = `${before} · جاري تعبئة العنوان…`;
+    try {
+      const a = await reverseGeocode(p);
+      const put = (n, v) => {
+        const el = form.elements[n];
+        if (v && (!el.value || !el.dataset.typed)) {
+          el.value = v;
+          clearOneField({ target: el });
+        }
+      };
+      put('br_district', a.district);
+      put('br_street', a.street);
+      put('br_postal', a.postal);
+      put('br_building', a.building);
+      if (coordsEl) coordsEl.textContent = `${before} · تعبّت خانات العنوان، راجعوها وكمّلوا الناقص`;
+    } catch {
+      if (coordsEl) coordsEl.textContent = `${before} · ما قدرنا نجيب العنوان، اكتبوه بأنفسكم`;
+    }
+  };
+}
+
+function fillBranchFields(form, b) {
+  const f = form.elements;
+  f.branch_name.value = b.name || '';
+  f.br_district.value = b.district || '';
+  f.br_street.value = b.street || '';
+  f.br_building.value = b.building_no || '';
+  f.br_postal.value = b.postal_code || '';
+  f.br_additional.value = b.additional_no || '';
+  f.br_note.value = b.address_note || (b.district ? '' : b.address || '');
+  ['br_district', 'br_street', 'br_postal', 'br_building'].forEach(n => { f[n].dataset.typed = f[n].value ? '1' : ''; });
+}
+
+// يقرا الفرع ويتحقق من كل خانة → { row, errors }
+function readBranchFields(form, picker, mapWrap) {
+  const f = form.elements;
+  const val = n => f[n].value.trim();
+  const dig = n => normDigits(val(n)).replace(/\s+/g, '');
   const p = picker.get();
-  if (!name) return { error: 'اكتب اسم الفرع.' };
-  if (!p) return { error: 'حدد موقع الفرع على الخريطة.' };
-  if (address.length < 3) return { error: 'اكتب الشارع والحي.' };
-  return { row: { name, address, lat: p.lat, lng: p.lng } };
+  const row = {
+    name: val('branch_name'),
+    city: 'الرياض',
+    district: val('br_district'),
+    street: val('br_street'),
+    building_no: dig('br_building'),
+    postal_code: dig('br_postal'),
+    additional_no: dig('br_additional') || null,
+    address_note: val('br_note') || null,
+  };
+  const errors = [];
+  const need = (name, ok, msg) => { if (!ok) errors.push({ name, msg }); };
+  need('branch_name', row.name, 'اكتبوا اسم الفرع');
+  if (!p) errors.push({ el: mapWrap, msg: 'حددوا موقع الفرع على الخريطة' });
+  need('br_district', row.district, 'اكتبوا الحي');
+  need('br_street', row.street, 'اكتبوا الشارع');
+  need('br_building', /^\d{4}$/.test(row.building_no), row.building_no ? 'رقم المبنى 4 أرقام' : 'اكتبوا رقم المبنى');
+  need('br_postal', /^\d{5}$/.test(row.postal_code), row.postal_code ? 'الرمز البريدي 5 أرقام' : 'اكتبوا الرمز البريدي');
+  need('br_additional', !row.additional_no || /^\d{4}$/.test(row.additional_no), 'الرقم الإضافي 4 أرقام');
+  if (p) { row.lat = p.lat; row.lng = p.lng; }
+  const dist = /^حي\s/.test(row.district) ? row.district : `حي ${row.district}`;
+  row.address = `${row.street}، ${dist}، ${row.city} ${row.postal_code}`.trim()
+    + (row.building_no ? ` · مبنى ${row.building_no}` : '')
+    + (row.address_note ? ` — ${row.address_note}` : '');
+  return { row, errors };
 }
 
 // ---- نافذة الفرع ----
 let brPicker = null;
+let brAutofill = null;
 
 function ensureBranchDialog() {
   if ($('#dlgBranch')) return;
@@ -328,7 +439,7 @@ function ensureBranchDialog() {
       <form id="formBranch" method="dialog" novalidate>
         <header class="dlg-head">
           <h2 id="brTitle">إضافة فرع</h2>
-          <p>حدد موقع الفرع على الخريطة واكتب الشارع والحي.</p>
+          <p>حددوا موقع الفرع على الخريطة، وخانات العنوان تتعبى تلقائيًا. راجعوها وكمّلوا الناقص.</p>
         </header>
         ${branchFieldsHTML('br')}
         <p class="form-error" id="brError" hidden></p>
@@ -338,26 +449,29 @@ function ensureBranchDialog() {
         </footer>
       </form>
     </dialog>`);
-  brPicker = createMapPicker($('#brMap'), $('#brCoords'), $('#brLocate'));
+  brAutofill = bindAddressAutofill($('#formBranch'), $('#brCoords'));
+  brPicker = createMapPicker($('#brMap'), $('#brCoords'), $('#brLocate'), p => brAutofill(p));
 }
 
 function openBranch(db, b, onSaved) {
   ensureBranchDialog();
   const dlg = $('#dlgBranch');
   const form = $('#formBranch');
-  const f = form.elements;
   form.reset();
+  clearFieldErrors(form);
+  form.elements.br_city.value = 'الرياض';
+  ['br_district', 'br_street', 'br_postal', 'br_building'].forEach(n => { form.elements[n].dataset.typed = ''; });
   $('#brTitle').textContent = b ? `تعديل ${b.name}` : 'إضافة فرع';
   $('#brError').hidden = true;
-  if (b) { f.branch_name.value = b.name; f.branch_address.value = b.address; }
+  if (b) fillBranchFields(form, b);
   dlg.showModal();
   brPicker.show(b ? { lat: b.lat, lng: b.lng } : null);
 
   form.onsubmit = async e => {
     e.preventDefault();
     const err = $('#brError');
-    const { row, error } = readBranchFields(form, brPicker);
-    if (error) { err.textContent = error; err.hidden = false; return; }
+    const { row, errors } = readBranchFields(form, brPicker, $('#brMapWrap'));
+    if (showFieldErrors(form, errors, err)) return;
     await busy(e.submitter, async () => {
       const q = b ? db.from('branches').update(row).eq('id', b.id) : db.from('branches').insert(row);
       const { error: e2 } = await q;
@@ -413,24 +527,23 @@ function openSignupPage({ db, kind }) {
   document.body.append(page);
   document.body.classList.remove('booting');
   const form = $('#formSignup', page);
-  const picker = createMapPicker($('#suMap', page), $('#suCoords', page), $('#suLocate', page));
+  const autofill = bindAddressAutofill(form, $('#suCoords', page));
+  const picker = createMapPicker($('#suMap', page), $('#suCoords', page), $('#suLocate', page), p => autofill(p));
   picker.show();
   $('#suBack', page).onclick = () => location.reload();
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const err = $('#suError', page);
-    const bad = m => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
     const fac = readFacilityForm(form, types);
-    if (fac.error) return bad(fac.error);
-    const br = readBranchFields(form, picker);
-    if (br.error) return bad(br.error);
+    const br = readBranchFields(form, picker, $('#suMapWrap', page));
     const username = form.elements.username.value.trim().toLowerCase();
     const password = form.elements.password.value;
-    if (!/^[a-z0-9._-]{3,32}$/.test(username)) return bad(ERRORS.BAD_USERNAME);
-    if (password.length < 8) return bad(ERRORS.BAD_PASSWORD);
-    if (password !== form.elements.password2.value) return bad('كلمتين المرور مو متطابقة.');
-    err.hidden = true;
+    const errors = [...fac.errors, ...br.errors];
+    if (!/^[a-z0-9._-]{3,32}$/.test(username)) errors.push({ name: 'username', msg: username ? 'حروف إنجليزية صغيرة وأرقام، من 3 إلى 32' : 'اكتبوا اسم المستخدم' });
+    if (password.length < 8) errors.push({ name: 'password', msg: password ? 'كلمة المرور 8 أحرف على الأقل' : 'اكتبوا كلمة المرور' });
+    else if (password !== form.elements.password2.value) errors.push({ name: 'password2', msg: 'كلمتين المرور مو متطابقة' });
+    if (showFieldErrors(form, errors, err)) return;
 
     await busy(e.submitter, async () => {
       try {
@@ -449,7 +562,9 @@ function openSignupPage({ db, kind }) {
         location.hash = laundry ? '#orders' : '#home';
         location.reload();
       } catch (ex) {
-        bad(errText(ex));
+        const code = errCode(ex);
+        if (code === 'USERNAME_TAKEN') showFieldErrors(form, [{ name: 'username', msg: ERRORS.USERNAME_TAKEN }], err);
+        else { err.textContent = errText(ex); err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
       }
     });
   });

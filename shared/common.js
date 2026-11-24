@@ -166,6 +166,8 @@ const ICONS = {
   branches: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5v4M12 11.5l-6 4M12 11.5l6 4"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   wallet: '<path d="M4 7h15a1 1 0 0 1 1 1v11H5a1 1 0 0 1-1-1z"/><path d="M4 7V6a2 2 0 0 1 2-2h11v3"/><circle cx="16" cy="13.5" r="1.2"/>',
 };
 function icon(name) {
@@ -474,11 +476,10 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup }) {
     const btn = $('button[type=submit]', form);
     const user = form.elements.username.value.trim().toLowerCase();
     const pass = form.elements.password.value;
-    if (!user || !pass) {
-      err.textContent = 'اكتب اسم المستخدم وكلمة المرور';
-      err.hidden = false;
-      return;
-    }
+    const missing = [];
+    if (!user) missing.push({ name: 'username', msg: 'اكتب اسم المستخدم' });
+    if (!pass) missing.push({ name: 'password', msg: 'اكتب كلمة المرور' });
+    if (showFieldErrors(form, missing, err)) return;
     await busy(btn, async () => {
       btn.textContent = 'جاري الدخول…';
       try {
@@ -544,3 +545,76 @@ function beep() {
   } catch { /* تجاهل */ }
   if (navigator.vibrate) navigator.vibrate([180, 80, 180]);
 }
+
+/* ============ أخطاء الخانات: الخانة الناقصة أو الغلط يصير حولها أحمر ============ */
+
+// errors: [{ name: 'اسم الخانة' أو el: عنصر, msg: 'السبب' }]
+function showFieldErrors(form, errors, summaryEl) {
+  clearFieldErrors(form);
+  for (const { name, el, msg } of errors) {
+    const target = el || form.querySelector(`[name="${name}"]`);
+    if (!target) continue;
+    const ring = target.type === 'radio' ? target.closest('.seg') || target : target;
+    ring.classList.add('invalid');
+    const box = target.closest('.field') || ring.parentElement;
+    box.classList.add('has-err');
+    if (!$('.field-err', box)) box.insertAdjacentHTML('beforeend', `<small class="field-err">${esc(msg)}</small>`);
+  }
+  if (summaryEl) {
+    summaryEl.textContent = errors.length === 1 ? errors[0].msg
+      : `فيه ${plural(errors.length, ['خانة وحدة', 'خانتين', 'خانات', 'خانة'])} تحتاج تعديل، موضحة باللون الأحمر.`;
+    summaryEl.hidden = !errors.length;
+  }
+  const first = form.querySelector('.invalid');
+  if (first) {
+    first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (first.matches('input:not([type=radio]), textarea, select')) first.focus({ preventScroll: true });
+  }
+  return errors.length > 0;
+}
+
+function clearFieldErrors(form) {
+  $$('.invalid', form).forEach(el => el.classList.remove('invalid'));
+  $$('.has-err', form).forEach(el => el.classList.remove('has-err'));
+  $$('.field-err', form).forEach(el => el.parentNode.removeChild(el));
+}
+
+// أول ما يعدّل الخانة يروح الأحمر عنها
+function clearOneField(e) {
+  const box = e.target.closest?.('.has-err');
+  if (!box) return;
+  box.classList.remove('has-err');
+  $$('.invalid', box).forEach(el => el.classList.remove('invalid'));
+  box.classList.remove('invalid');
+  const msg = $('.field-err', box);
+  if (msg) msg.parentNode.removeChild(msg);
+}
+document.addEventListener('input', clearOneField);
+document.addEventListener('change', clearOneField);
+
+/* ============ عين كلمة المرور: تظهرها وتخفيها ============ */
+
+function addPasswordEye(input) {
+  if (input.dataset.eye) return;
+  input.dataset.eye = '1';
+  const wrap = document.createElement('span');
+  wrap.className = 'pw-wrap';
+  input.parentNode.insertBefore(wrap, input);
+  wrap.appendChild(input);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'pw-eye';
+  btn.setAttribute('aria-label', 'إظهار كلمة المرور');
+  btn.innerHTML = icon('eye');
+  btn.addEventListener('click', () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.innerHTML = icon(show ? 'eyeOff' : 'eye');
+    btn.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+    input.focus();
+  });
+  wrap.appendChild(btn);
+}
+// أي خانة كلمة مرور تنضاف للصفحة تجيها العين تلقائيًا
+new MutationObserver(() => $$('input[type="password"]:not([data-eye])').forEach(addPasswordEye))
+  .observe(document.documentElement, { childList: true, subtree: true });
