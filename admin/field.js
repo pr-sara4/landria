@@ -58,7 +58,7 @@ Pages.leads = {
     const byOpts = [...this.names].filter(([id]) => rows.some(l => l.created_by === id)).map(([id, n]) => `<option value="${id}"${f.by === id ? ' selected' : ''}>${esc(n)}</option>`).join('');
 
     const body = shown.map(l => `<tr>
-      <td><span class="cell-name">${esc(l.name)}</span><span class="sub-cell">${esc(l.owner_name || '')}</span></td>
+      <td><span class="cell-name">${esc(l.name)}</span><span class="sub-cell">${l.cr_number ? `س.ت <span dir="ltr">${esc(l.cr_number)}</span>` : esc(l.owner_name || '')}</span></td>
       <td data-label="الجوال">${telLink(l.phone)}</td>
       <td data-label="الحي">${esc(l.district || '—')}</td>
       <td>${leadBadge(l.status)}</td>
@@ -97,8 +97,8 @@ Pages.leads = {
     $('#lDue', this.el).onchange = e => { f.due = e.target.checked; f.limit = 50; this.draw(); };
     $('#lMore', this.el)?.addEventListener('click', () => { f.limit += 100; this.draw(); });
     $('#lCsv', this.el)?.addEventListener('click', () => downloadCSV(`landria-leads-${todayStr()}.csv`,
-      ['المغسلة', 'المالك', 'الجوال', 'الحي', 'الشارع', 'النوع', 'الحالة', 'الماكينات', 'الطاقة كجم/يوم', 'العمال', 'تخدم فنادق', 'توصيل', 'ترخيص', 'مستوى الأسعار', 'التقييم', 'المتابعة', 'الباحث', 'تاريخ الرصد', 'ملاحظات'],
-      all.map(l => [l.name, l.owner_name, l.phone, l.district, l.street, LEAD_KIND[l.kind], LEAD_STATUS[l.status][0], l.machines, l.capacity_kg, l.employees,
+      ['المغسلة', 'السجل التجاري', 'اسم السجل', 'الرقم الضريبي', 'المدير المفوض', 'جوال المدير', 'إيميل المدير', 'المسؤول', 'المسمى', 'جوال المسؤول', 'إيميل المسؤول', 'الحي', 'الشارع', 'رقم المبنى', 'الرمز البريدي', 'الرقم الإضافي', 'النوع', 'الحالة', 'الماكينات', 'الطاقة كجم/يوم', 'العمال', 'تخدم فنادق', 'توصيل', 'ترخيص', 'مستوى الأسعار', 'التقييم', 'المتابعة', 'الباحث', 'تاريخ الرصد', 'ملاحظات'],
+      all.map(l => [l.name, l.cr_number, l.cr_name, l.vat_number, l.manager_name, l.manager_phone, l.manager_email, l.contact_name, l.contact_title, l.contact_phone, l.contact_email, l.district, l.street, l.building_no, l.postal_code, l.additional_no, LEAD_KIND[l.kind], LEAD_STATUS[l.status][0], l.machines, l.capacity_kg, l.employees,
         l.serves_hotels ? 'نعم' : 'لا', l.has_delivery ? 'نعم' : 'لا', l.has_license ? 'نعم' : 'لا', PRICE_LEVEL[l.price_level] || '', l.rating || '', l.next_followup || '',
         this.names.get(l.created_by) || '', fmtFull(Date.parse(l.created_at)), l.notes])));
     $$('[data-id]', this.el).forEach(b => { b.onclick = () => openLead(Number(b.dataset.id)); });
@@ -123,11 +123,26 @@ async function openLead(id) {
       <div><h2>${esc(l.name)}</h2>${leadBadge(l.status)} <span class="tag gray">${esc(LEAD_KIND[l.kind] || '')}</span> ${starsHTML(l.rating)}</div>
       <button type="button" class="btn btn-light btn-sm" data-close>إغلاق</button>
     </div>
+    <div class="dv-sec" style="margin-top:0"><h4>${icon('building')}بيانات التسجيل</h4>
     <dl class="dv-grid">
-      ${dvRow('المالك / المسؤول', esc(l.owner_name))}
-      ${dvRow('الجوال', telLink(l.phone))}
+      ${dvRow('اسم السجل التجاري', esc(l.cr_name))}
+      ${dvRow('رقم السجل التجاري', l.cr_number ? `<span dir="ltr">${esc(l.cr_number)}</span>` : '')}
+      ${dvRow('الرقم الضريبي', l.vat_number ? `<span dir="ltr">${esc(l.vat_number)}</span>` : '')}
+      ${dvRow('المدير المفوض', l.manager_name ? `${esc(l.manager_name)} · ${telLink(l.manager_phone)}` : esc(l.owner_name))}
+      ${dvRow('إيميل المدير', esc(l.manager_email))}
+      ${dvRow('الشخص المسؤول', l.contact_name ? `${esc(l.contact_name)}${l.contact_title ? ` (${esc(l.contact_title)})` : ''} · ${telLink(l.contact_phone)}` : telLink(l.phone))}
+      ${dvRow('إيميل المسؤول', esc(l.contact_email))}
+    </dl></div>
+    <div class="dv-sec"><h4>${icon('pin')}العنوان</h4>
+    <dl class="dv-grid">
       ${dvRow('الحي', esc(l.district))}
       ${dvRow('الشارع', esc(l.street))}
+      ${dvRow('رقم المبنى', l.building_no)}
+      ${dvRow('الرمز البريدي', l.postal_code)}
+      ${dvRow('الرقم الإضافي', l.additional_no)}
+    </dl></div>
+    <div class="dv-sec"><h4>${icon('washer')}عن المغسلة</h4>
+    <dl class="dv-grid">
       ${dvRow('ساعات العمل', esc(l.hours))}
       ${dvRow('مستوى الأسعار', esc(PRICE_LEVEL[l.price_level]))}
       ${dvRow('الماكينات', l.machines)}
@@ -140,7 +155,7 @@ async function openLead(id) {
       ${dvRow('الباحث', esc(who(l.created_by)))}
       ${dvRow('تاريخ الرصد', fmtFull(Date.parse(l.created_at)))}
       ${dvRow('المتابعة القادمة', l.next_followup ? `<span class="${dueLead(l) ? 'due-late' : ''}">${fmtDay(l.next_followup)}</span>` : '')}
-    </dl>
+    </dl></div>
     ${l.notes ? `<div class="dv-sec"><h4>${icon('edit')}ملاحظات</h4><p style="margin:0">${esc(l.notes)}</p></div>` : ''}
     <div class="dv-actions" style="margin-top:14px;padding-top:0;border:0">${mapLink(l.lat, l.lng, 'افتح الموقع')}
       <button type="button" class="btn btn-light btn-sm" id="btnEditLead">${icon('edit')}تعديل البيانات</button></div>
@@ -185,6 +200,7 @@ async function openLead(id) {
 }
 
 /* ============ نموذج رصد مغسلة (جديد / تعديل) ============ */
+// نفس بيانات تسجيل المنشأة (أقسام التسجيل نفسها)، وكلها إجبارية
 let ldPicker = null;
 let ldAutofill = null;
 
@@ -194,56 +210,62 @@ function ensureLeadDialog() {
     <dialog id="dlgLead" class="dialog dialog-lg">
       <form id="formLead" method="dialog" novalidate>
         <header class="dlg-head"><h2 id="ldTitle">رصد مغسلة جديدة</h2>
-          <p>سجّل بيانات المغسلة وهو قدامك. الموقع من الخريطة، والحي والشارع يتعبّون تلقائيًا.</p></header>
+          <p>نفس بيانات تسجيل المنشأة في لاندريا. كلها إجبارية عشان نقدر نسجّل المغسلة بعدها.</p></header>
 
-        <h4 class="dv-sec" style="margin-bottom:0">1. بيانات المغسلة</h4>
-        <div class="form-grid">
-          <label class="field full"><span>اسم المغسلة *</span><input name="name" class="input" maxlength="120" autocomplete="off"></label>
-          <label class="field"><span>اسم المالك / المسؤول</span><input name="owner_name" class="input" maxlength="100" autocomplete="off"></label>
-          <label class="field"><span>الجوال *</span><input name="phone" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="05xxxxxxxx أو 011xxxxxxx" autocomplete="off"></label>
-          <div class="field full"><span>نوع المغسلة *</span>
-            <div class="seg seg-wrap" role="radiogroup">${Object.entries(LEAD_KIND).map(([k, t], i) => `<label class="seg-opt"><input type="radio" name="kind" value="${k}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
-          <div class="field full"><span>الخدمات</span>
-            <div class="chk-chips">${Object.entries(LEAD_SERVICES).map(([k, t]) => `<label class="chk-chip"><input type="checkbox" name="svc" value="${k}"><span>${t}</span></label>`).join('')}</div></div>
-          <label class="field full"><span>ساعات العمل</span><input name="hours" class="input" maxlength="100" placeholder="مثال: 8 ص – 11 م، كل الأسبوع"></label>
-        </div>
+        ${facilitySectionsHTML(null, [1, 2])}
 
-        <h4 class="dv-sec" style="margin-bottom:0">2. الطاقة والإمكانيات</h4>
-        <div class="form-grid">
-          <label class="field"><span>عدد الماكينات</span><input name="machines" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="0"></label>
-          <label class="field"><span>الطاقة اليومية <span class="field-hint">كجم في اليوم</span></span><input name="capacity_kg" class="input" dir="ltr" inputmode="numeric" maxlength="7" placeholder="0"></label>
-          <label class="field"><span>عدد العمال</span><input name="employees" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="0"></label>
-          <div class="field"><span>مستوى الأسعار</span>
-            <div class="seg" role="radiogroup">${[['', 'غير محدد'], ['low', 'منخفضة'], ['mid', 'متوسطة'], ['high', 'مرتفعة']].map(([k, t], i) => `<label class="seg-opt"><input type="radio" name="price_level" value="${k}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
-          <div class="field full"><div class="toggle-row">
-            <label class="toggle-opt"><input type="checkbox" name="serves_hotels">تخدم فنادق ومنشآت</label>
-            <label class="toggle-opt"><input type="checkbox" name="has_delivery">عندها توصيل</label>
-            <label class="toggle-opt"><input type="checkbox" name="has_license">عندها ترخيص نظامي</label></div></div>
-          <div class="field full"><span>تقييمك للجودة</span>
-            <div class="star-pick" id="ldStars">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-s="${i}" aria-label="${i} من 5">${icon('star')}</button>`).join('')}</div>
-            <input type="hidden" name="rating"></div>
-        </div>
+        <section class="card fac-card">
+          <header class="card-head"><div><h3>3. بيانات المغسلة</h3><p>وش تقدمه المغسلة وطاقتها.</p></div></header>
+          <div class="card-body"><div class="form-grid">
+            <div class="field full"><span>نوع المغسلة *</span>
+              <div class="seg seg-wrap" role="radiogroup">${Object.entries(LEAD_KIND).map(([k, t], i) => `<label class="seg-opt"><input type="radio" name="kind" value="${k}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
+            <div class="field full"><span>الخدمات</span>
+              <div class="chk-chips">${Object.entries(LEAD_SERVICES).map(([k, t]) => `<label class="chk-chip"><input type="checkbox" name="svc" value="${k}"><span>${t}</span></label>`).join('')}</div></div>
+            ${facField('hours', 'ساعات العمل', { full: true, max: 100, ph: 'مثال: 8 ص – 11 م، كل الأسبوع' })}
+            ${facField('machines', 'عدد الماكينات', { ltr: true, mode: 'numeric', max: 4, ph: '0' })}
+            ${facField('capacity_kg', 'الطاقة اليومية', { ltr: true, mode: 'numeric', max: 7, hint: 'كجم في اليوم', ph: '0' })}
+            ${facField('employees', 'عدد العمال', { ltr: true, mode: 'numeric', max: 4, ph: '0' })}
+            <div class="field"><span>مستوى الأسعار</span>
+              <div class="seg" role="radiogroup">${[['', 'غير محدد'], ['low', 'منخفضة'], ['mid', 'متوسطة'], ['high', 'مرتفعة']].map(([k, t], i) => `<label class="seg-opt"><input type="radio" name="price_level" value="${k}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
+            <div class="field full"><div class="toggle-row">
+              <label class="toggle-opt"><input type="checkbox" name="serves_hotels">تخدم فنادق ومنشآت</label>
+              <label class="toggle-opt"><input type="checkbox" name="has_delivery">عندها توصيل</label>
+              <label class="toggle-opt"><input type="checkbox" name="has_license">عندها ترخيص نظامي</label></div></div>
+            <div class="field full"><span>تقييمك للجودة</span>
+              <div class="star-pick" id="ldStars">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-s="${i}" aria-label="${i} من 5">${icon('star')}</button>`).join('')}</div>
+              <input type="hidden" name="rating"></div>
+          </div></div>
+        </section>
 
-        <h4 class="dv-sec" style="margin-bottom:0">3. الموقع</h4>
-        <div class="field mt">
-          <span>الموقع على الخريطة * <span class="field-hint">اضغط على المكان، أو استخدم موقعك الحالي وأنت عند المغسلة</span></span>
-          <div class="map-wrap" id="ldMapWrap">
-            <div id="ldMap" class="map" dir="ltr"></div>
-            <button type="button" class="btn btn-light btn-sm map-locate" id="ldLocate">${icon('pin')}موقعي الحالي</button>
+        <section class="card fac-card">
+          <header class="card-head"><div><h3>4. الموقع والعنوان الوطني</h3><p>الموقع من الخريطة، والحي والشارع والرمز البريدي يتعبّون تلقائيًا. راجعهم وكمّل الناقص.</p></div></header>
+          <div class="card-body">
+            <div class="field">
+              <span>الموقع على الخريطة * <span class="field-hint">اضغط على المكان، أو استخدم موقعك الحالي وأنت عند المغسلة</span></span>
+              <div class="map-wrap" id="ldMapWrap">
+                <div id="ldMap" class="map" dir="ltr"></div>
+                <button type="button" class="btn btn-light btn-sm map-locate" id="ldLocate">${icon('pin')}موقعي الحالي</button>
+              </div>
+              <span class="field-hint" id="ldCoords">ما تحدد الموقع بعد</span>
+            </div>
+            <div class="form-grid addr-grid">
+              ${facField('district', 'الحي', { req: true, max: 80, ph: 'يتعبى من الخريطة' })}
+              ${facField('street', 'الشارع', { req: true, max: 120, ph: 'يتعبى من الخريطة' })}
+              ${facField('building_no', 'رقم المبنى', { req: true, ltr: true, mode: 'numeric', max: 4, hint: '4 أرقام', ph: '0000' })}
+              ${facField('postal_code', 'الرمز البريدي', { req: true, ltr: true, mode: 'numeric', max: 5, hint: '5 أرقام', ph: '00000' })}
+              ${facField('additional_no', 'الرقم الإضافي', { ltr: true, mode: 'numeric', max: 4, hint: 'اختياري، 4 أرقام', ph: '0000' })}
+            </div>
           </div>
-          <span class="field-hint" id="ldCoords">ما تحدد الموقع بعد</span>
-        </div>
-        <div class="form-grid">
-          <label class="field"><span>الحي *</span><input name="district" class="input" maxlength="80" placeholder="يتعبى من الخريطة"></label>
-          <label class="field"><span>الشارع</span><input name="street" class="input" maxlength="120" placeholder="يتعبى من الخريطة"></label>
-        </div>
+        </section>
 
-        <h4 class="dv-sec" style="margin-bottom:0">4. المتابعة</h4>
-        <div class="form-grid">
-          <label class="field"><span>الحالة</span><select name="status" class="input">${Object.entries(LEAD_STATUS).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
-          <label class="field"><span>موعد المتابعة القادمة <span class="field-hint">اختياري</span></span><input name="next_followup" type="date" class="input" dir="ltr"></label>
-          <label class="field full"><span>ملاحظات</span><textarea name="notes" class="input" rows="3" maxlength="1000" placeholder="أي شي مهم: انطباعك، شروط المالك، منافسين، ..."></textarea></label>
-        </div>
+        <section class="card fac-card">
+          <header class="card-head"><div><h3>5. المتابعة</h3></div></header>
+          <div class="card-body"><div class="form-grid">
+            <label class="field"><span>الحالة</span><select name="status" class="input">${Object.entries(LEAD_STATUS).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+            <label class="field"><span>موعد المتابعة القادمة <span class="field-hint">اختياري</span></span><input name="next_followup" type="date" class="input" dir="ltr"></label>
+            <label class="field full"><span>ملاحظات</span><textarea name="notes" class="input" rows="3" maxlength="1000" placeholder="أي شي مهم: انطباعك، شروط المالك، منافسين، ..."></textarea></label>
+          </div></div>
+        </section>
 
         <div class="dup-warn" id="ldDup" hidden></div>
         <p class="form-error" id="ldErr" hidden></p>
@@ -257,23 +279,24 @@ function ensureLeadDialog() {
 
   const dlg = $('#dlgLead');
   const form = $('#formLead');
-  ldPicker = createMapPicker($('#ldMap'), $('#ldCoords'), $('#ldLocate'), async p => {
-    if (ldAutofill) ldAutofill(p);
-  });
+  ldPicker = createMapPicker($('#ldMap'), $('#ldCoords'), $('#ldLocate'), p => { if (ldAutofill) ldAutofill(p); });
   const typed = new Set();
-  ['district', 'street'].forEach(n => form.elements[n].addEventListener('input', () => typed.add(n)));
+  const auto = ['district', 'street', 'postal_code', 'building_no'];
+  auto.forEach(n => form.elements[n].addEventListener('input', () => typed.add(n)));
   ldAutofill = async p => {
     const coords = $('#ldCoords');
     const before = coords.textContent;
     coords.textContent = `${before} · جاري تعبئة العنوان…`;
     try {
       const a = await reverseGeocode(p);
-      if (a.district && (!form.district.value || !typed.has('district'))) { form.district.value = a.district; clearOneField({ target: form.district }); }
-      if (a.street && (!form.street.value || !typed.has('street'))) { form.street.value = a.street; clearOneField({ target: form.street }); }
-      coords.textContent = `${before} · تعبّى العنوان، راجعه`;
-    } catch { coords.textContent = `${before} · اكتب الحي والشارع بنفسك`; }
+      const put = (n, v) => {
+        const el = form.elements[n];
+        if (v && (!el.value || !typed.has(n))) { el.value = v; clearOneField({ target: el }); }
+      };
+      put('district', a.district); put('street', a.street); put('postal_code', a.postal); put('building_no', a.building);
+      coords.textContent = `${before} · تعبّى العنوان، راجعه وكمّل الناقص`;
+    } catch { coords.textContent = `${before} · اكتب العنوان بنفسك`; }
   };
-  form.dataset.typedReset = '';
   form._typed = typed;
 
   const setStars = n => {
@@ -305,53 +328,70 @@ async function openLeadForm(lead) {
   form.dataset.id = lead ? lead.id : '';
   const f = form.elements;
   if (lead) {
-    for (const k of ['name', 'owner_name', 'phone', 'hours', 'machines', 'capacity_kg', 'employees', 'district', 'street', 'notes', 'status', 'next_followup']) f[k].value = lead[k] ?? '';
+    f.brand_name.value = lead.name || '';
+    for (const k of ['cr_name', 'cr_number', 'vat_number', 'manager_name', 'manager_phone', 'manager_email', 'contact_name', 'contact_title', 'contact_phone', 'contact_email',
+      'hours', 'machines', 'capacity_kg', 'employees', 'district', 'street', 'building_no', 'postal_code', 'additional_no', 'notes', 'status', 'next_followup']) f[k].value = lead[k] ?? '';
     form.querySelector(`input[name="kind"][value="${lead.kind}"]`).checked = true;
     form.querySelector(`input[name="price_level"][value="${lead.price_level || ''}"]`).checked = true;
     $$('input[name="svc"]', form).forEach(x => { x.checked = (lead.services || []).includes(x.value); });
     f.serves_hotels.checked = lead.serves_hotels; f.has_delivery.checked = lead.has_delivery; f.has_license.checked = lead.has_license;
-    ['district', 'street'].forEach(n => { if (f[n].value) form._typed.add(n); });
+    ['district', 'street', 'postal_code', 'building_no'].forEach(n => { if (f[n].value) form._typed.add(n); });
   }
   dlg.showModal();
   ldPicker.show(lead ? { lat: lead.lat, lng: lead.lng } : null);
-  if (!lead) f.name.focus();
+  if (!lead) f.brand_name.focus();
 
   form.onsubmit = async e => {
     e.preventDefault();
     const err = $('#ldErr');
-    const num = k => { const v = normDigits(f[k].value).replace(/\s+/g, ''); return v === '' ? null : /^\d+$/.test(v) ? Number(v) : NaN; };
-    const phone = normDigits(f.phone.value).replace(/[\s-]+/g, '');
+    // بيانات التسجيل: نفس تحقق صفحة تسجيل المنشأة
+    const { row: fac, errors } = readFacilityForm(form, null);
+    const dig = k => normDigits(f[k].value).replace(/\s+/g, '');
+    const num = k => { const v = dig(k); return v === '' ? null : /^\d+$/.test(v) ? Number(v) : NaN; };
     const p = ldPicker.get();
     const row = {
-      name: f.name.value.trim(), owner_name: f.owner_name.value.trim() || null, phone,
+      name: fac.brand_name, cr_name: fac.cr_name, cr_number: fac.cr_number, vat_number: fac.vat_number,
+      manager_name: fac.manager_name, manager_phone: fac.manager_phone, manager_email: fac.manager_email,
+      contact_name: fac.contact_name, contact_title: fac.contact_title, contact_phone: fac.contact_phone, contact_email: fac.contact_email,
+      owner_name: fac.manager_name, phone: fac.contact_phone,
       kind: form.querySelector('input[name="kind"]:checked').value,
       services: $$('input[name="svc"]:checked', form).map(x => x.value),
       machines: num('machines'), capacity_kg: num('capacity_kg'), employees: num('employees'),
       serves_hotels: f.serves_hotels.checked, has_delivery: f.has_delivery.checked, has_license: f.has_license.checked,
       hours: f.hours.value.trim() || null, price_level: form.querySelector('input[name="price_level"]:checked').value || null,
       rating: Number(f.rating.value) || null, status: f.status.value, next_followup: f.next_followup.value || null,
-      district: f.district.value.trim(), street: f.street.value.trim() || null, notes: f.notes.value.trim() || null,
+      district: f.district.value.trim(), street: f.street.value.trim(), building_no: dig('building_no'), postal_code: dig('postal_code'),
+      additional_no: dig('additional_no') || null, notes: f.notes.value.trim() || null,
     };
-    const errors = [];
-    if (row.name.length < 2) errors.push({ name: 'name', msg: 'اكتب اسم المغسلة' });
-    if (!leadPhoneOk(row.phone)) errors.push({ name: 'phone', msg: row.phone ? 'رقم غير صحيح: جوال 05xxxxxxxx أو ثابت 011xxxxxxx' : 'اكتب رقم الجوال' });
     for (const [k, max] of [['machines', 1000], ['capacity_kg', 1000000], ['employees', 5000]]) {
       if (row[k] !== null && !(row[k] >= 0 && row[k] <= max)) errors.push({ name: k, msg: `رقم من 0 إلى ${fmtNum(max)}` });
     }
     if (!p) errors.push({ el: $('#ldMapWrap'), msg: 'حدد موقع المغسلة على الخريطة' });
     if (!row.district) errors.push({ name: 'district', msg: 'اكتب الحي' });
+    if (!row.street) errors.push({ name: 'street', msg: 'اكتب الشارع' });
+    if (!/^\d{4}$/.test(row.building_no)) errors.push({ name: 'building_no', msg: row.building_no ? 'رقم المبنى 4 أرقام' : 'اكتب رقم المبنى' });
+    if (!/^\d{5}$/.test(row.postal_code)) errors.push({ name: 'postal_code', msg: row.postal_code ? 'الرمز البريدي 5 أرقام' : 'اكتب الرمز البريدي' });
+    if (row.additional_no && !/^\d{4}$/.test(row.additional_no)) errors.push({ name: 'additional_no', msg: 'الرقم الإضافي 4 أرقام' });
     if (showFieldErrors(form, errors, err)) return;
-    if (p) { row.lat = p.lat; row.lng = p.lng; }
-    row.address = `${row.street ? row.street + '، ' : ''}${/^حي\s/.test(row.district) ? row.district : 'حي ' + row.district}، الرياض`;
+    row.lat = p.lat; row.lng = p.lng;
+    const dist = /^حي\s/.test(row.district) ? row.district : `حي ${row.district}`;
+    row.address = `${row.street}، ${dist}، الرياض ${row.postal_code} · مبنى ${row.building_no}`;
 
     await busy(e.submitter, async () => {
       try {
         const id = Number(form.dataset.id) || null;
-        if (!id && !form.dataset.dupAck) {
-          const dup = await rpc(db, 'lead_duplicate', { p_phone: row.phone, p_lat: row.lat, p_lng: row.lng });
-          if (dup) {
+        if (!id) {
+          const chk = await rpc(db, 'lead_check', { p_cr: row.cr_number, p_vat: row.vat_number, p_phone: row.contact_phone, p_lat: row.lat, p_lng: row.lng });
+          if (chk && (chk.match === 'cr' || chk.match === 'vat')) {
+            const what = chk.match === 'cr' ? 'السجل التجاري' : 'الرقم الضريبي';
+            const msg = chk.where === 'registered' ? `${what} هذا مسجّل فعلًا في لاندريا باسم «${chk.name}».`
+              : `${what} هذا مرصود قبل: «${chk.name}» (${LEAD_STATUS[chk.status]?.[0] || ''}) رصدها ${chk.by}.`;
+            showFieldErrors(form, [{ name: chk.match === 'cr' ? 'cr_number' : 'vat_number', msg }], err);
+            return;
+          }
+          if (chk && !form.dataset.dupAck) {
             const w = $('#ldDup');
-            w.innerHTML = `${icon('bell')} فيه مغسلة مرصودة بنفس الرقم أو الموقع: <b>${esc(dup.name)}</b> (${esc(LEAD_STATUS[dup.status]?.[0] || '')}) رصدها ${esc(dup.by)}. إذا هي مغسلة ثانية اضغط «حفظ» مرة ثانية.`;
+            w.innerHTML = `${icon('bell')} فيه مغسلة مرصودة بنفس ${chk.match === 'phone' ? 'الجوال' : 'الموقع'}: <b>${esc(chk.name)}</b> (${esc(LEAD_STATUS[chk.status]?.[0] || '')}) رصدها ${esc(chk.by)}. إذا هي مغسلة ثانية اضغط «حفظ» مرة ثانية.`;
             w.hidden = false;
             form.dataset.dupAck = '1';
             w.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -374,8 +414,8 @@ async function openLeadForm(lead) {
         if (current === 'leads') await Pages.leads.refresh();
         else if (current === 'map') Pages.map.show($('#page-map'));
       } catch (ex) {
-        err.textContent = /field_leads_phone|duplicate/i.test(String(ex?.message)) ? 'هذي المغسلة مرصودة من قبل' : errText(ex);
-        err.hidden = false;
+        if (/field_leads_cr_unique|duplicate key/i.test(String(ex?.message))) showFieldErrors(form, [{ name: 'cr_number', msg: 'السجل التجاري هذا مرصود قبل' }], err);
+        else { err.textContent = errText(ex); err.hidden = false; }
       }
     });
   };
