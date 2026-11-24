@@ -20,10 +20,10 @@ const EMAIL_DOMAIN = 'laundria.local';
 const ROLES = ['admin', 'hotel', 'driver', 'staff'];
 const STAFF_PERMS = [
   'overview', 'laundries', 'facilities', 'orders', 'finance', 'expenses', 'prices', 'research', 'field', 'team',
-  'zones', 'branches', 'departments', 'roles', 'reports',
+  'zones', 'branches', 'departments', 'roles', 'reports', 'hr',
   'laundries.edit', 'facilities.edit', 'finance.approve', 'expenses.create', 'expenses.delete', 'prices.edit',
   'team.create', 'team.edit', 'zones.create', 'zones.edit', 'branches.create', 'branches.edit',
-  'departments.create', 'departments.edit', 'roles.edit',
+  'departments.create', 'departments.edit', 'roles.edit', 'hr.edit', 'hr.approve',
 ];
 const BAN_FOREVER = '876000h';
 // إرسال الإيميل: يحتاج مفتاح Resend في أسرار الدوال (RESEND_API_KEY) وعنوان المرسل (RESET_EMAIL_FROM)
@@ -391,12 +391,15 @@ Deno.serve(async (req) => {
         const { data: fresh } = await sb.from('profiles').select('*').eq('id', row.id).single();
         return reply({ profile: fresh });
       }
-      // مغسلة (ومناديبها) أو منشأة (وحسابات فروعها): تفعيل / إيقاف بس
+      // مغسلة (ومناديبها) أو منشأة (وحسابات فروعها): تفعيل / إيقاف، أو كلمة مرور جديدة
       const perm = target.role === 'hotel' ? 'facilities.edit' : 'laundries.edit';
-      if (!can(perm) || !('active' in input)) throw new Fail('NOT_ALLOWED', 403);
-      const row = await updateAccount(me, target, { active: input.active });
+      if (!can(perm) || !('active' in input || input.password)) throw new Fail('NOT_ALLOWED', 403);
+      const upd: Record<string, unknown> = {};
+      if ('active' in input) upd.active = input.active;
+      if (input.password) upd.password = input.password;
+      const row = await updateAccount(me, target, upd);
       // الإيقاف يشمل التابعين (حسابات الفروع / المناديب). التفعيل للحساب الرئيسي بس، والتابعين يفعّلهم صاحب الحساب.
-      if (!input.active && !target.org_id && !target.laundry_id) {
+      if ('active' in input && !input.active && !target.org_id && !target.laundry_id) {
         const { data: kids } = await sb.from('profiles').select('*').or(`org_id.eq.${target.id},laundry_id.eq.${target.id}`).eq('active', true);
         for (const k of kids || []) await updateAccount(me, k, { active: false });
       }

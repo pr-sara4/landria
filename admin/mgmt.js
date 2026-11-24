@@ -9,7 +9,7 @@ const staffOptions = () => Meta.staff.filter(s => s.active).map(s => [s.id, s.na
 Pages.departments = {
   icon: 'layers',
   group: 'الإدارة',
-  title: () => 'الأقسام',
+  title: () => 'إدارة الأقسام',
   sub: () => 'كل قسم له مدير وموظفين وصلاحيات حسب أدوارهم',
   allowed: () => has('departments'),
 
@@ -74,7 +74,7 @@ Pages.departments = {
 Pages.branches = {
   icon: 'building',
   group: 'الإدارة',
-  title: () => 'الفروع',
+  title: () => 'إدارة الفروع',
   sub: () => 'فروع لاندريا ومديرينها، وكل فرع وش المناطق اللي يخدمها',
   allowed: () => has('branches'),
   zones: [],
@@ -163,13 +163,41 @@ Pages.branches = {
 };
 
 /* ============ الأدوار والصلاحيات ============ */
+// وصف مختصر لكل قسم + أيقونته (عشان الصفحة تنقرأ بسهولة)
+const SEC_META = {
+  overview: ['chart', 'الأرقام والرسوم البيانية للمنصة'],
+  zones: ['map', 'وين نخدم، وحدود المناطق وتفعيلها'],
+  laundries: ['washer', 'المغاسل المسجلة وأداؤها وإيقافها'],
+  facilities: ['building', 'الفنادق والمطاعم والمنشآت المسجلة'],
+  orders: ['cart', 'كل طلبات المنصة وتفاصيلها'],
+  finance: ['wallet', 'الفواتير الشهرية وتسجيل السداد'],
+  expenses: ['receipt', 'مصروفات لاندريا وصافي الأرباح'],
+  prices: ['coins', 'أسعار الأصناف وإعدادات المستعجل'],
+  research: ['target', 'رصد كل الباحثين وأداءهم'],
+  field: ['pin', 'يرصد المغاسل ويتابع رصداته بنفسه'],
+  team: ['users', 'حسابات الموظفين وبياناتهم'],
+  hr: ['clock', 'حضور الموظفين وطلبات الإجازة'],
+  departments: ['layers', 'أقسام الشركة ومديريها'],
+  branches: ['building', 'فروع لاندريا ومديريها'],
+  roles: ['shield', 'الأدوار وصلاحيات كل دور'],
+  reports: ['gauge', 'تقارير الأداء والتصدير'],
+};
+const SEC_LEVEL = (sec, perms) => {
+  const all = Object.values(sec[3]), on = all.filter(p => perms.includes(p));
+  if (!on.length) return ['none', 'بدون وصول'];
+  if (on.length === all.length) return ['full', all.length === 1 ? 'مسموح' : 'صلاحية كاملة'];
+  if (on.length === 1 && sec[3].v && on[0] === sec[3].v) return ['view', 'عرض فقط'];
+  return ['part', 'جزئي'];
+};
+
 Pages.roles = {
   icon: 'shield',
   group: 'الإدارة',
   title: () => 'الأدوار والصلاحيات',
-  sub: () => 'الصلاحيات تنعطى حسب الدور، وكل قسم مقسوم: عرض، إنشاء، تعديل، حذف، اعتماد',
+  sub: () => 'اختر دور، وحدد وش يقدر يشوف ويسوي في كل قسم. التغيير يتطبق على كل موظفي الدور فورًا',
   allowed: () => has('roles'),
   sel: null,
+  q: '',
 
   async show(el) {
     this.el = el;
@@ -178,47 +206,81 @@ Pages.roles = {
     if (!roleOf(this.sel)) this.sel = (Meta.roles.find(r => !r.locked) || Meta.roles[0])?.key;
     this.draw();
   },
+
+  async save(role, set, btn) {
+    if (!set.size) { toast('لازم يبقى للدور صلاحية وحدة على الأقل'); return; }
+    await busy(btn, async () => {
+      try {
+        await rpc(db, 'staff_save_role', { p_key: role.key, p_perms: [...set] });
+        await loadMeta(); this.draw();
+        toast(`تم تعديل صلاحيات ${role.name} ✓`);
+      } catch (ex) { toast(errText(ex)); }
+    });
+  },
+
   draw() {
     const role = roleOf(this.sel);
     if (!role) { this.el.innerHTML = `<div class="card">${emptyHTML('shield', 'ما فيه أدوار')}</div>`; return; }
     const canEdit = has('roles.edit') && !role.locked;
-    const boards = r => {
-      const names = PERM_SECTIONS.filter(s => (s[3].v && r.perms.includes(s[3].v)) || (!s[3].v && r.perms.includes(s[3].c))).map(s => s[1]);
-      return names.length > 5 ? `${names.slice(0, 5).join('، ')} +${names.length - 5}` : names.join('، ') || '—';
-    };
-    const roleRows = Meta.roles.map(r => `<tr data-r="${r.key}" class="${r.key === this.sel ? 'sel-row' : ''}" style="cursor:pointer">
-      <td><span class="cell-name">${esc(r.name)}</span>${r.note ? `<span class="sub-cell">${esc(r.note)}</span>` : ''}</td>
-      <td data-label="الموظفين" class="num">${Meta.staff.filter(s => s.staff_role === r.key).length}</td>
-      <td data-label="اللوحات المسموحة">${esc(boards(r))}</td>
-      <td><button type="button" class="btn btn-sm ${r.key === this.sel ? 'btn-primary' : 'btn-light'}" data-r="${r.key}">الصلاحيات</button></td></tr>`).join('');
+    const total = PERM_SECTIONS.reduce((s, x) => s + Object.keys(x[3]).length, 0);
+    const members = Meta.staff.filter(s => s.staff_role === role.key);
+    const q = norm(this.q);
 
-    let lastGroup = '';
-    const matrix = PERM_SECTIONS.map(s => {
-      const head = s[2] !== lastGroup ? `<tr class="grp"><td colspan="6">${esc(s[2])}</td></tr>` : '';
-      lastGroup = s[2];
-      const cells = Object.keys(PERM_COLS).map(k => {
-        const perm = s[3][k];
-        if (!perm) return '<td><span class="pcell na" aria-hidden="true">—</span></td>';
-        const on = role.perms.includes(perm);
-        const can = canEdit && (on || has(perm));
-        return `<td><button type="button" class="pcell${on ? ' on' : ''}${role.locked ? ' locked' : ''}" data-perm="${perm}" data-sec="${s[0]}" aria-pressed="${on}" aria-label="${PERM_COLS[k]} · ${esc(s[1])}"${can ? '' : ' disabled'}>${icon('check')}</button></td>`;
-      }).join('');
-      return `${head}<tr><td>${esc(s[1])}</td>${cells}</tr>`;
+    const list = Meta.roles.map(r => {
+      const n = PERM_SECTIONS.reduce((s, x) => s + Object.values(x[3]).filter(p => r.perms.includes(p)).length, 0);
+      return `<button type="button" class="role-card${r.key === this.sel ? ' sel' : ''}" data-r="${r.key}">
+        <span class="rc-top"><b>${esc(r.name)}</b>${r.locked ? `<span class="tag gray">${icon('shield')}مقفول</span>` : ''}</span>
+        <span class="rc-note">${esc(r.note || '')}</span>
+        <span class="rc-bar" aria-hidden="true"><i style="width:${Math.round((n / total) * 100)}%"></i></span>
+        <span class="rc-meta"><span>${n} من ${total} صلاحية</span><span>${Meta.staff.filter(s => s.staff_role === r.key).length} موظف</span></span></button>`;
     }).join('');
 
+    const groups = [...new Set(PERM_SECTIONS.map(s => s[2]))];
+    const body = groups.map(g => {
+      const secs = PERM_SECTIONS.filter(s => s[2] === g && (!q || norm(`${s[1]} ${SEC_META[s[0]]?.[1] || ''}`).includes(q)));
+      if (!secs.length) return '';
+      const cards = secs.map(s => {
+        const [ic, desc] = SEC_META[s[0]] || ['layers', ''];
+        const [lvl, lvlText] = SEC_LEVEL(s, role.perms);
+        const pills = Object.keys(PERM_COLS).filter(k => s[3][k]).map(k => {
+          const perm = s[3][k], on = role.perms.includes(perm);
+          const can = canEdit && (on || has(perm));
+          return `<button type="button" class="perm-pill${on ? ' on' : ''}" data-perm="${perm}" data-sec="${s[0]}" aria-pressed="${on}"${can ? '' : ' disabled'}>${icon(on ? 'check' : 'plus')}${PERM_COLS[k]}</button>`;
+        }).join('');
+        const quick = canEdit ? `<span class="ps-quick"><button type="button" class="link-btn" data-all="${s[0]}">الكل</button><button type="button" class="link-btn" data-none="${s[0]}">بدون</button></span>` : '';
+        return `<div class="perm-sec lvl-${lvl}">
+          <div class="ps-top"><span class="ps-ic">${icon(ic)}</span><div class="ps-name"><b>${esc(s[1])}</b><small>${esc(desc)}</small></div><span class="lvl lvl-${lvl}">${lvlText}</span></div>
+          <div class="ps-pills">${pills}${quick}</div></div>`;
+      }).join('');
+      const have = PERM_SECTIONS.filter(s => s[2] === g).reduce((n, s) => n + Object.values(s[3]).filter(p => role.perms.includes(p)).length, 0);
+      const of = PERM_SECTIONS.filter(s => s[2] === g).reduce((n, s) => n + Object.keys(s[3]).length, 0);
+      return `<section class="perm-group"><h3>${esc(g)} <span class="muted">${have} من ${of}</span></h3><div class="perm-secs">${cards}</div></section>`;
+    }).join('');
+
+    const nOn = PERM_SECTIONS.reduce((s, x) => s + Object.values(x[3]).filter(p => role.perms.includes(p)).length, 0);
     this.el.innerHTML = `
-      <div class="a-row" style="margin-top:0"><section class="card a-card"><header class="card-head"><div><h3>${icon('shield')}الأدوار</h3></div></header>
-        <div class="card-body"><div class="table-wrap"><table class="table h-table"><thead><tr><th>الدور</th><th>عدد الموظفين</th><th>اللوحات المسموحة</th><th></th></tr></thead><tbody>${roleRows}</tbody></table></div></div></section></div>
-      <p class="note-box" style="margin:14px 0 0">${role.locked ? `${esc(role.name)}: كل الصلاحيات مفتوحة دايمًا وما تتعدّل.`
-        : has('roles.edit') ? `تعدّل صلاحيات دور «${esc(role.name)}». أي تغيير يتطبق على كل موظفي هذا الدور فورًا. تقدر تعطي بس صلاحيات تملكها أنت.`
-        : `عرض فقط: ما عندك صلاحية تعديل الأدوار.`}</p>
-      <div class="a-row"><section class="card a-card"><div class="card-body"><div class="table-wrap">
-        <table class="matrix"><thead><tr><th>القسم</th>${Object.values(PERM_COLS).map(t => `<th>${t}</th>`).join('')}</tr></thead><tbody>${matrix}</tbody></table></div></div></section></div>
-      <p class="note-box" style="margin:14px 0 0">الصلاحيات تتحقق منها قاعدة البيانات نفسها قبل أي عملية، مو بس إخفاء الأزرار. حتى لو أحد فتح الصفحة برابط مباشر ما يقدر يسوي شي بدون الصلاحية.</p>`;
+      <div class="roles-layout">
+        <aside class="roles-list" aria-label="الأدوار">${list}</aside>
+        <div class="roles-main">
+          <section class="card a-card role-head">
+            <div class="rh-top"><div><h2>${esc(role.name)}</h2><p>${esc(role.note || '')}</p></div>
+              <div class="rh-stats"><div><b>${nOn}</b><span>صلاحية</span></div><div><b>${members.length}</b><span>موظف</span></div></div></div>
+            ${members.length ? `<div class="rh-members">${members.map(m => `<span class="tag">${esc(m.name)}</span>`).join(' ')}</div>` : ''}
+            <p class="note-box" style="margin:12px 0 0">${role.locked ? 'هذا الدور مفتوح بالكامل دايمًا وما يتعدّل.'
+              : canEdit ? 'اضغط على الصلاحية لتشغيلها أو إيقافها. «الكل» و«بدون» لكل القسم. تقدر تعطي بس صلاحيات تملكها أنت.'
+              : 'عرض فقط: ما عندك صلاحية تعديل الأدوار.'}</p>
+            <div class="search-box" style="margin-top:12px;width:100%">${icon('search')}<input class="input" id="rlQ" type="search" placeholder="ابحث عن قسم…" value="${esc(this.q)}"></div>
+          </section>
+          ${body || '<p class="rank-empty">ما فيه أقسام تطابق البحث</p>'}
+          <p class="note-box" style="margin:6px 0 0">الصلاحيات تتحقق منها قاعدة البيانات نفسها قبل أي عملية، مو بس إخفاء الأزرار. حتى لو أحد فتح الصفحة برابط مباشر ما يقدر يسوي شي بدون الصلاحية.</p>
+        </div>
+      </div>`;
 
     $$('[data-r]', this.el).forEach(x => { x.onclick = () => { this.sel = x.dataset.r; this.draw(); }; });
+    const q$ = $('#rlQ', this.el);
+    q$.oninput = () => { this.q = q$.value; this.draw(); const n = $('#rlQ', this.el); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
     $$('[data-perm]', this.el).forEach(b => {
-      b.onclick = async () => {
+      b.onclick = () => {
         const perm = b.dataset.perm, sec = PERM_SECTIONS.find(s => s[0] === b.dataset.sec);
         const set = new Set(role.perms);
         if (set.has(perm)) {
@@ -228,15 +290,14 @@ Pages.roles = {
           set.add(perm);
           if (sec[3].v) set.add(sec[3].v);                                              // الإجراء يحتاج العرض
         }
-        if (!set.size) { toast('لازم يبقى للدور صلاحية وحدة على الأقل'); return; }
-        await busy(b, async () => {
-          try {
-            await rpc(db, 'staff_save_role', { p_key: role.key, p_perms: [...set] });
-            await loadMeta(); this.draw();
-            toast(`تم تعديل صلاحيات ${role.name} ✓`);
-          } catch (ex) { toast(errText(ex)); }
-        });
+        this.save(role, set, b);
       };
+    });
+    $$('[data-all]', this.el).forEach(b => {
+      b.onclick = () => { const sec = PERM_SECTIONS.find(s => s[0] === b.dataset.all); const set = new Set(role.perms); Object.values(sec[3]).filter(p => has(p)).forEach(p => set.add(p)); this.save(role, set, b); };
+    });
+    $$('[data-none]', this.el).forEach(b => {
+      b.onclick = () => { const sec = PERM_SECTIONS.find(s => s[0] === b.dataset.none); const set = new Set(role.perms); Object.values(sec[3]).forEach(p => set.delete(p)); this.save(role, set, b); };
     });
   },
 };

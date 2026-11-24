@@ -157,8 +157,9 @@ function entityPage(kind) {
             ${mapLink(b.lat, b.lng)}</li>`).join('')}</ul>` : '<p class="muted-note" style="padding:8px 0">ما أضافوا فروع بعد</p>'}</div>
         <div class="dv-sec"><h4>${icon('users')}${isL ? `المناديب (${people.length})` : `حسابات الفروع (${people.length})`}</h4>
           ${people.length ? `<ul class="dv-list">${people.map(x => `<li><b>${esc(x.name)}</b> <span dir="ltr" class="muted">@${esc(x.username)}</span>
-            ${x.active ? '' : '<span class="badge off">موقوف</span>'}${x.phone ? ` · ${telLink(x.phone)}` : ''}</li>`).join('')}</ul>` : '<p class="muted-note" style="padding:8px 0">ما فيه حسابات تابعة</p>'}</div>
-        ${canToggle ? `<div class="dv-actions"><button type="button" class="btn ${p.active ? 'btn-light' : 'btn-primary'}" id="btnToggle">${icon('power')}${p.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}</button></div>` : ''}`);
+            ${x.active ? '' : '<span class="badge off">موقوف</span>'}${x.phone ? ` · ${telLink(x.phone)}` : ''}${canToggle ? ` <button type="button" class="link-btn" data-reset="${x.id}">كلمة مرور جديدة</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted-note" style="padding:8px 0">ما فيه حسابات تابعة</p>'}</div>
+        ${canToggle ? `<div class="dv-actions"><button type="button" class="btn ${p.active ? 'btn-light' : 'btn-primary'}" id="btnToggle">${icon('power')}${p.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}</button><button type="button" class="btn btn-light" data-reset="${p.id}">${icon('key')}كلمة مرور جديدة</button></div>` : ''}`);
+      $$('[data-reset]', $('#viewBody')).forEach(b => { b.onclick = () => resetAccountPassword(Ent.profiles.find(x => x.id === b.dataset.reset)); });
       $('#btnToggle')?.addEventListener('click', async e => {
         const ok = await confirmAsk(p.active ? 'إيقاف الحساب؟' : 'تفعيل الحساب؟',
           p.active ? `بيوقف ${f.brand_name || p.name} مع كل حساباته التابعة (${isL ? 'المناديب' : 'حسابات الفروع'}). ما راح يقدرون يدخلون ولا يستقبلون طلبات.`
@@ -294,3 +295,20 @@ Pages.orders = {
   },
 };
 
+
+// كلمة مرور جديدة لأي حساب (مغسلة، منشأة، مندوب، حساب فرع). ما أحد يقدر يشوف كلمة المرور القديمة لأنها مشفّرة.
+async function resetAccountPassword(p) {
+  if (!p) return;
+  const ok = await confirmAsk('كلمة مرور جديدة؟', `بنولّد كلمة مرور جديدة لـ ${p.name}. كلمة المرور القديمة ما تشتغل بعدها.`, 'توليد');
+  if (!ok) return;
+  const pw = genPassword();
+  try { await callFunction(db, { action: 'staff_update', id: p.id, password: pw }); }
+  catch (ex) { toast(errText(ex)); return; }
+  const base = location.href.replace(/\/admin\/.*$/, '');
+  const url = p.role === 'admin' ? `${base}/landry/index.html` : p.role === 'hotel' ? `${base}/hotel/index.html` : '';
+  openView(`
+    <div class="dlg-head"><h2>كلمة المرور الجديدة ✓</h2><p>أعطها لصاحب الحساب. ما تنعرض مرة ثانية.</p></div>
+    <dl class="dv-grid" style="margin-top:16px">${dvRow('الاسم', esc(p.name))}${dvRow('اسم المستخدم', `<b dir="ltr">${esc(p.username)}</b>`)}${dvRow('كلمة المرور', `<b dir="ltr">${esc(pw)}</b>`)}${url ? dvRow('رابط الدخول', `<span dir="ltr">${esc(url)}</span>`) : dvRow('الدخول', 'من تطبيق المندوب')}</dl>
+    <div class="dv-actions"><button type="button" class="btn btn-primary" id="rpCopy">${icon('copy')}نسخ البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`);
+  $('#rpCopy').onclick = () => copyText(`لاندريا\n${url ? 'الرابط: ' + url + '\n' : ''}اسم المستخدم: ${p.username}\nكلمة المرور: ${pw}`).then(() => toast('تم النسخ ✓'));
+}

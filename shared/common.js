@@ -274,6 +274,25 @@ async function copyText(text) {
 
 const EMAIL_DOMAIN = 'laundria.local';
 const ROLE_NAMES = { admin: 'مغسلة', hotel: 'منشأة', driver: 'مندوب', staff: 'فريق لاندريا' };
+// صفحة كل نوع حساب (مجلدات متجاورة) ومفتاح جلسته
+const ROLE_HOME = {
+  admin: { app: 'admin', url: '../landry/index.html' },
+  hotel: { app: 'hotel', url: '../hotel/index.html' },
+  staff: { app: 'staff', url: '../admin/index.html' },
+};
+// ينقل الجلسة لصفحة الدور الصحيح ويحوّل عليها. يرجع false لو ما فيه صفحة (مثل المندوب)
+async function sendToRoleHome(db, role) {
+  const dest = ROLE_HOME[role];
+  if (!dest) return false;
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return false;
+    localStorage.setItem(`laundria-${dest.app}`, JSON.stringify(session));
+  } catch { return false; }
+  await db.auth.signOut({ scope: 'local' });
+  location.href = dest.url;
+  return true;
+}
 
 // كل صفحة لها جلسة دخول مستقلة، عشان تقدر تفتح صفحة المغسلة والمندوب على نفس الجهاز
 function makeClient(app) {
@@ -313,6 +332,14 @@ const ERRORS = {
   CODE_EXPIRED: 'الرمز انتهت صلاحيته. اطلبوا رمز جديد',
   BAD_EMAIL: 'الإيميل غير صحيح',
   BAD_PERMS: 'اختاروا صلاحية وحدة على الأقل',
+  ALREADY_CHECKED_IN: 'سجّلت حضورك اليوم من قبل',
+  ON_LEAVE: 'أنت في إجازة معتمدة اليوم',
+  NOT_CHECKED_IN: 'ما سجّلت حضورك اليوم عشان تسجّل الانصراف',
+  LEAVE_BALANCE: 'رصيدك من الإجازات السنوية ما يكفي',
+  LEAVE_OVERLAP: 'عندك إجازة ثانية في نفس الفترة',
+  BAD_DATE: 'التاريخ غير صحيح',
+  BAD_TYPE: 'نوع غير صحيح',
+  BAD_STATUS: 'حالة غير صحيحة',
   OUT_OF_COVERAGE: 'عنوان الفرع خارج مناطق التغطية حاليًا. تواصلوا مع لاندريا',
 };
 function errCode(e) {
@@ -452,8 +479,9 @@ async function startApp({ db, role, subtitle, onReady, onSignup, help }) {
         onReady(p);
         return;
       }
+      if (p && p.active && p.role !== role && (await sendToRoleHome(db, p.role))) return;
       note = p && p.role !== role
-        ? `هذا حساب ${ROLE_NAMES[p.role]}، وهذي صفحة ${ROLE_NAMES[role]}.`
+        ? (p.role === 'driver' ? 'حساب المندوب يدخل من تطبيق المندوب مو من هذي الصفحة.' : `هذا حساب ${ROLE_NAMES[p.role]}، وهذي صفحة ${ROLE_NAMES[role]}.`)
         : 'انتهت الجلسة. سجّل دخول مرة ثانية.';
       await db.auth.signOut({ scope: 'local' });
     }
@@ -516,6 +544,8 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
           throw new Error('banned');
         }
         if (p.role !== role) {
+          btn.textContent = 'جاري التحويل لصفحتك…';
+          if (await sendToRoleHome(db, p.role)) return;
           await db.auth.signOut({ scope: 'local' });
           throw new Error(`ROLE:${p.role}`);
         }
@@ -525,7 +555,7 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
       } catch (ex) {
         const m = String(ex?.message || '');
         err.textContent = m.startsWith('ROLE:')
-          ? `هذا حساب ${ROLE_NAMES[m.slice(5)] || ''}، وهذي صفحة ${ROLE_NAMES[role]}.`
+          ? (m.slice(5) === 'driver' ? 'حساب المندوب يدخل من تطبيق المندوب مو من هذي الصفحة.' : `هذا حساب ${ROLE_NAMES[m.slice(5)] || ''}، وهذي صفحة ${ROLE_NAMES[role]}.`)
           : errText(ex);
         err.hidden = false;
       } finally {

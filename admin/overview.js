@@ -6,7 +6,7 @@
 Pages.overview = {
   icon: 'chart',
   group: 'التشغيل',
-  title: () => 'نظرة عامة',
+  title: () => 'الرئيسية',
   sub: () => 'أرقام المنصة والاتجاهات: الطلبات، المغاسل، المنشآت' + (has('research') ? '، والرصد الميداني' : ''),
   allowed: () => has('overview'),
   days: 30,

@@ -32,7 +32,7 @@ const optionsHTML = (list, sel, blank) => (blank ? `<option value="">${esc(blank
 Pages.team = {
   icon: 'users',
   group: 'الإدارة',
-  title: () => 'الموظفون',
+  title: () => 'إدارة الموظفين',
   sub: () => 'حسابات فريق لاندريا: القسم والدور والفرع لكل موظف',
   allowed: () => has('team'),
   f: { q: '', dept: '', role: '', branch: '' },
