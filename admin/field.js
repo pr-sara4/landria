@@ -412,7 +412,7 @@ async function openLeadForm(lead) {
         }
         dlg.close();
         if (current === 'leads') await Pages.leads.refresh();
-        else if (current === 'map') Pages.map.show($('#page-map'));
+        else if (current === 'zones') Pages.zones.show($('#page-zones'));
       } catch (ex) {
         if (/field_leads_cr_unique|duplicate key/i.test(String(ex?.message))) showFieldErrors(form, [{ name: 'cr_number', msg: 'السجل التجاري هذا مرصود قبل' }], err);
         else { err.textContent = errText(ex); err.hidden = false; }

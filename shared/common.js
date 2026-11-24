@@ -313,6 +313,7 @@ const ERRORS = {
   CODE_EXPIRED: 'الرمز انتهت صلاحيته. اطلبوا رمز جديد',
   BAD_EMAIL: 'الإيميل غير صحيح',
   BAD_PERMS: 'اختاروا صلاحية وحدة على الأقل',
+  OUT_OF_COVERAGE: 'عنوان الفرع خارج مناطق التغطية حاليًا. تواصلوا مع لاندريا',
 };
 function errCode(e) {
   const m = String(e?.message || e || '');

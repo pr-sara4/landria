@@ -1,0 +1,334 @@
+'use strict';
+/* =====================================================
+   إدارة الأقسام، إدارة الفروع، الأدوار والصلاحيات، تقارير الأداء
+   ===================================================== */
+
+const staffOptions = () => Meta.staff.filter(s => s.active).map(s => [s.id, s.name]);
+
+/* ============ الأقسام ============ */
+Pages.departments = {
+  icon: 'layers',
+  group: 'الإدارة',
+  title: () => 'الأقسام',
+  sub: () => 'كل قسم له مدير وموظفين وصلاحيات حسب أدوارهم',
+  allowed: () => has('departments'),
+
+  async show(el) {
+    this.el = el;
+    $('#pageTools').innerHTML = has('departments.create') ? `<button type="button" class="btn btn-primary" id="btnNewDept">${icon('plus')}إضافة قسم</button>` : '';
+    if (has('departments.create')) $('#btnNewDept').onclick = () => this.form(null);
+    el.innerHTML = skeleton(3);
+    await loadMeta();
+    this.draw();
+  },
+  draw() {
+    const cards = Meta.depts.map(d => {
+      const members = Meta.staff.filter(s => s.staff_dept === d.id);
+      const mgr = staffOf(d.manager_id);
+      const roles = [...new Set(members.map(m => roleOf(m.staff_role)?.name || 'مخصص'))];
+      return `<div class="dept-card">
+        <div class="dc-top"><h3>${icon('layers')}${esc(d.name)}</h3>
+          ${!d.active ? '<span class="badge off">موقوف</span>' : members.length ? '<span class="badge done">نشط</span>' : '<span class="badge off">بدون موظفين</span>'}</div>
+        <div class="dc-sub">مدير القسم: ${esc(mgr?.name || 'شاغر')}</div>
+        <div class="dc-val">${members.length} <small style="font-size:14px;font-weight:500;color:var(--ink-3)">موظف</small></div>
+        <div class="dc-sub">الأدوار: ${esc(roles.join('، ') || '—')}</div>
+        <div class="dc-actions">
+          ${has('team') ? `<button type="button" class="btn btn-light btn-sm" data-members="${d.id}">عرض الموظفين</button>` : ''}
+          ${has('departments.edit') ? `<button type="button" class="btn btn-light btn-sm" data-edit="${d.id}">${icon('edit')}تعديل</button>` : ''}</div></div>`;
+    }).join('');
+    this.el.innerHTML = Meta.depts.length ? `<div class="dept-grid">${cards}</div>` : `<div class="card">${emptyHTML('layers', 'ما فيه أقسام بعد')}</div>`;
+    $$('[data-members]', this.el).forEach(b => { b.onclick = () => { Pages.team.f.dept = b.dataset.members; Pages.team.f.role = ''; location.hash = '#team'; }; });
+    $$('[data-edit]', this.el).forEach(b => { b.onclick = () => this.form(deptOf(Number(b.dataset.edit))); });
+  },
+  form(d) {
+    openView(`
+      <form id="formDept" novalidate>
+        <header class="dlg-head"><h2>${d ? 'تعديل قسم' : 'قسم جديد'}</h2></header>
+        <div class="form-grid">
+          <label class="field"><span>اسم القسم *</span><input name="name" class="input" maxlength="60" value="${esc(d?.name || '')}"></label>
+          <label class="field"><span>مدير القسم</span><select name="mgr" class="input">${optionsHTML(staffOptions(), d?.manager_id || '', 'شاغر')}</select></label>
+          ${d ? `<label class="field full"><label class="toggle-opt"><input type="checkbox" name="active"${d.active ? ' checked' : ''}>القسم نشط</label></label>` : ''}
+        </div>
+        <p class="form-error" id="dpErr" hidden></p>
+        <div class="dlg-actions" style="margin-top:18px"><button class="btn btn-primary btn-lg" type="submit">${icon('check')}${d ? 'حفظ' : 'إنشاء القسم'}</button><button class="btn btn-light btn-lg" type="button" data-close>إلغاء</button></div>
+      </form>`);
+    const form = $('#formDept');
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const f = form.elements, err = $('#dpErr');
+      const name = f.name.value.trim();
+      if (name.length < 2) { err.textContent = 'اكتب اسم القسم'; err.hidden = false; return; }
+      if (Meta.depts.some(x => x.id !== d?.id && norm(x.name) === norm(name))) { err.textContent = 'هذا القسم موجود'; err.hidden = false; return; }
+      const row = { name, manager_id: f.mgr.value || null, ...(d ? { active: f.active.checked } : {}) };
+      await busy(e.submitter, async () => {
+        const { error } = d ? await db.from('staff_departments').update(row).eq('id', d.id) : await db.from('staff_departments').insert(row);
+        if (error) { err.textContent = errText(error); err.hidden = false; return; }
+        $('#dlgView').close(); toast(d ? 'تم الحفظ ✓' : `انضاف قسم ${name} ✓`);
+        await loadMeta(); this.draw();
+      });
+    };
+  },
+};
+
+/* ============ الفروع ============ */
+Pages.branches = {
+  icon: 'building',
+  group: 'الإدارة',
+  title: () => 'الفروع',
+  sub: () => 'فروع لاندريا ومديرينها، وكل فرع وش المناطق اللي يخدمها',
+  allowed: () => has('branches'),
+  zones: [],
+
+  async show(el) {
+    this.el = el;
+    $('#pageTools').innerHTML = has('branches.create') ? `<button type="button" class="btn btn-primary" id="btnNewBr">${icon('plus')}إضافة فرع</button>` : '';
+    if (has('branches.create')) $('#btnNewBr').onclick = () => this.form(null);
+    el.innerHTML = skeleton(2);
+    await this.load();
+    this.draw();
+  },
+  async load() {
+    await loadMeta();
+    this.zones = has('zones') ? ((await db.from('coverage_zones').select('id,branch_id,active')).data || []) : null;
+  },
+  draw() {
+    const rows = Meta.lbranches.map(b => {
+      const mgr = staffOf(b.manager_id);
+      const staff = Meta.staff.filter(s => s.staff_branch === b.id).length;
+      const zs = this.zones ? this.zones.filter(z => z.branch_id === b.id) : null;
+      return `<tr>
+        <td class="h-id" dir="ltr" style="text-align:start">${lbCode(b)}</td>
+        <td><span class="cell-name">${esc(b.name)}</span>${b.hq ? '<span class="sub-cell">المركز الرئيسي للإدارة</span>' : ''}</td>
+        <td data-label="المدينة">${esc(b.city)}</td>
+        <td data-label="مدير الفرع">${esc(mgr?.name || 'شاغر')}</td>
+        <td data-label="الموظفين" class="num">${staff}</td>
+        <td data-label="المناطق" class="num">${zs ? `${zs.filter(z => z.active).length} / ${zs.length}` : '—'}</td>
+        <td>${b.status === 'active' ? '<span class="badge done">يعمل</span>' : '<span class="badge wait">قيد التجهيز</span>'}</td>
+        <td><div class="head-actions" style="flex-wrap:nowrap">
+          ${has('branches.edit') && b.status === 'setup' ? `<button type="button" class="btn btn-sm btn-primary" data-run="${b.id}">تشغيل الفرع</button>` : ''}
+          ${has('team') ? `<button type="button" class="btn btn-sm btn-light" data-staff="${b.id}">الموظفين</button>` : ''}
+          ${has('branches.edit') ? `<button type="button" class="icon-btn" data-edit="${b.id}" title="تعديل" aria-label="تعديل">${icon('edit')}</button>` : ''}</div></td></tr>`;
+    }).join('');
+    this.el.innerHTML = `
+      <div class="kpi-grid c3">
+        ${kpi({ ic: 'building', label: 'الفروع', value: fmtNum(Meta.lbranches.length), foot: `${fmtNum(Meta.lbranches.filter(b => b.status === 'active').length)} تعمل` })}
+        ${kpi({ ic: 'clock', label: 'قيد التجهيز', value: fmtNum(Meta.lbranches.filter(b => b.status === 'setup').length) })}
+        ${kpi({ ic: 'users', label: 'موظفين مربوطين بفروع', value: fmtNum(Meta.staff.filter(s => s.staff_branch).length) })}
+      </div>
+      <div class="a-row"><section class="card a-card"><div class="card-body">
+        <div class="table-wrap"><table class="table h-table"><thead><tr><th>الرقم</th><th>الفرع</th><th>المدينة</th><th>مدير الفرع</th><th>الموظفين</th><th>المناطق (مفعّلة / الكل)</th><th>الحالة</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      </div></section></div>`;
+    $$('[data-edit]', this.el).forEach(b => { b.onclick = () => this.form(lbOf(Number(b.dataset.edit))); });
+    $$('[data-staff]', this.el).forEach(b => { b.onclick = () => { Pages.team.f = { q: '', dept: '', role: '', branch: b.dataset.staff }; location.hash = '#team'; }; });
+    $$('[data-run]', this.el).forEach(b => {
+      b.onclick = async () => {
+        const br = lbOf(Number(b.dataset.run));
+        await busy(b, async () => {
+          const { error } = await db.from('landria_branches').update({ status: 'active' }).eq('id', br.id);
+          if (error) { toast(errText(error)); return; }
+          toast(`اشتغل فرع ${br.name} ✓`); await this.load(); this.draw();
+        });
+      };
+    });
+  },
+  form(b) {
+    openView(`
+      <form id="formBr" novalidate>
+        <header class="dlg-head"><h2>${b ? 'تعديل فرع' : 'فرع جديد'}</h2></header>
+        <div class="form-grid">
+          <label class="field"><span>اسم الفرع *</span><input name="name" class="input" maxlength="60" value="${esc(b?.name || '')}"></label>
+          <label class="field"><span>المدينة</span><select name="city" class="input">${optionsHTML(['الرياض', 'جدة', 'الدمام'].map(c => [c, c]), b?.city || 'الرياض')}</select></label>
+          <label class="field"><span>مدير الفرع</span><select name="mgr" class="input">${optionsHTML(staffOptions(), b?.manager_id || '', 'شاغر')}</select></label>
+          ${b ? `<label class="field"><span>الحالة</span><select name="status" class="input">${optionsHTML([['active', 'يعمل'], ['setup', 'قيد التجهيز']], b.status)}</select></label>` : ''}
+        </div>
+        <p class="form-error" id="brErr" hidden></p>
+        <div class="dlg-actions" style="margin-top:18px"><button class="btn btn-primary btn-lg" type="submit">${icon('check')}${b ? 'حفظ' : 'إضافة الفرع'}</button><button class="btn btn-light btn-lg" type="button" data-close>إلغاء</button></div>
+      </form>`);
+    const form = $('#formBr');
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const f = form.elements, err = $('#brErr');
+      const name = f.name.value.trim();
+      if (name.length < 2) { err.textContent = 'اكتب اسم الفرع'; err.hidden = false; return; }
+      if (Meta.lbranches.some(x => x.id !== b?.id && norm(x.name) === norm(name))) { err.textContent = 'هذا الفرع موجود'; err.hidden = false; return; }
+      const row = { name, city: f.city.value, manager_id: f.mgr.value || null, ...(b ? { status: f.status.value } : {}) };
+      await busy(e.submitter, async () => {
+        const { error } = b ? await db.from('landria_branches').update(row).eq('id', b.id) : await db.from('landria_branches').insert(row);
+        if (error) { err.textContent = errText(error); err.hidden = false; return; }
+        $('#dlgView').close(); toast(b ? 'تم الحفظ ✓' : `انضاف فرع ${name} (قيد التجهيز) ✓`);
+        await this.load(); this.draw();
+      });
+    };
+  },
+};
+
+/* ============ الأدوار والصلاحيات ============ */
+Pages.roles = {
+  icon: 'shield',
+  group: 'الإدارة',
+  title: () => 'الأدوار والصلاحيات',
+  sub: () => 'الصلاحيات تنعطى حسب الدور، وكل قسم مقسوم: عرض، إنشاء، تعديل، حذف، اعتماد',
+  allowed: () => has('roles'),
+  sel: null,
+
+  async show(el) {
+    this.el = el;
+    el.innerHTML = skeleton(2);
+    await loadMeta();
+    if (!roleOf(this.sel)) this.sel = (Meta.roles.find(r => !r.locked) || Meta.roles[0])?.key;
+    this.draw();
+  },
+  draw() {
+    const role = roleOf(this.sel);
+    if (!role) { this.el.innerHTML = `<div class="card">${emptyHTML('shield', 'ما فيه أدوار')}</div>`; return; }
+    const canEdit = has('roles.edit') && !role.locked;
+    const boards = r => {
+      const names = PERM_SECTIONS.filter(s => (s[3].v && r.perms.includes(s[3].v)) || (!s[3].v && r.perms.includes(s[3].c))).map(s => s[1]);
+      return names.length > 5 ? `${names.slice(0, 5).join('، ')} +${names.length - 5}` : names.join('، ') || '—';
+    };
+    const roleRows = Meta.roles.map(r => `<tr data-r="${r.key}" class="${r.key === this.sel ? 'sel-row' : ''}" style="cursor:pointer">
+      <td><span class="cell-name">${esc(r.name)}</span>${r.note ? `<span class="sub-cell">${esc(r.note)}</span>` : ''}</td>
+      <td data-label="الموظفين" class="num">${Meta.staff.filter(s => s.staff_role === r.key).length}</td>
+      <td data-label="اللوحات المسموحة">${esc(boards(r))}</td>
+      <td><button type="button" class="btn btn-sm ${r.key === this.sel ? 'btn-primary' : 'btn-light'}" data-r="${r.key}">الصلاحيات</button></td></tr>`).join('');
+
+    let lastGroup = '';
+    const matrix = PERM_SECTIONS.map(s => {
+      const head = s[2] !== lastGroup ? `<tr class="grp"><td colspan="6">${esc(s[2])}</td></tr>` : '';
+      lastGroup = s[2];
+      const cells = Object.keys(PERM_COLS).map(k => {
+        const perm = s[3][k];
+        if (!perm) return '<td><span class="pcell na" aria-hidden="true">—</span></td>';
+        const on = role.perms.includes(perm);
+        const can = canEdit && (on || has(perm));
+        return `<td><button type="button" class="pcell${on ? ' on' : ''}${role.locked ? ' locked' : ''}" data-perm="${perm}" data-sec="${s[0]}" aria-pressed="${on}" aria-label="${PERM_COLS[k]} · ${esc(s[1])}"${can ? '' : ' disabled'}>${icon('check')}</button></td>`;
+      }).join('');
+      return `${head}<tr><td>${esc(s[1])}</td>${cells}</tr>`;
+    }).join('');
+
+    this.el.innerHTML = `
+      <div class="a-row" style="margin-top:0"><section class="card a-card"><header class="card-head"><div><h3>${icon('shield')}الأدوار</h3></div></header>
+        <div class="card-body"><div class="table-wrap"><table class="table h-table"><thead><tr><th>الدور</th><th>عدد الموظفين</th><th>اللوحات المسموحة</th><th></th></tr></thead><tbody>${roleRows}</tbody></table></div></div></section></div>
+      <p class="note-box" style="margin:14px 0 0">${role.locked ? `${esc(role.name)}: كل الصلاحيات مفتوحة دايمًا وما تتعدّل.`
+        : has('roles.edit') ? `تعدّل صلاحيات دور «${esc(role.name)}». أي تغيير يتطبق على كل موظفي هذا الدور فورًا. تقدر تعطي بس صلاحيات تملكها أنت.`
+        : `عرض فقط: ما عندك صلاحية تعديل الأدوار.`}</p>
+      <div class="a-row"><section class="card a-card"><div class="card-body"><div class="table-wrap">
+        <table class="matrix"><thead><tr><th>القسم</th>${Object.values(PERM_COLS).map(t => `<th>${t}</th>`).join('')}</tr></thead><tbody>${matrix}</tbody></table></div></div></section></div>
+      <p class="note-box" style="margin:14px 0 0">الصلاحيات تتحقق منها قاعدة البيانات نفسها قبل أي عملية، مو بس إخفاء الأزرار. حتى لو أحد فتح الصفحة برابط مباشر ما يقدر يسوي شي بدون الصلاحية.</p>`;
+
+    $$('[data-r]', this.el).forEach(x => { x.onclick = () => { this.sel = x.dataset.r; this.draw(); }; });
+    $$('[data-perm]', this.el).forEach(b => {
+      b.onclick = async () => {
+        const perm = b.dataset.perm, sec = PERM_SECTIONS.find(s => s[0] === b.dataset.sec);
+        const set = new Set(role.perms);
+        if (set.has(perm)) {
+          set.delete(perm);
+          if (perm === sec[3].v) Object.values(sec[3]).forEach(p => set.delete(p));     // إلغاء العرض يلغي إجراءات القسم
+        } else {
+          set.add(perm);
+          if (sec[3].v) set.add(sec[3].v);                                              // الإجراء يحتاج العرض
+        }
+        if (!set.size) { toast('لازم يبقى للدور صلاحية وحدة على الأقل'); return; }
+        await busy(b, async () => {
+          try {
+            await rpc(db, 'staff_save_role', { p_key: role.key, p_perms: [...set] });
+            await loadMeta(); this.draw();
+            toast(`تم تعديل صلاحيات ${role.name} ✓`);
+          } catch (ex) { toast(errText(ex)); }
+        });
+      };
+    });
+  },
+};
+
+/* ============ تقارير الأداء ============ */
+Pages.reports = {
+  icon: 'gauge',
+  group: 'الإدارة',
+  title: () => 'تقارير الأداء',
+  sub: () => 'أداء المغاسل والمناديب والمنشآت والباحثين الميدانيين',
+  allowed: () => has('reports'),
+  months: 6,
+  tab: 'general',
+  data: null,
+
+  async show(el) {
+    this.el = el;
+    $('#pageTools').innerHTML = `<div class="seg sm" id="rpRange">${[3, 6, 12].map(m => `<button type="button" data-m="${m}" class="${m === this.months ? 'active' : ''}">${m} شهور</button>`).join('')}</div>
+      <button type="button" class="btn btn-light btn-sm" id="rpCsv">${icon('download')}تصدير CSV</button>`;
+    $('#rpRange').onclick = async e => {
+      const b = e.target.closest('[data-m]');
+      if (!b) return;
+      this.months = Number(b.dataset.m);
+      $$('#rpRange button').forEach(x => x.classList.toggle('active', x === b));
+      await this.load(); this.draw();
+    };
+    $('#rpCsv').onclick = () => this.csv();
+    el.innerHTML = skeleton(3);
+    await this.load();
+    this.draw();
+  },
+  async load() { this.data = await rpc(db, 'staff_performance', { p_months: this.months }); },
+
+  tables() {
+    const d = this.data;
+    return {
+      laundries: { head: ['المغسلة', 'الطلبات', 'المسلّمة', 'الملغية', 'متوسط التجهيز', 'في الوقت'], rows: d.laundries.map(x => [x.name, x.orders, x.delivered, x.cancelled, fmtHours(x.avg_hours), x.on_time_pct == null ? '—' : `${x.on_time_pct}%`]) },
+      drivers: { head: ['المندوب', 'استلامات', 'توصيلات', 'متوسط وقت الاستلام'], rows: d.drivers.map(x => [x.name, x.pickups, x.deliveries, x.avg_pickup_min == null ? '—' : `${x.avg_pickup_min} د`]) },
+      facilities: { head: ['المنشأة', 'الطلبات', 'القطع', 'المستعجلة', 'نسبة الإلغاء'], rows: d.facilities.map(x => [x.name, x.orders, x.pieces, x.urgent, x.cancel_pct == null ? '—' : `${x.cancel_pct}%`]) },
+      researchers: d.researchers ? { head: ['الباحث', 'المرصودة', 'الزيارات', 'تم تسجيلها', 'التحويل'], rows: d.researchers.map(x => [x.name, x.leads, x.visits, x.signed, pct(nz(x.signed), nz(x.leads))]) } : null,
+    };
+  },
+  csv() {
+    const t = this.tables()[this.tab];
+    if (!t) { toast('اختر تبويب فيه جدول'); return; }
+    downloadCSV(`landria-report-${this.tab}-${todayStr()}.csv`, t.head, t.rows);
+  },
+  draw() {
+    const d = this.data, k = d.kpis;
+    const tabs = [['general', 'عام'], ['laundries', 'المغاسل'], ['drivers', 'المناديب'], ['facilities', 'المنشآت']].concat(d.researchers ? [['researchers', 'الرصد الميداني']] : []);
+    if (!tabs.some(t => t[0] === this.tab)) this.tab = 'general';
+    const kpis = [
+      kpi({ ic: 'timer', label: 'متوسط وقت التسليم', value: fmtHours(k.avg_hours), foot: 'من الطلب حتى التسليم' }),
+      kpi({ ic: 'checkCircle', label: 'التسليم في الوقت', value: k.on_time_pct == null ? '—' : `${k.on_time_pct}%`, foot: 'المستعجل خلال مدته، والعادي 72 ساعة' }),
+      kpi({ ic: 'cart', label: 'طلبات مسلّمة', value: fmtNum(k.delivered), foot: `آخر ${d.months} شهور` }),
+      kpi({ ic: 'x', label: 'نسبة الإلغاء', value: d.cancel_pct == null ? '—' : `${d.cancel_pct}%`, foot: d.urgent_pct == null ? '' : `المستعجل ${d.urgent_pct}% من الطلبات` }),
+    ].join('');
+    const tbl = this.tables()[this.tab];
+    let body = '';
+    if (this.tab === 'general') {
+      const ot = d.laundries.filter(x => x.on_time_pct != null).map(x => ({ name: x.name, n: x.on_time_pct }));
+      body = `<div class="a-row r-21">
+        ${cardHTML({ title: 'الطلبات شهريًا', ic: 'chart', sub: 'المطلوبة والمسلّمة', id: 'rpCard',
+          tools: `<div class="seg sm"><button type="button" class="active" data-view="chart">رسم</button><button type="button" data-view="table">جدول</button></div>`,
+          body: `<div class="chart-box"><canvas id="cvRp" role="img" aria-label="الطلبات المطلوبة والمسلمة شهريا"></canvas></div><div class="view-table">${dataTable(['الشهر', 'المطلوبة', 'المسلّمة'], [...d.monthly].reverse().map(m => [fmtMonthKey(m.m), m.ordered, m.delivered]))}</div>` })}
+        ${cardHTML({ title: 'الالتزام بالوقت حسب المغسلة', ic: 'gauge', sub: 'نسبة الطلبات المسلّمة في وقتها',
+          body: ot.length ? `<ul class="rank">${ot.map(x => `<li title="${esc(x.name)}: ${x.n}%"><span class="r-name">${esc(x.name)}</span><span class="r-bar"><i style="width:${Math.max(2, x.n)}%"></i></span><span class="r-val">${x.n}%</span></li>`).join('')}</ul>` : '<p class="rank-empty">ما فيه طلبات مسلّمة بعد</p>' })}
+      </div>`;
+    } else if (tbl) {
+      body = `<div class="a-row"><section class="card a-card"><div class="card-body">${tbl.rows.length
+        ? `<div class="table-wrap"><table class="table h-table"><thead><tr>${tbl.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${tbl.rows.map(r => `<tr>${r.map((c, i) => `<td${i ? ` data-label="${esc(tbl.head[i])}" class="num"` : ' class="cell-name"'}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+        : emptyHTML('chart', 'ما فيه بيانات', 'تظهر هنا أول ما يصير نشاط')}</div></section></div>`;
+    }
+    this.el.innerHTML = `
+      <div class="kpi-grid">${kpis}</div>
+      <div class="seg" id="rpTabs" style="margin-top:14px">${tabs.map(([t, l]) => `<button type="button" data-t="${t}" class="${t === this.tab ? 'active' : ''}">${l}</button>`).join('')}</div>
+      ${body}`;
+    $('#rpTabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { this.tab = b.dataset.t; this.draw(); } };
+    if (this.tab === 'general') {
+      drawChart('rp', $('#cvRp'), {
+        type: 'bar',
+        data: { labels: d.monthly.map(m => fmtMonthKey(m.m).split(' ')[0]), datasets: [
+          { label: 'مطلوبة', data: d.monthly.map(m => m.ordered), backgroundColor: '#9ec5f4', borderRadius: 4, maxBarThickness: 28 },
+          { label: 'مسلّمة', data: d.monthly.map(m => m.delivered), backgroundColor: '#2a78d6', borderRadius: 4, maxBarThickness: 28 },
+        ] },
+        options: baseChartOptions({ suffix: ' طلب' }),
+      });
+      $$('[data-view]', this.el).forEach(b => b.addEventListener('click', () => {
+        const card = b.closest('.a-card');
+        card.classList.toggle('show-table', b.dataset.view === 'table');
+        $$('[data-view]', card).forEach(x => x.classList.toggle('active', x === b));
+      }));
+    }
+  },
+};

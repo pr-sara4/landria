@@ -248,3 +248,31 @@
 @media print {
   .sidebar, .a-tools, .toolbar { display: none !important; }
 }
+
+/* ---------- مناطق التغطية ---------- */
+.zone-label { background: rgba(255, 255, 255, .85); border: 0; box-shadow: none; font-family: var(--font); font-weight: 700; font-size: 12px; color: var(--ink); padding: 1px 6px; border-radius: 6px; }
+.zone-label::before { display: none; }
+tr.sel-row td { background: var(--blue-50); }
+.dept-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.dept-card { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow); }
+.dept-card .dc-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dept-card h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.dept-card h3 .i { width: 18px; height: 18px; color: var(--blue-700); }
+.dept-card .dc-val { font-size: 26px; font-weight: 700; }
+.dept-card .dc-sub { color: var(--ink-3); font-size: 13px; }
+.dept-card .dc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+/* مصفوفة الصلاحيات */
+.matrix { width: 100%; border-collapse: collapse; min-width: 640px; }
+.matrix th { font-size: 12.5px; font-weight: 600; color: var(--ink-3); text-align: center; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+.matrix th:first-child { text-align: start; }
+.matrix td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: center; }
+.matrix td:first-child { text-align: start; font-weight: 500; }
+.matrix tr.grp td { background: var(--surface-2); color: var(--ink-3); font-size: 12px; font-weight: 600; padding: 5px 10px; text-align: start; }
+.pcell { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1.5px solid #c9cfd6; background: #fff; color: transparent; padding: 0; cursor: pointer; }
+.pcell .i { width: 16px; height: 16px; stroke-width: 2.6; }
+.pcell.on { background: var(--blue-700); border-color: var(--blue-700); color: #fff; }
+.pcell.on.locked { background: #8fb4dc; border-color: #8fb4dc; cursor: default; }
+.pcell:disabled:not(.on) { cursor: default; }
+.pcell.na { border: 0; background: none; cursor: default; color: var(--line-strong); }
+@media (max-width: 1100px) { .dept-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .dept-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -11,29 +11,31 @@ const has = p => (me?.staff_perms || []).includes(p);
 const hasAny = (...ps) => ps.some(has);
 
 /* ============ الصلاحيات ============ */
-const PERM_INFO = {
-  overview:   ['النظرة العامة', 'الأرقام والرسوم البيانية للمنصة'],
-  laundries:  ['المغاسل', 'المغاسل المسجلة، وإيقافها وتفعيلها'],
-  facilities: ['المنشآت', 'الفنادق والمطاعم المسجلة، وإيقافها وتفعيلها'],
-  orders:     ['الطلبات', 'كل طلبات المنصة وتفاصيلها'],
-  finance:    ['المالية', 'الفواتير الشهرية وتسجيل السداد'],
-  prices:     ['الأسعار', 'أسعار الأصناف وإعدادات المستعجل'],
-  research:   ['إدارة الباحثين', 'كل بيانات الباحثين وأداءهم'],
-  field:      ['باحث ميداني', 'يبحث عن المغاسل ويتابع زياراته'],
-  team:       ['الفريق', 'إضافة الحسابات وتحديد الصلاحيات'],
-};
-const PERM_ORDER = ['overview', 'laundries', 'facilities', 'orders', 'finance', 'prices', 'research', 'field', 'team'];
-const PRESETS = {
-  owner:      { label: 'مدير النظام', perms: PERM_ORDER },
-  ops:        { label: 'مدير عمليات', perms: ['overview', 'laundries', 'facilities', 'orders', 'research'] },
-  finance:    { label: 'مالية', perms: ['overview', 'orders', 'finance', 'prices'] },
-  supervisor: { label: 'مشرف الباحث ميداني', perms: ['overview', 'research', 'field'] },
-  researcher: { label: 'باحث ميداني', perms: ['field'] },
-};
+// صف لكل قسم، وعمود لكل إجراء. الخلية = نص الصلاحية (أو ما تنطبق). السيرفر هو اللي يتحقق منها.
+const PERM_COLS = { v: 'عرض', c: 'إنشاء', e: 'تعديل', d: 'حذف', a: 'اعتماد' };
+const PERM_SECTIONS = [
+  ['overview', 'نظرة عامة', 'التشغيل', { v: 'overview' }],
+  ['zones', 'مناطق التغطية', 'التشغيل', { v: 'zones', c: 'zones.create', e: 'zones.edit' }],
+  ['laundries', 'المغاسل', 'التشغيل', { v: 'laundries', e: 'laundries.edit' }],
+  ['facilities', 'المنشآت', 'التشغيل', { v: 'facilities', e: 'facilities.edit' }],
+  ['orders', 'الطلبات', 'التشغيل', { v: 'orders' }],
+  ['finance', 'الفواتير والمستحقات', 'المالية', { v: 'finance', a: 'finance.approve' }],
+  ['expenses', 'المصروفات', 'المالية', { v: 'expenses', c: 'expenses.create', d: 'expenses.delete' }],
+  ['prices', 'الأسعار', 'المالية', { v: 'prices', e: 'prices.edit' }],
+  ['research', 'الرصد الميداني (كل الباحثين)', 'النمو', { v: 'research' }],
+  ['field', 'الرصد الميداني (رصداتي)', 'النمو', { c: 'field' }],
+  ['team', 'الفريق', 'الإدارة', { v: 'team', c: 'team.create', e: 'team.edit' }],
+  ['departments', 'الأقسام', 'الإدارة', { v: 'departments', c: 'departments.create', e: 'departments.edit' }],
+  ['branches', 'الفروع', 'الإدارة', { v: 'branches', c: 'branches.create', e: 'branches.edit' }],
+  ['roles', 'الأدوار والصلاحيات', 'الإدارة', { v: 'roles', e: 'roles.edit' }],
+  ['reports', 'تقارير الأداء', 'الإدارة', { v: 'reports' }],
+];
+// الإجراء يحتاج «العرض» (أو الصلاحية الأساسية للقسم)
+const viewPermOf = s => s[3].v || null;
 
 /* ============ الصفحات ============ */
 const Pages = {};                 // name → { icon, group, title(), sub(), allowed(), tools?(), show(el), refresh?() }
-const NAV_ORDER = ['overview', 'map', 'laundries', 'facilities', 'orders', 'finance', 'expenses', 'prices', 'leads', 'team'];
+const NAV_ORDER = ['overview', 'zones', 'laundries', 'facilities', 'orders', 'finance', 'expenses', 'prices', 'leads', 'team', 'departments', 'branches', 'roles', 'reports'];
 let current = null;
 
 function buildNav() {

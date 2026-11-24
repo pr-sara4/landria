@@ -125,7 +125,7 @@ function entityPage(kind) {
       const { p, f, st } = r;
       const brs = Ent.branches.filter(b => b.owner_id === id);
       const people = Ent.profiles.filter(x => (isL ? x.laundry_id === id : x.org_id === id));
-      const canToggle = has(perm);
+      const canToggle = has(perm + '.edit');
       openView(`
         <div class="dv-head">
           <div><h2>${esc(f.brand_name || p.name)}</h2><span class="badge ${r.state[1]}">${r.state[0]}</span> ${isL ? '' : `<span class="tag">${esc(typeName(f))}</span>`}</div>
@@ -294,86 +294,3 @@ Pages.orders = {
   },
 };
 
-/* ---------- الخريطة ---------- */
-const MAP_STATUS_COLOR = (s) => (s === 'signed' ? '#1baf7a' : s === 'rejected' ? '#e34948' : s === 'new' ? '#898781' : '#eb6834');
-
-Pages.map = {
-  icon: 'map',
-  group: 'التشغيل',
-  title: () => 'الخريطة',
-  sub: () => 'مواقع المغاسل والمنشآت والمغاسل المرصودة في الرياض',
-  allowed: () => hasAny('laundries', 'facilities', 'research', 'field'),
-  map: null,
-  layers: {},
-  on: { laundry: true, facility: true, lead: true },
-
-  async show(el) {
-    this.el = el;
-    const parts = [];
-    if (has('laundries')) parts.push(['laundry', 'var(--viz-1)', 'مغاسل مسجلة']);
-    if (has('facilities')) parts.push(['facility', 'var(--viz-3)', 'منشآت']);
-    if (hasAny('research', 'field')) parts.push(['lead', 'var(--viz-2)', 'مغاسل مرصودة']);
-    el.innerHTML = `
-      <div class="toolbar"><div class="map-layers" id="mapLayers">${parts.map(([k, c, t]) => `
-        <label class="layer-opt"><input type="checkbox" data-layer="${k}"${this.on[k] ? ' checked' : ''}><span class="dot" style="background:${c}"></span>${t} <span class="muted" data-cnt="${k}"></span></label>`).join('')}</div></div>
-      <div id="bigMap" class="a-map" dir="ltr"></div>
-      <div class="map-legend" id="mapLegend"></div>`;
-    if (this.map) { this.map.remove(); this.map = null; }
-    const L = window.L;
-    if (!L) { $('#bigMap').innerHTML = '<p class="muted-note">تعذّر تحميل الخريطة. تأكد من الإنترنت.</p>'; return; }
-    this.map = L.map('bigMap', { zoomControl: true, minZoom: 9 }).setView(RIYADH, 11);
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(this.map);
-    await this.load();
-    $('#mapLayers').onchange = e => {
-      const k = e.target.dataset.layer;
-      if (!k) return;
-      this.on[k] = e.target.checked;
-      this.layers[k] && (this.on[k] ? this.layers[k].addTo(this.map) : this.map.removeLayer(this.layers[k]));
-    };
-  },
-
-  async load() {
-    const L = window.L;
-    const pts = [];
-    const mk = (lat, lng, color, html) => L.circleMarker([lat, lng], { radius: 8, color: '#fff', weight: 2, fillColor: color, fillOpacity: .95 }).bindPopup(`<div class="pop">${html}</div>`);
-    for (const k of Object.keys(this.layers)) this.layers[k].remove();
-    this.layers = {};
-
-    if (hasAny('laundries', 'facilities')) {
-      await loadEntities(true);
-      const owner = new Map(Ent.profiles.map(p => [p.id, p]));
-      const groups = { laundry: [], facility: [] };
-      for (const b of Ent.branches.filter(x => x.active)) {
-        const o = owner.get(b.owner_id);
-        if (!o) continue;
-        const kind = o.role === 'admin' ? 'laundry' : 'facility';
-        if (!has(kind === 'laundry' ? 'laundries' : 'facilities') || b.lat == null) continue;
-        const f = Ent.facilities.get(o.id);
-        groups[kind].push(mk(b.lat, b.lng, kind === 'laundry' ? '#2a78d6' : '#1baf7a',
-          `<b>${esc(f?.brand_name || o.name)}</b><small>${esc(b.name)}${kind === 'facility' ? ` · ${esc(typeName(f))}` : ''}</small><small>${esc(b.address)}</small>${mapLink(b.lat, b.lng, 'فتح في خرائط قوقل')}`));
-        pts.push([b.lat, b.lng]);
-      }
-      for (const [k, arr] of Object.entries(groups)) {
-        if (!arr.length && !has(k === 'laundry' ? 'laundries' : 'facilities')) continue;
-        this.layers[k] = L.layerGroup(arr);
-        if (this.on[k]) this.layers[k].addTo(this.map);
-        const c = $(`[data-cnt="${k}"]`); if (c) c.textContent = `(${arr.length})`;
-      }
-    }
-    if (hasAny('research', 'field')) {
-      const { data, error } = await db.from('field_leads').select('id,name,status,district,lat,lng,phone,kind').limit(5000);
-      if (error) throw error;
-      const arr = data.map(x => { pts.push([x.lat, x.lng]); return mk(x.lat, x.lng, MAP_STATUS_COLOR(x.status),
-        `<b>${esc(x.name)}</b><small>${esc(LEAD_KIND[x.kind] || '')}${x.district ? ` · ${esc(x.district)}` : ''}</small><small>${LEAD_STATUS[x.status]?.[0] || ''}</small>${mapLink(x.lat, x.lng, 'فتح في خرائط قوقل')}`); });
-      this.layers.lead = L.layerGroup(arr);
-      if (this.on.lead) this.layers.lead.addTo(this.map);
-      const c = $('[data-cnt="lead"]'); if (c) c.textContent = `(${arr.length})`;
-      $('#mapLegend').innerHTML = [['#898781', 'مرصودة جديدة'], ['#eb6834', 'قيد المتابعة'], ['#1baf7a', 'تم تسجيلها'], ['#e34948', 'مرفوضة']]
-        .map(([c2, t]) => `<span><i style="background:${c2}"></i>${t}</span>`).join('') + '<span class="muted">· ألوان نقاط المغاسل المرصودة</span>';
-    }
-    setTimeout(() => {
-      this.map.invalidateSize();
-      if (pts.length) this.map.fitBounds(pts, { padding: [40, 40], maxZoom: 14 });
-    }, 80);
-  },
-};

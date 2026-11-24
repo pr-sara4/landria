@@ -8,126 +8,133 @@ const genPassword = () => {
   return Array.from(crypto.getRandomValues(new Uint8Array(10)), b => chars[b % chars.length]).join('');
 };
 
+/* ============ بيانات مشتركة: الأدوار والأقسام والفروع وأعضاء الفريق ============ */
+const Meta = { roles: [], depts: [], lbranches: [], staff: [] };
+async function loadMeta() {
+  const [r, d, b, s] = await Promise.all([
+    db.from('staff_roles').select('*').order('sort'),
+    db.from('staff_departments').select('*').order('id'),
+    db.from('landria_branches').select('*').order('id'),
+    db.from('profiles').select('*').eq('role', 'staff').order('created_at'),
+  ]);
+  for (const x of [r, d, b, s]) if (x.error) throw x.error;
+  Meta.roles = r.data; Meta.depts = d.data; Meta.lbranches = b.data; Meta.staff = s.data;
+}
+const roleOf = key => Meta.roles.find(r => r.key === key);
+const deptOf = id => Meta.depts.find(d => d.id === id);
+const lbOf = id => Meta.lbranches.find(b => b.id === id);
+const staffOf = id => Meta.staff.find(s => s.id === id);
+const lbCode = b => `BR-${String(b.id).padStart(2, '0')}`;
+const iCan = perms => perms.every(p => has(p));   // هل أقدر أعطي هذا الدور؟ (ما أعطي صلاحية ما أملكها)
+const optionsHTML = (list, sel, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '') + list.map(([v, t, dis]) => `<option value="${v}"${String(sel) === String(v) ? ' selected' : ''}${dis ? ' disabled' : ''}>${esc(t)}</option>`).join('');
+
 /* ============ الفريق ============ */
 Pages.team = {
-  icon: 'shield',
+  icon: 'users',
   group: 'الإدارة',
-  title: () => 'الفريق والصلاحيات',
-  sub: () => 'حسابات فريق لاندريا، وكل شخص وش يقدر يشوف ويسوي',
+  title: () => 'الموظفون',
+  sub: () => 'حسابات فريق لاندريا: القسم والدور والفرع لكل موظف',
   allowed: () => has('team'),
-  users: [],
+  f: { q: '', dept: '', role: '', branch: '' },
 
   async show(el) {
     this.el = el;
-    $('#pageTools').innerHTML = `<button type="button" class="btn btn-primary" id="btnNewStaff">${icon('plus')}إضافة عضو</button>`;
-    $('#btnNewStaff').onclick = () => this.form(null);
+    $('#pageTools').innerHTML = has('team.create') ? `<button type="button" class="btn btn-primary" id="btnNewStaff">${icon('plus')}إضافة موظف</button>` : '';
+    if (has('team.create')) $('#btnNewStaff').onclick = () => this.form(null);
     el.innerHTML = skeleton(2);
-    await this.load();
+    await loadMeta();
     this.draw();
   },
-  async load() {
-    const { data, error } = await db.from('profiles').select('*').eq('role', 'staff').order('created_at');
-    if (error) throw error;
-    this.users = data;
-  },
+  async refresh() { await loadMeta(); this.draw(); },
   draw() {
-    const u = this.users;
+    const f = this.f, all = Meta.staff, q = norm(f.q);
+    const rows = all.filter(x => (!f.dept || String(x.staff_dept) === f.dept) && (!f.role || x.staff_role === f.role) && (!f.branch || String(x.staff_branch) === f.branch)
+      && (!q || norm(`${x.name} ${x.username} ${x.email || ''} ${x.staff_title || ''}`).includes(q)));
     const kpis = [
-      kpi({ ic: 'users', label: 'أعضاء الفريق', value: fmtNum(u.length), foot: `${fmtNum(u.filter(x => x.active).length)} نشط` }),
-      kpi({ ic: 'target', label: 'باحثون ميدانيون', value: fmtNum(u.filter(x => (x.staff_perms || []).includes('field')).length), tone: ['#e0f2fe', '#0369a1'] }),
-      kpi({ ic: 'shield', label: 'مدراء النظام', value: fmtNum(u.filter(x => (x.staff_perms || []).includes('team')).length), tone: ['#ede9fe', '#6d28d9'] }),
+      kpi({ ic: 'users', label: 'الموظفون', value: fmtNum(all.length), foot: `${fmtNum(all.filter(x => x.active).length)} نشط` }),
+      kpi({ ic: 'layers', label: 'الأقسام', value: fmtNum(Meta.depts.filter(d => d.active).length) }),
+      kpi({ ic: 'shield', label: 'الأدوار', value: fmtNum(Meta.roles.length) }),
+      kpi({ ic: 'target', label: 'باحثون ميدانيون', value: fmtNum(all.filter(x => (x.staff_perms || []).includes('field')).length) }),
     ].join('');
-    const rows = u.map(x => `<tr data-uid="${x.id}">
-      <td><span class="cell-name">${esc(x.name)}</span><span class="sub-cell" dir="ltr" style="text-align:start">@${esc(x.username)}</span></td>
-      <td data-label="المسمى">${esc(x.staff_title || '—')}${x.email ? `<span class="sub-cell" dir="ltr" style="text-align:start">${esc(x.email)}</span>` : ''}</td>
-      <td><div class="perm-chips">${PERM_ORDER.map(p => {
-        const on = (x.staff_perms || []).includes(p);
-        const locked = x.id === me.id && p === 'team';
-        return `<button type="button" class="perm-chip${on ? ' on' : ''}" data-perm="${p}" aria-pressed="${on}" title="${esc(PERM_INFO[p][1])}"${locked ? ' disabled style="opacity:.6;cursor:not-allowed"' : ''}>${icon(on ? 'check' : 'x')}${esc(PERM_INFO[p][0])}</button>`;
-      }).join('')}</div></td>
-      <td>${x.active ? '<span class="badge done">نشط</span>' : '<span class="badge off">موقوف</span>'}</td>
-      <td><div class="head-actions" style="flex-wrap:nowrap">
-        <button type="button" class="icon-btn" data-edit title="تعديل / كلمة مرور جديدة" aria-label="تعديل">${icon('edit')}</button>
-        ${x.id === me.id ? '' : `<button type="button" class="icon-btn" data-toggle title="${x.active ? 'إيقاف' : 'تفعيل'}" aria-label="${x.active ? 'إيقاف' : 'تفعيل'}">${icon('power')}</button>`}
-      </div></td></tr>`).join('');
+    const body = rows.map(x => {
+      const role = roleOf(x.staff_role), d = deptOf(x.staff_dept), br = lbOf(x.staff_branch);
+      return `<tr data-uid="${x.id}">
+        <td><span class="cell-name">${esc(x.name)}</span><span class="sub-cell" dir="ltr" style="text-align:start">@${esc(x.username)}</span></td>
+        <td data-label="القسم">${esc(d?.name || '—')}</td>
+        <td data-label="الدور"><span class="tag">${esc(role?.name || 'مخصص')}</span>${x.staff_title ? `<span class="sub-cell">${esc(x.staff_title)}</span>` : ''}</td>
+        <td data-label="الفرع">${esc(br?.name || '—')}</td>
+        <td>${x.active ? '<span class="badge done">نشط</span>' : '<span class="badge off">موقوف</span>'}</td>
+        <td>${has('team.edit') ? `<div class="head-actions" style="flex-wrap:nowrap">
+          <button type="button" class="icon-btn" data-edit title="تعديل" aria-label="تعديل">${icon('edit')}</button>
+          ${x.id === me.id ? '' : `<button type="button" class="icon-btn" data-toggle title="${x.active ? 'إيقاف' : 'تفعيل'}" aria-label="${x.active ? 'إيقاف' : 'تفعيل'}">${icon('power')}</button>`}</div>` : ''}</td></tr>`;
+    }).join('');
 
     this.el.innerHTML = `
-      <div class="kpi-grid c3">${kpis}</div>
+      <div class="kpi-grid">${kpis}</div>
       <div class="a-row"><section class="card a-card"><div class="card-body">
-        <p class="note-box" style="margin-bottom:12px">اضغط على أي صلاحية لتشغيلها أو إيقافها. التغيير يمشي على طول، وما يحتاج الشخص يعيد الدخول.</p>
-        <div class="table-wrap"><table class="table team-table h-table"><thead><tr><th>العضو</th><th>المسمى</th><th>الصلاحيات</th><th>الحالة</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+        <div class="toolbar">
+          <div class="search-box">${icon('search')}<input class="input" id="tQ" type="search" placeholder="ابحث بالاسم أو اسم المستخدم" value="${esc(f.q)}"></div>
+          <select class="input" id="tDept">${optionsHTML(Meta.depts.map(d => [d.id, d.name]), f.dept, 'كل الأقسام')}</select>
+          <select class="input" id="tRole">${optionsHTML(Meta.roles.map(r => [r.key, r.name]), f.role, 'كل الأدوار')}</select>
+          <span class="grow"></span><span class="count">${rows.length} من ${all.length}</span>
+        </div>
+        ${rows.length ? `<div class="table-wrap"><table class="table team-table h-table"><thead><tr><th>الموظف</th><th>القسم</th><th>الدور</th><th>الفرع</th><th>الحالة</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`
+          : emptyHTML('users', 'ما فيه موظفين', 'غيّر الفلتر')}
       </div></section></div>`;
 
+    const q$ = $('#tQ', this.el);
+    q$.oninput = () => { f.q = q$.value; this.draw(); const n = $('#tQ', this.el); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+    $('#tDept', this.el).onchange = e => { f.dept = e.target.value; this.draw(); };
+    $('#tRole', this.el).onchange = e => { f.role = e.target.value; this.draw(); };
     $$('tr[data-uid]', this.el).forEach(tr => {
-      const x = this.users.find(y => y.id === tr.dataset.uid);
+      const x = Meta.staff.find(y => y.id === tr.dataset.uid);
       tr.addEventListener('click', async e => {
-        const chip = e.target.closest('[data-perm]');
-        if (chip && !chip.disabled) {
-          const set = new Set(x.staff_perms || []);
-          set.has(chip.dataset.perm) ? set.delete(chip.dataset.perm) : set.add(chip.dataset.perm);
-          if (!set.size) { toast('لازم يبقى للعضو صلاحية وحدة على الأقل'); return; }
-          await busy(chip, async () => {
-            try {
-              await callFunction(db, { action: 'staff_update', id: x.id, perms: PERM_ORDER.filter(p => set.has(p)) });
-              await this.load(); this.draw(); toast('تم تعديل الصلاحيات ✓');
-            } catch (ex) { toast(errText(ex)); }
-          });
-          return;
-        }
         if (e.target.closest('[data-edit]')) { this.form(x); return; }
         const t = e.target.closest('[data-toggle]');
-        if (t) {
-          const ok = await confirmAsk(x.active ? 'إيقاف الحساب؟' : 'تفعيل الحساب؟', x.active ? `${x.name} ما راح يقدر يدخل لوحة الإدارة.` : `${x.name} بيرجع يدخل.`, x.active ? 'إيقاف' : 'تفعيل');
-          if (!ok) return;
-          await busy(t, async () => {
-            try { await callFunction(db, { action: 'staff_update', id: x.id, active: !x.active }); await this.load(); this.draw(); toast('تم التحديث ✓'); }
-            catch (ex) { toast(errText(ex)); }
-          });
-        }
+        if (!t) return;
+        const ok = await confirmAsk(x.active ? 'إيقاف الحساب؟' : 'تفعيل الحساب؟', x.active ? `${x.name} ما راح يقدر يدخل لوحة الإدارة.` : `${x.name} بيرجع يدخل.`, x.active ? 'إيقاف' : 'تفعيل');
+        if (!ok) return;
+        await busy(t, async () => {
+          try { await callFunction(db, { action: 'staff_update', id: x.id, active: !x.active }); await this.refresh(); toast('تم التحديث ✓'); }
+          catch (ex) { toast(errText(ex)); }
+        });
       });
     });
   },
 
   // نموذج الإضافة والتعديل (نفس النافذة)
   form(u) {
-    const permBoxes = PERM_ORDER.map(p => `<label class="perm-opt"><input type="checkbox" name="perm" value="${p}"${(u?.staff_perms || (u ? [] : ['field'])).includes(p) ? ' checked' : ''}${u && u.id === me.id && p === 'team' ? ' disabled' : ''}><span><b>${esc(PERM_INFO[p][0])}</b><small>${esc(PERM_INFO[p][1])}</small></span></label>`).join('');
+    const roleOpts = Meta.roles.map(r => [r.key, `${r.name} (${r.perms.length} صلاحية)`, !iCan(r.perms)]);
     openView(`
       <form id="formStaff" novalidate>
-        <header class="dlg-head"><h2>${u ? 'تعديل: ' + esc(u.name) : 'إضافة عضو للفريق'}</h2>
-          <p>${u ? 'عدّل البيانات، أو حط كلمة مرور جديدة.' : 'يدخل بالحساب هذا من صفحة لوحة الإدارة.'}</p></header>
+        <header class="dlg-head"><h2>${u ? 'تعديل: ' + esc(u.name) : 'إضافة موظف'}</h2>
+          <p>${u ? 'عدّل البيانات، أو حط كلمة مرور جديدة.' : 'الصلاحيات تجي من الدور. تعدّلها من «الأدوار والصلاحيات».'}</p></header>
         <div class="form-grid">
           <label class="field"><span>الاسم *</span><input name="name" class="input" maxlength="80" value="${esc(u?.name || '')}"></label>
           <label class="field"><span>المسمى الوظيفي</span><input name="title" class="input" maxlength="60" placeholder="مثال: باحث ميداني" value="${esc(u?.staff_title || '')}"></label>
-          <label class="field"><span>الإيميل * <span class="field-hint">لاستعادة كلمة المرور</span></span><input name="email" class="input" dir="ltr" inputmode="email" maxlength="150" value="${esc(u?.email || '')}"></label>
+          <label class="field"><span>الدور *</span><select name="role_key" class="input">${optionsHTML(roleOpts, u?.staff_role || 'researcher')}</select></label>
+          <label class="field"><span>القسم</span><select name="dept" class="input">${optionsHTML(Meta.depts.filter(d => d.active || d.id === u?.staff_dept).map(d => [d.id, d.name]), u?.staff_dept || '', 'بدون قسم')}</select></label>
+          <label class="field"><span>الفرع</span><select name="branch" class="input">${optionsHTML(Meta.lbranches.map(b => [b.id, b.name]), u?.staff_branch || '', 'بدون فرع')}</select></label>
           <label class="field"><span>الجوال</span><input name="phone" class="input" dir="ltr" inputmode="tel" maxlength="20" value="${esc(u?.phone || '')}"></label>
+          <label class="field"><span>الإيميل * <span class="field-hint">لاستعادة كلمة المرور</span></span><input name="email" class="input" dir="ltr" inputmode="email" maxlength="150" value="${esc(u?.email || '')}"></label>
           <label class="field"><span>اسم المستخدم * <span class="field-hint">إنجليزي صغير وأرقام</span></span><input name="username" class="input" dir="ltr" maxlength="32" autocapitalize="none" value="${esc(u?.username || '')}"${u ? ' readonly' : ''}></label>
-          <label class="field"><span>${u ? 'كلمة مرور جديدة <span class="field-hint">اتركها فاضية لو ما تبي تغيّرها</span>' : 'كلمة المرور * <span class="field-hint">8 أحرف على الأقل</span>'}</span>
+          <label class="field full"><span>${u ? 'كلمة مرور جديدة <span class="field-hint">اتركها فاضية لو ما تبي تغيّرها</span>' : 'كلمة المرور * <span class="field-hint">8 أحرف على الأقل</span>'}</span>
             <div class="input-row"><input name="password" class="input" dir="ltr" type="password" autocomplete="new-password" maxlength="72"><button type="button" class="btn btn-light btn-sm" id="stGen">توليد</button></div></label>
         </div>
-        <div class="field mt"><span>الصلاحيات *</span>
-          <div class="presets" id="stPresets">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="btn btn-light btn-sm" data-preset="${k}">${esc(p.label)}</button>`).join('')}</div></div>
-        <div class="perm-grid mt-s" style="margin-top:10px" id="stPerms">${permBoxes}</div>
         <p class="form-error" id="stErr" hidden></p>
         <div class="dlg-actions" style="margin-top:18px">
-          <button class="btn btn-primary btn-lg" type="submit">${icon('check')}${u ? 'حفظ' : 'إضافة العضو'}</button>
+          <button class="btn btn-primary btn-lg" type="submit">${icon('check')}${u ? 'حفظ' : 'إضافة الموظف'}</button>
           <button class="btn btn-light btn-lg" type="button" data-close>إلغاء</button>
         </div>
       </form>`);
     const form = $('#formStaff');
-    $('#stGen').onclick = () => { form.password.value = genPassword(); form.password.type = 'text'; };
-    $('#stPresets').onclick = e => {
-      const b = e.target.closest('[data-preset]');
-      if (!b) return;
-      const set = new Set(PRESETS[b.dataset.preset].perms);
-      $$('input[name="perm"]', form).forEach(x => { if (!x.disabled) x.checked = set.has(x.value); });
-      if (!form.elements.title.value && b.dataset.preset !== 'owner') form.elements.title.value = PRESETS[b.dataset.preset].label;
-    };
+    const f = form.elements;
+    $('#stGen').onclick = () => { f.password.value = genPassword(); f.password.type = 'text'; };
     form.onsubmit = async e => {
       e.preventDefault();
       const err = $('#stErr');
-      const f = form.elements;
-      const perms = $$('input[name="perm"]', form).filter(x => x.checked || x.disabled).map(x => x.value);
-      const body = { name: f.name.value.trim(), title: f.title.value.trim(), email: f.email.value.trim().toLowerCase(), phone: normDigits(f.phone.value).trim(), perms };
+      const body = { name: f.name.value.trim(), title: f.title.value.trim(), role_key: f.role_key.value, dept: f.dept.value || null, branch: f.branch.value || null,
+        email: f.email.value.trim().toLowerCase(), phone: normDigits(f.phone.value).trim() };
       const errors = [];
       if (!body.name) errors.push({ name: 'name', msg: 'اكتب الاسم' });
       if (!mailOk(body.email)) errors.push({ name: 'email', msg: body.email ? 'الإيميل غير صحيح' : 'اكتب الإيميل' });
@@ -138,17 +145,16 @@ Pages.team = {
         if (!/^[a-z0-9._-]{3,32}$/.test(body.username)) errors.push({ name: 'username', msg: ERRORS.BAD_USERNAME });
         if (pass.length < 8) errors.push({ name: 'password', msg: ERRORS.BAD_PASSWORD });
       } else if (pass && pass.length < 8) errors.push({ name: 'password', msg: ERRORS.BAD_PASSWORD });
-      if (!perms.length) errors.push({ el: $('#stPerms'), msg: 'اختر صلاحية وحدة على الأقل' });
       if (showFieldErrors(form, errors, err)) return;
       if (pass) body.password = pass;
       await busy(e.submitter, async () => {
         try {
           if (u) await callFunction(db, { action: 'staff_update', id: u.id, ...body });
           else await callFunction(db, { action: 'staff_create', ...body });
-          await this.load(); this.draw();
+          await this.refresh();
           if (!u) {
             $('#viewBody').innerHTML = `
-              <div class="dlg-head"><h2>تم إنشاء الحساب ✓</h2><p>أعطِ العضو هذي البيانات. كلمة المرور ما تنعرض مرة ثانية.</p></div>
+              <div class="dlg-head"><h2>تم إنشاء الحساب ✓</h2><p>أعطِ الموظف هذي البيانات. كلمة المرور ما تنعرض مرة ثانية.</p></div>
               <dl class="dv-grid" style="margin-top:16px">${dvRow('الاسم', esc(body.name))}${dvRow('اسم المستخدم', `<b dir="ltr">${esc(body.username)}</b>`)}${dvRow('كلمة المرور', `<b dir="ltr">${esc(pass)}</b>`)}${dvRow('رابط الدخول', `<span dir="ltr">${esc(location.href.split('#')[0])}</span>`)}</dl>
               <div class="dv-actions"><button type="button" class="btn btn-primary" id="stCopy">${icon('copy')}نسخ البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`;
             $('#stCopy').onclick = () => copyText(`لوحة إدارة لاندريا\nالرابط: ${location.href.split('#')[0]}\nاسم المستخدم: ${body.username}\nكلمة المرور: ${pass}`).then(() => toast('تم النسخ ✓'));
@@ -296,6 +302,12 @@ Pages.prices = {
         } catch (ex) { err.textContent = errText(ex); err.hidden = false; }
       });
     };
+    if (!has('prices.edit')) {
+      $$('input', this.el).forEach(i => { i.readOnly = true; });
+      $$('button[type=submit]', this.el).forEach(x => x.remove());
+      $('#formNewItem', this.el)?.remove();
+      this.el.insertAdjacentHTML('afterbegin', '<p class="note-box">عرض فقط: ما عندك صلاحية تعديل الأسعار.</p>');
+    }
   },
 };
 
@@ -338,7 +350,7 @@ Pages.finance = {
       <td data-label="الطلبات" class="num">${r.orders}</td><td data-label="القطع" class="num">${fmtNum(r.pieces)}</td>
       <td data-label="المبلغ" class="num">${r.pending && !r.amount ? '<span class="muted">بانتظار التسعير</span>' : fmtMoney(r.amount) + (r.pending ? `<span class="sub-cell">+ ${r.pending} بانتظار التسعير</span>` : '')}</td>
       <td>${r.paid ? `<span class="badge done">${icon('checkCircle')}مسددة</span>` : `<span class="badge wait">${icon('clock')}غير مسددة</span>`}</td>
-      <td><button type="button" class="btn btn-sm ${r.paid ? 'btn-light' : 'btn-primary'}" data-key="${r.key}">${r.paid ? 'إلغاء السداد' : 'تسجيل السداد'}</button></td></tr>`).join('');
+      <td>${has('finance.approve') ? `<button type="button" class="btn btn-sm ${r.paid ? 'btn-light' : 'btn-primary'}" data-key="${r.key}">${r.paid ? 'إلغاء السداد' : 'تسجيل السداد'}</button>` : ''}</td></tr>`).join('');
 
     this.el.innerHTML = `
       <div class="kpi-grid">${kpis}</div>
@@ -407,7 +419,7 @@ Pages.expenses = {
   group: 'المالية',
   title: () => 'المصروفات',
   sub: () => 'مصروفات لاندريا الشهرية، وتدخل في حساب صافي الأرباح',
-  allowed: () => has('finance'),
+  allowed: () => has('expenses'),
   rows: [],
   month: '',
 
@@ -444,7 +456,7 @@ Pages.expenses = {
       <td><span class="tag">${esc(EXP_CAT[r.category] || r.category)}</span></td>
       <td data-label="المبلغ" class="num">${fmtMoney(r.amount)}</td>
       <td data-label="ملاحظة">${esc(r.note || '—')}</td>
-      <td><button type="button" class="icon-btn" data-del="${r.id}" title="حذف" aria-label="حذف">${icon('trash')}</button></td></tr>`).join('');
+      <td>${has('expenses.delete') ? `<button type="button" class="icon-btn" data-del="${r.id}" title="حذف" aria-label="حذف">${icon('trash')}</button>` : ''}</td></tr>`).join('');
 
     this.el.innerHTML = `
       <div class="kpi-grid c3">${kpis}</div>
@@ -470,7 +482,9 @@ Pages.expenses = {
       </div>`;
 
     $('#exMonth', this.el).onchange = e => { this.month = e.target.value; this.draw(); };
-    $('#formExp', this.el).onsubmit = async e => {
+    if (!has('expenses.create')) $('#formExp', this.el).closest('.card').remove();
+    const fexp = $('#formExp', this.el);
+    if (fexp) fexp.onsubmit = async e => {
       e.preventDefault();
       const f = e.target.elements, err = $('#exErr', this.el);
       const amount = toPrice(f.amount.value);
