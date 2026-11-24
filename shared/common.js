@@ -285,6 +285,7 @@ const ERRORS = {
   NOT_FOUND: 'الحساب غير موجود',
   BAD_ROLE: 'نوع الحساب غير صحيح',
   BAD_LINES: 'اكتب عدد القطع لنوع واحد على الأقل',
+  BAD_FACILITY: 'بيانات المنشأة ناقصة أو غير صحيحة. راجعوها وحاولوا مرة ثانية',
   BAD_BRANCH: 'اختر الفرع اللي بيستلم منه المندوب',
   OUTDATED: 'الصفحة قديمة. حدّث الصفحة وحاول مرة ثانية',
   PROFILE_INCOMPLETE: 'كمّلوا بيانات المنشأة أول من «معلومات المنشأة»',
@@ -407,7 +408,7 @@ async function loadProfile(db, uid) {
 }
 
 // يعرض شاشة الدخول لين يدخل حساب بالدور المطلوب، ثم ينادي onReady(profile)
-async function startApp({ db, role, subtitle, onReady }) {
+async function startApp({ db, role, subtitle, onReady, onSignup }) {
   document.body.classList.add('booting');
   // لو انتهت الجلسة أو انسحبت (مثلاً الحساب انوقف) نرجع لشاشة الدخول
   let ready = false;
@@ -432,10 +433,10 @@ async function startApp({ db, role, subtitle, onReady }) {
   } catch (e) {
     note = errText(e);
   }
-  showLogin({ db, role, subtitle, note, onReady });
+  showLogin({ db, role, subtitle, note, onReady, onSignup });
 }
 
-function showLogin({ db, role, subtitle, note, onReady }) {
+function showLogin({ db, role, subtitle, note, onReady, onSignup }) {
   const wrap = document.createElement('div');
   wrap.className = 'auth';
   wrap.innerHTML = `
@@ -453,13 +454,16 @@ function showLogin({ db, role, subtitle, note, onReady }) {
       </label>
       <p class="form-error" ${note ? '' : 'hidden'}>${esc(note)}</p>
       <button class="btn btn-primary btn-lg btn-block" type="submit">دخول</button>
-      <p class="auth-help">الحساب تنشئه لك المغسلة. إذا نسيت كلمة المرور تواصل معهم.</p>
+      ${onSignup
+        ? '<p class="auth-help">ما عندكم حساب؟ <button type="button" class="link-btn" data-signup>إنشاء حساب جديد</button></p>'
+        : '<p class="auth-help">الحساب تنشئه لك المغسلة. إذا نسيت كلمة المرور تواصل معهم.</p>'}
     </form>`;
   document.body.append(wrap);
   document.body.classList.remove('booting');
   document.body.classList.add('locked');
   const form = $('form', wrap);
   const err = $('.form-error', wrap);
+  $('[data-signup]', wrap)?.addEventListener('click', () => { wrap.remove(); onSignup(); });
   form.elements.username.focus();
 
   form.addEventListener('submit', async e => {

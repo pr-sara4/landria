@@ -1,6 +1,6 @@
 // =====================================================
 // manage-users — إنشاء وتعديل حسابات الفنادق والمناديب
-// يستخدمه حساب المغسلة (admin) فقط.
+// signup: الفندق يسجّل بنفسه (الحساب + بيانات المنشأة + أول فرع). الباقي لحساب المغسلة (admin) فقط.
 // تسجيل الدخول باسم مستخدم: نحوله داخليًا إلى بريد <username>@laundria.local
 // =====================================================
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
@@ -40,6 +40,48 @@ function checkUsername(v: unknown) {
 function checkPassword(v: unknown) {
   if (typeof v !== 'string' || v.length < 8 || v.length > 72) throw new Fail('BAD_PASSWORD');
   return v;
+}
+
+// ---- التحقق من بيانات المنشأة والفرع (نفس شروط الصفحة) ----
+const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant'];
+const digits = (v: unknown) => (typeof v === 'string' ? v : '')
+  .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+  .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+  .replace(/\s+/g, '');
+const phoneOk = (p: string) => /^(05\d{8}|\+?9665\d{8})$/.test(p);
+const mailOk = (m: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m) && m.length <= 150;
+
+function checkFacility(v: unknown) {
+  const f = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const t = (k: string, max: number) => clean(f[k], max) || '';
+  const row = {
+    facility_type: t('facility_type', 30),
+    brand_name: t('brand_name', 120),
+    cr_name: t('cr_name', 150),
+    cr_number: digits(f.cr_number),
+    vat_number: digits(f.vat_number),
+    manager_name: t('manager_name', 100),
+    manager_phone: digits(f.manager_phone),
+    manager_email: t('manager_email', 150).toLowerCase(),
+    contact_name: t('contact_name', 100),
+    contact_phone: digits(f.contact_phone),
+    contact_email: t('contact_email', 150).toLowerCase(),
+    contact_title: t('contact_title', 100),
+  };
+  if (!HOTEL_TYPES.includes(row.facility_type)) throw new Fail('BAD_FACILITY');
+  if (!row.brand_name || !row.cr_name || !row.manager_name || !row.contact_name || !row.contact_title) throw new Fail('BAD_FACILITY');
+  if (!/^\d{10}$/.test(row.cr_number) || !/^3\d{13}3$/.test(row.vat_number)) throw new Fail('BAD_FACILITY');
+  if (!phoneOk(row.manager_phone) || !phoneOk(row.contact_phone)) throw new Fail('BAD_FACILITY');
+  if (!mailOk(row.manager_email) || !mailOk(row.contact_email)) throw new Fail('BAD_FACILITY');
+  return row;
+}
+
+function checkBranch(v: unknown) {
+  const b = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const row = { name: clean(b.name, 80) || '', address: clean(b.address, 300) || '', lat: Number(b.lat), lng: Number(b.lng) };
+  if (!row.name || row.address.length < 3) throw new Fail('BAD_BRANCH');
+  if (!(row.lat >= -90 && row.lat <= 90 && row.lng >= -180 && row.lng <= 180)) throw new Fail('BAD_BRANCH');
+  return row;
 }
 
 async function callerProfile(req: Request) {
@@ -107,6 +149,23 @@ Deno.serve(async (req) => {
       const row = await createAccount({ ...input, role: 'admin' });
       await sb.from('app_setup').delete().eq('token', token);
       return reply({ profile: row });
+    }
+
+    // ---- تسجيل فندق جديد بنفسه: الحساب + بيانات المنشأة + أول فرع ----
+    if (action === 'signup') {
+      const facility = checkFacility(input.facility);
+      const branch = checkBranch(input.branch);
+      const profile = await createAccount({
+        role: 'hotel', username: input.username, password: input.password, name: facility.brand_name,
+        phone: facility.contact_phone,
+      });
+      const { error: e1 } = await sb.from('facilities').insert({ id: profile.id, ...facility });
+      const { error: e2 } = e1 ? { error: null } : await sb.from('branches').insert({ owner_id: profile.id, ...branch });
+      if (e1 || e2) {
+        await sb.auth.admin.deleteUser(profile.id);  // يحذف الحساب وكل اللي تبعه (cascade)
+        throw new Fail(`DB_ERROR: ${(e1 || e2)!.message}`, 500);
+      }
+      return reply({ profile });
     }
 
     const me = await callerProfile(req);

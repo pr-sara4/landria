@@ -133,9 +133,10 @@
             </div>
           </section>
           <section class="card">
-            <header class="card-head"><div><h3>3. الأصناف والكميات</h3><p>اكتبوا عدد القطع لكل صنف.</p></div></header>
+            <header class="card-head"><div><h3>3. أنواع القطع والكميات</h3><p>اختاروا أنواع القطع اللي بترسلونها، واكتبوا عدد كل نوع.</p></div></header>
             <div class="card-body">
-              <div class="items-grid" id="noItems"></div>
+              <div class="type-chips" id="noTypes" role="group" aria-label="أنواع القطع"></div>
+              <div class="sel-list" id="noItems"></div>
               <div class="no-total"><span>المجموع</span><b id="noTotal">0 قطعة</b></div>
             </div>
           </section>
@@ -198,7 +199,17 @@
     <div class="dialog-body" id="orderDetails"></div>
   </dialog>
 
+  <!-- ============ نافذة: الفاتورة ============ -->
+  <dialog id="dlgInvoice" class="dialog dialog-doc">
+    <div class="doc-bar">
+      <button type="button" class="btn btn-primary btn-sm" id="btnPrintInvoice" data-icon="printer">طباعة / حفظ PDF</button>
+      <button type="button" class="btn btn-light btn-sm" data-close>إغلاق</button>
+    </div>
+    <div class="doc-scroll" id="invoiceDoc"></div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="print-area" id="printArea" aria-hidden="true"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>

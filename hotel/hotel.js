@@ -297,27 +297,93 @@ document.addEventListener('click', e => {
   if (!b) return;
   const m = invoicesByMonth().find(x => x.key === b.closest('[data-month]').dataset.month);
   if (!m) return;
-  openOrderId = null;
-  $('#orderDetails').innerHTML = `
-    <header class="dlg-head">
-      <h2>فاتورة ${monthName(m.key)}</h2>
-      <p>${ordersText(m.orders.length)} · ${piecesText(m.items)} · ${amountText(m)}</p>
-    </header>
-    <div class="od-lines table-wrap"><table class="table">
-      <thead><tr><th>الطلب</th><th>تاريخ التسليم</th><th>الفرع</th><th>القطع</th><th>المبلغ</th></tr></thead>
-      <tbody>${m.orders.map(o => `
-        <tr>
-          <td>#${o.id}${urgentTag(o)}</td>
-          <td>${fmtDateTime(o.deliveredAt)}</td>
-          <td>${esc(o.branchName || '—')}</td>
-          <td>${o.items}</td>
-          <td>${o.amount != null ? fmtMoney(o.amount) : 'بانتظار التسعير'}</td>
-        </tr>`).join('')}
-      </tbody>
-    </table></div>
-    <footer class="dlg-foot"><button type="button" class="btn btn-primary" data-close>إغلاق</button></footer>`;
-  $('#dlgOrder').showModal();
+  $('#invoiceDoc').innerHTML = invoiceDocHTML(m);
+  $('#dlgInvoice').showModal();
+  $('#invoiceDoc').scrollTop = 0;
 });
+
+$('#btnPrintInvoice').addEventListener('click', () => {
+  $('#printArea').innerHTML = $('#invoiceDoc').innerHTML;
+  window.print();
+});
+
+const VAT_RATE = 0.15;
+
+// الفاتورة بشكلها المعتاد (ورقة طولية A4)
+function invoiceDocHTML(m) {
+  const [y, mo] = m.key.split('-').map(Number);
+  const isCurrent = m.key === monthKey(Date.now());
+  const issued = isCurrent ? Date.now() : new Date(y, mo, 0).getTime();   // آخر يوم في الشهر
+  const no = `INV-${y}${pad(mo)}-${String(me.id).slice(0, 4).toUpperCase()}`;
+  const priced = m.pending === 0;
+  const sub = m.amount;
+  const vat = Math.round(sub * VAT_RATE * 100) / 100;
+  const branch = branches[0];
+  const f = facility || {};
+  const money = v => (priced ? fmtMoney(v) : '—');
+  const row = (label, value) => (value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '');
+
+  return `
+    <article class="invoice-doc">
+      <header class="iv-head">
+        <div class="iv-brand">
+          <div class="iv-logo">${icon('washer')}</div>
+          <div><b>لاندريا</b><span>Landria · خدمات الغسيل للأعمال</span></div>
+        </div>
+        <div class="iv-title">
+          <h1>فاتورة</h1>
+          <span>INVOICE</span>
+        </div>
+      </header>
+
+      <dl class="iv-meta">
+        ${row('رقم الفاتورة', no)}
+        ${row('تاريخ الإصدار', fmtFull(issued).split(' · ')[0])}
+        ${row('الفترة', monthName(m.key))}
+        <div><dt>الحالة</dt><dd>${m.paid ? '<span class="badge done">مسددة</span>' : '<span class="badge wait">غير مسددة</span>'}</dd></div>
+      </dl>
+
+      <section class="iv-party">
+        <h2>فاتورة إلى</h2>
+        <dl>
+          ${row('المنشأة', f.cr_name || me.name)}
+          ${row('العلامة التجارية', f.brand_name)}
+          ${row('رقم السجل التجاري', f.cr_number)}
+          ${row('الرقم الضريبي', f.vat_number)}
+          ${row('العنوان', branch ? `${branch.name} — ${branch.address}` : '')}
+          ${row('الشخص المسؤول', [f.contact_name, f.contact_phone].filter(Boolean).join(' · '))}
+        </dl>
+      </section>
+
+      <table class="iv-table">
+        <thead><tr><th>#</th><th>رقم الطلب</th><th>تاريخ التسليم</th><th>الأصناف</th><th>الكمية</th><th>المبلغ</th></tr></thead>
+        <tbody>${m.orders.slice().sort((a, b2) => a.deliveredAt - b2.deliveredAt).map((o, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td>#${o.id}${o.urgent ? ' <small>(مستعجل)</small>' : ''}</td>
+            <td>${fmtFull(o.deliveredAt).split(' · ')[0]}</td>
+            <td class="iv-items">${esc(linesDetail(o) || '—')}${o.branchName ? `<small>${esc(o.branchName)}</small>` : ''}</td>
+            <td>${o.items}</td>
+            <td>${o.amount != null ? fmtMoney(o.amount) : '—'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+
+      <div class="iv-bottom">
+        <div class="iv-note">
+          ${priced ? '' : '<p><b>بانتظار التسعير:</b> المبالغ تظهر بعد ما تتحدد الأسعار من لاندريا.</p>'}
+          <p>عدد الطلبات: ${m.orders.length} · عدد القطع: ${m.items}</p>
+        </div>
+        <dl class="iv-totals">
+          <div><dt>المجموع قبل الضريبة</dt><dd>${money(sub)}</dd></div>
+          <div><dt>ضريبة القيمة المضافة (15%)</dt><dd>${money(vat)}</dd></div>
+          <div class="iv-grand"><dt>الإجمالي المستحق</dt><dd>${priced ? fmtMoney(sub + vat) : 'بانتظار التسعير'}</dd></div>
+        </dl>
+      </div>
+
+      <footer class="iv-foot">شكرًا لتعاملكم مع لاندريا</footer>
+    </article>`;
+}
 
 /* ============ إكمال البيانات (شرط قبل استخدام البوابة) ============ */
 
@@ -454,51 +520,77 @@ function renderNewForm() {
     if (prev && branches.some(b => String(b.id) === prev)) formNew.elements.branch.value = prev;
   }
 
-  const grid = $('#noItems');
-  if (!grid.children.length || grid.dataset.count !== String(types.length)) {
-    grid.dataset.count = String(types.length);
-    grid.innerHTML = types.map(t => `
-      <div class="item-cell" data-item="${t.id}">
-        <span>${esc(t.name)}</span>
-        <div class="stepper sm">
-          <button type="button" data-q="1" aria-label="زيادة ${esc(t.name)}">${icon('plus')}</button>
-          <input class="input" type="text" inputmode="numeric" dir="ltr" maxlength="4" value="0" aria-label="عدد ${esc(t.name)}">
-          <button type="button" data-q="-1" aria-label="إنقاص ${esc(t.name)}">${icon('minus')}</button>
-        </div>
-      </div>`).join('');
-  }
+  renderTypes();
+}
+
+// أنواع القطع: يختارون الأنواع أول، وبعدها يكتبون عدد كل نوع
+const picked = new Map();   // id → العدد (نص كما انكتب)
+
+function renderTypes() {
+  $('#noTypes').innerHTML = types.map(t => `
+    <button type="button" class="type-chip${picked.has(t.id) ? ' on' : ''}" data-type="${t.id}" aria-pressed="${picked.has(t.id)}">
+      ${icon(picked.has(t.id) ? 'check' : 'plus')}${esc(t.name)}
+    </button>`).join('');
+  const rows = types.filter(t => picked.has(t.id));
+  $('#noItems').innerHTML = rows.length ? rows.map(t => `
+    <div class="sel-row" data-item="${t.id}">
+      <span class="sel-name">${esc(t.name)}</span>
+      <div class="stepper sm">
+        <button type="button" data-q="1" aria-label="زيادة ${esc(t.name)}">${icon('plus')}</button>
+        <input class="input" type="text" inputmode="numeric" dir="ltr" maxlength="4" value="${esc(picked.get(t.id))}" placeholder="العدد" aria-label="عدد ${esc(t.name)}">
+        <button type="button" data-q="-1" aria-label="إنقاص ${esc(t.name)}">${icon('minus')}</button>
+      </div>
+      <button type="button" class="icon-btn" data-unpick title="شيل النوع" aria-label="شيل ${esc(t.name)}">${icon('x')}</button>
+    </div>`).join('')
+    : '<p class="muted-note">ما اخترتوا أي نوع. اضغطوا على الأنواع فوق.</p>';
   updateTotal();
 }
 
 function readItems() {
-  return $$('#noItems .item-cell').map(c => ({ item_id: Number(c.dataset.item), qty: toInt($('input', c).value) }));
+  return [...picked].map(([id, v]) => ({ item_id: id, qty: toInt(v) }));
 }
 
 function updateTotal() {
-  const items = readItems();
-  $$('#noItems .item-cell').forEach((c, i) => c.classList.toggle('on', items[i].qty > 0));
-  const n = items.reduce((s, l) => s + (l.qty || 0), 0);
+  const n = readItems().reduce((s, l) => s + (l.qty > 0 ? l.qty : 0), 0);
   $('#noTotal').textContent = n ? piecesText(n) : '0 قطعة';
 }
 
+$('#noTypes').addEventListener('click', e => {
+  const b = e.target.closest('[data-type]');
+  if (!b) return;
+  const id = Number(b.dataset.type);
+  if (picked.has(id)) picked.delete(id); else picked.set(id, '');
+  renderTypes();
+  if (picked.has(id)) $(`#noItems [data-item="${id}"] input`)?.focus();
+});
+
 $('#noItems').addEventListener('click', e => {
+  const row = e.target.closest('[data-item]');
+  if (!row) return;
+  const id = Number(row.dataset.item);
+  if (e.target.closest('[data-unpick]')) { picked.delete(id); renderTypes(); return; }
   const b = e.target.closest('[data-q]');
   if (!b) return;
-  const input = $('input', b.closest('.item-cell'));
-  input.value = Math.min(9999, Math.max(0, (toInt(input.value) || 0) + Number(b.dataset.q)));
+  const v = Math.min(9999, Math.max(1, (toInt(picked.get(id)) || 0) + Number(b.dataset.q)));
+  picked.set(id, String(v));
+  $('input', row).value = v;
   updateTotal();
 });
-$('#noItems').addEventListener('input', updateTotal);
+$('#noItems').addEventListener('input', e => {
+  const row = e.target.closest('[data-item]');
+  if (row) picked.set(Number(row.dataset.item), e.target.value);
+  updateTotal();
+});
 
 formNew.addEventListener('submit', async e => {
   e.preventDefault();
   const err = $('#noError');
   const show = m => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   if (!branches.length) return show('أضيفوا فرع أول من «إدارة الفروع».');
-  const items = readItems();
-  if (items.some(l => Number.isNaN(l.qty) || l.qty > 9999)) return show('اكتبوا أرقام صحيحة للكميات (من 0 إلى 9999).');
-  const lines = items.filter(l => l.qty > 0);
-  if (!lines.length) return show('اكتبوا عدد القطع لصنف واحد على الأقل.');
+  const lines = readItems();
+  if (!lines.length) return show('اختاروا أنواع القطع اللي بترسلونها أول.');
+  const missing = lines.filter(l => !(l.qty >= 1 && l.qty <= 9999)).map(l => types.find(t => t.id === l.item_id)?.name);
+  if (missing.length) return show(`اكتبوا عدد القطع (من 1 إلى 9999) لـ: ${missing.join('، ')}`);
   err.hidden = true;
 
   const urgent = formNew.elements.urgent.value === '1';
@@ -520,9 +612,10 @@ formNew.addEventListener('submit', async e => {
       lastStatus?.set(row.id, 'requested');
       formNew.elements.notes.value = '';
       formNew.elements.urgent.value = '0';
-      $$('#noItems input').forEach(i => { i.value = '0'; });
-      updateTotal();
+      picked.clear();
+      renderTypes();
       await loadOrders().catch(() => {});
+      renderAll();
       location.hash = '#home';
       toast(`تم إرسال الطلب #${row.id} للمندوبين ✓`);
     } catch (ex) {
@@ -567,6 +660,90 @@ function route() {
   window.scrollTo(0, 0);
 }
 
+/* ============ إنشاء حساب جديد (الفندق يسجّل بنفسه) ============ */
+
+function openSignup() {
+  document.body.classList.add('locked');
+  const page = document.createElement('div');
+  page.className = 'signup-page';
+  page.innerHTML = `
+    <div class="signup-inner">
+      <header class="signup-head">
+        <div class="auth-logo">${icon('washer')}</div>
+        <div>
+          <h1>إنشاء حساب أعمال في لاندريا</h1>
+          <p>عبّوا بيانات منشأتكم كاملة، وأول فرع، وبيانات الدخول. بعدها تقدرون تطلبون على طول.</p>
+        </div>
+      </header>
+      <form id="formSignup" novalidate>
+        ${facilitySectionsHTML(HOTEL_TYPES)}
+        <section class="card fac-card">
+          <header class="card-head"><div><h3>3. الفرع</h3><p>المندوب يستلم الغسيل من هذا الفرع. تقدرون تضيفون فروع ثانية بعدين.</p></div></header>
+          <div class="card-body">${branchFieldsHTML('su')}</div>
+        </section>
+        <section class="card fac-card">
+          <header class="card-head"><div><h3>4. بيانات الدخول</h3><p>تدخلون فيها كل مرة.</p></div></header>
+          <div class="card-body">
+            <div class="form-grid">
+              ${facField('username', 'اسم المستخدم', { req: true, ltr: true, max: 32, hint: 'إنجليزي صغير وأرقام', ph: 'hotel-name', auto: 'username' })}
+              <span></span>
+              ${facField('password', 'كلمة المرور', { req: true, type: 'password', ltr: true, max: 72, hint: '8 أحرف على الأقل', auto: 'new-password' })}
+              ${facField('password2', 'تأكيد كلمة المرور', { req: true, type: 'password', ltr: true, max: 72, auto: 'new-password' })}
+            </div>
+          </div>
+        </section>
+        <p class="form-error" id="suError" hidden></p>
+        <div class="fac-actions">
+          <button type="button" class="link-btn" id="suBack">عندكم حساب؟ تسجيل الدخول</button>
+          <button type="submit" class="btn btn-primary btn-lg">${icon('check')}إنشاء الحساب</button>
+        </div>
+      </form>
+    </div>`;
+  document.body.append(page);
+  document.body.classList.remove('booting');
+  const form = $('#formSignup', page);
+  const picker = createMapPicker($('#suMap', page), $('#suCoords', page), $('#suLocate', page));
+  picker.show();
+  $('#suBack', page).onclick = () => location.reload();
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('#suError', page);
+    const bad = m => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+    const fac = readFacilityForm(form, HOTEL_TYPES);
+    if (fac.error) return bad(fac.error);
+    const br = readBranchFields(form, picker);
+    if (br.error) return bad(br.error);
+    const username = form.elements.username.value.trim().toLowerCase();
+    const password = form.elements.password.value;
+    if (!/^[a-z0-9._-]{3,32}$/.test(username)) return bad(ERRORS.BAD_USERNAME);
+    if (password.length < 8) return bad(ERRORS.BAD_PASSWORD);
+    if (password !== form.elements.password2.value) return bad('كلمتين المرور مو متطابقة.');
+    err.hidden = true;
+
+    await busy(e.submitter, async () => {
+      try {
+        const { data, error } = await db.functions.invoke('manage-users', {
+          body: { action: 'signup', username, password, facility: fac.row, branch: br.row },
+        });
+        if (error) {
+          let code = '';
+          try { code = (await error.context.json()).error; } catch { /* لا شيء */ }
+          throw new Error(code || error.message);
+        }
+        if (!data?.profile) throw new Error('SERVER_ERROR');
+        const { error: e2 } = await db.auth.signInWithPassword({ email: `${username}@${EMAIL_DOMAIN}`, password });
+        if (e2) throw e2;
+        toast('تم إنشاء الحساب ✓');
+        location.hash = '#home';
+        location.reload();
+      } catch (ex) {
+        bad(errText(ex));
+      }
+    });
+  });
+}
+
 /* ============ التشغيل ============ */
 
 initIcons();
@@ -582,6 +759,7 @@ startApp({
   db,
   role: 'hotel',
   subtitle: 'بوابة الأعمال للفنادق',
+  onSignup: openSignup,
   onReady: async profile => {
     me = profile;
     try {
