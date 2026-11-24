@@ -19,7 +19,7 @@ const PERM_SECTIONS = [
   ['laundries', 'المغاسل', 'التشغيل', { v: 'laundries', e: 'laundries.edit' }],
   ['facilities', 'المنشآت', 'التشغيل', { v: 'facilities', e: 'facilities.edit' }],
   ['orders', 'الطلبات', 'التشغيل', { v: 'orders' }],
-  ['finance', 'الفواتير والمستحقات', 'المالية', { v: 'finance', a: 'finance.approve' }],
+  ['finance', 'التقارير المالية والفواتير', 'المالية', { v: 'finance', a: 'finance.approve' }],
   ['expenses', 'المصروفات', 'المالية', { v: 'expenses', c: 'expenses.create', d: 'expenses.delete' }],
   ['prices', 'الأسعار', 'المالية', { v: 'prices', e: 'prices.edit' }],
   ['research', 'الرصد الميداني (كل الباحثين)', 'النمو', { v: 'research' }],
@@ -139,7 +139,7 @@ function kpi({ ic, label, value, unit, delta, foot, footTone }) {
 // مقارنة بالشهر اللي قبله: «+5.1% عن أكتوبر». inverse = الزيادة سيئة (مثل المصروفات)
 function monthDelta(cur, prev, prevName, inverse = false) {
   cur = nz(cur); prev = nz(prev);
-  if (!prev) return cur ? `<span class="f-up">جديد هذا الشهر</span>` : '<span>ما فيه بيانات الشهر اللي قبل</span>';
+  if (!prev) return cur ? `<span class="f-up">جديد هذا الشهر</span>` : `<span>ما فيه بيانات ${esc(prevName)}</span>`;
   const d = Math.round(((cur - prev) / prev) * 1000) / 10;
   if (d === 0) return `<span>مثل ${esc(prevName)}</span>`;
   const good = inverse ? d < 0 : d > 0;

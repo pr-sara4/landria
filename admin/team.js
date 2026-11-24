@@ -315,21 +315,112 @@ Pages.prices = {
 Pages.finance = {
   icon: 'wallet',
   group: 'المالية',
-  title: () => 'المالية',
-  sub: () => 'الفواتير الشهرية للمنشآت، وتسجيل السداد',
+  title: () => 'التقارير المالية',
+  sub: () => 'نظرة سريعة على الوضع المالي حسب الفترة، والفواتير الشهرية وتسجيل السداد',
   allowed: () => has('finance'),
   rows: [],
   f: { status: '', month: '', q: '' },
+  tab: 'ov',
+  period: 'month',
+  ov: null,
 
   async show(el) {
-    this.el = el;
-    el.innerHTML = skeleton(3);
-    await this.load();
+    this.root = el;
+    el.innerHTML = skeleton(4);
+    await Promise.all([this.load(), this.loadOv()]);
     this.draw();
   },
-  async refresh() { await this.load(); this.draw(); },
-  async load() { this.rows = (await rpc(db, 'staff_finance')).map(r => ({ ...r, amount: Number(r.amount), key: `${r.hotel_id}|${r.month}` })); },
+  async refresh() { await Promise.all([this.load(), this.loadOv()]); this.draw(); },
+  async loadOv() { this.ov = await rpc(db, 'staff_finance_overview', { p_period: this.period }); },
+
+  // التبويبات: نظرة عامة (لوحة المحاسبة) · الفواتير الشهرية
   draw() {
+    this.root.innerHTML = `
+      <div class="seg" id="fTabs">${[['ov', 'نظرة عامة'], ['inv', 'الفواتير الشهرية']].map(([t, l]) => `<button type="button" data-t="${t}" class="${t === this.tab ? 'active' : ''}">${l}</button>`).join('')}</div>
+      <div id="fBody" style="margin-top:14px"></div>`;
+    this.el = $('#fBody', this.root);
+    $('#fTabs', this.root).onclick = e => { const b = e.target.closest('[data-t]'); if (b) { this.tab = b.dataset.t; this.draw(); } };
+    if (this.tab === 'ov') this.drawOverview(); else this.drawInvoices();
+  },
+
+  drawOverview() {
+    const d = this.ov, hasExp = d.expenses != null;
+    const rev = nz(d.revenue), exp = hasExp ? nz(d.expenses) : 0, net = rev - exp;
+    const un = d.unpaid || { amount: 0, n: 0, overdue: 0 };
+    const P = { day: 'اليوم', week: 'آخر 7 أيام', month: 'الشهر', year: 'السنة' };
+    const pricedN = nz(d.priced);
+    const kpis = [
+      kpi({ ic: 'chart', label: 'إجمالي الإيرادات', value: fmtNum(rev), unit: 'ر.س', foot: monthDelta(rev, d.revenue_prev, 'الفترة السابقة') }),
+      hasExp ? kpi({ ic: 'coins', label: 'صافي الربح', value: fmtNum(Math.round(net * 100) / 100), unit: 'ر.س', foot: rev > 0 ? `هامش <bdi dir="ltr">${Math.round((net / rev) * 100)}%</bdi>` : 'ما فيه إيرادات في الفترة', footTone: net < 0 ? 'down' : rev > 0 ? 'up' : '' }) : '',
+      hasExp ? kpi({ ic: 'receipt', label: 'إجمالي المصروفات', value: fmtNum(exp), unit: 'ر.س', foot: exp || nz(d.expenses_prev) ? monthDelta(exp, d.expenses_prev, 'الفترة السابقة', true) : 'ما فيه مصروفات مسجلة' }) : '',
+      kpi({ ic: 'file', label: 'الفواتير غير المدفوعة', value: fmtNum(nz(un.amount)), unit: 'ر.س', foot: `${fmtNum(un.n)} ${un.n === 1 ? 'فاتورة' : 'فواتير'}${un.overdue ? ` · ${un.overdue} متأخرة` : ''}`, footTone: un.n ? 'down' : 'up' }),
+      kpi({ ic: 'wallet', label: 'المدفوعات المستلمة', value: fmtNum(nz(d.paid_in_period)), unit: 'ر.س', foot: 'فواتير انسجل سدادها في الفترة' }),
+      kpi({ ic: 'tag', label: 'طلبات بانتظار التسعير', value: fmtNum(nz(d.awaiting_pricing)), foot: nz(d.awaiting_pricing) ? 'تحتاج أسعار من صفحة الأسعار' : 'كل الطلبات مسعّرة', footTone: nz(d.awaiting_pricing) ? 'warn' : 'up' }),
+      kpi({ ic: 'gauge', label: 'متوسط قيمة الطلب', value: pricedN ? fmtNum(Math.round((rev / pricedN) * 100) / 100) : '—', unit: pricedN ? 'ر.س' : '', foot: `من ${fmtNum(pricedN)} طلب مسعّر` }),
+      kpi({ ic: 'checkCircle', label: 'الطلبات المسلّمة', value: fmtNum(nz(d.delivered)), foot: P[d.period] }),
+    ].join('');
+
+    // أعمدة مرتبة: بالمبلغ لو فيه أسعار، وإلا بعدد القطع
+    const anyAmount = d => d.some(x => nz(x.amount) > 0);
+    const rankOf = list => {
+      const byAmt = anyAmount(list);
+      return { byAmt, items: list.map(x => ({ name: x.name || '—', n: byAmt ? Math.round(nz(x.amount)) : nz(x.pieces) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n) };
+    };
+    const money0 = n => `${fmtNum(n)} ر.س`;
+    const hb = (title, ic, list) => {
+      const { byAmt, items } = rankOf(list);
+      const max = Math.max(1, ...items.map(i => i.n));
+      return cardHTML({ title, ic, sub: byAmt ? 'بالمبلغ' : 'بعدد القطع (بانتظار التسعير)',
+        body: items.length ? `<ul class="rank">${items.map(i => `<li title="${esc(i.name)}"><span class="r-name">${esc(i.name)}</span><span class="r-bar"><i style="width:${(i.n / max) * 100}%"></i></span><span class="r-val">${byAmt ? money0(i.n) : i.n + ' قطعة'}</span></li>`).join('')}</ul>` : '<p class="rank-empty">ما فيه مبيعات في هذي الفترة</p>' });
+    };
+
+    const attention = [];
+    if (un.n) attention.push([`${un.n} ${un.n === 1 ? 'فاتورة غير مدفوعة' : 'فواتير غير مدفوعة'}${un.overdue ? ` (${un.overdue} متأخرة)` : ''}`, 'الفواتير الشهرية', 'file', un.overdue ? 'bad' : 'warn', () => { this.tab = 'inv'; this.f.status = 'unpaid'; this.draw(); }]);
+    if (nz(d.awaiting_pricing)) attention.push([`${d.awaiting_pricing} طلب بانتظار التسعير`, 'الأسعار', 'tag', 'warn', has('prices') ? () => { location.hash = '#prices'; } : null]);
+    if (hasExp && !exp && d.period === 'month') attention.push(['ما سجّلت مصروفات هذا الشهر', 'المصروفات', 'receipt', 'warn', has('expenses') ? () => { location.hash = '#expenses'; } : null]);
+    const list = cardHTML({ title: 'يحتاج انتباهك', ic: 'alert', body: attention.length
+      ? `<ul class="dv-list">${attention.map((a, i) => `<li style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-color:${a[3] === 'bad' ? '#f3b4ae' : '#f1d9a6'}">
+          <span><b>${esc(a[0])}</b><span class="sub-cell">${esc(a[1])}</span></span>${a[4] ? `<button type="button" class="btn btn-light btn-sm" data-att="${i}">افتح</button>` : ''}</li>`).join('')}</ul>`
+      : emptyHTML('checkCircle', 'ما فيه شي يحتاج انتباه') });
+
+    this.el.innerHTML = `
+      <div class="seg" id="fPeriod" style="margin-bottom:14px">${Object.entries(P).map(([k, v]) => `<button type="button" data-p="${k}" class="${k === d.period ? 'active' : ''}">${v}</button>`).join('')}</div>
+      <div class="kpi-grid">${kpis}</div>
+      <div class="a-row r-2">
+        ${cardHTML({ title: 'الإيرادات مقابل المصروفات', ic: 'chart', sub: 'آخر 6 أشهر', body: `<div class="chart-box sm"><canvas id="cvFinA" role="img" aria-label="الإيرادات مقابل المصروفات آخر 6 أشهر"></canvas></div>` })}
+        ${hasExp ? cardHTML({ title: 'صافي الربح الشهري', ic: 'coins', sub: 'آخر 6 أشهر', body: `<div class="chart-box sm"><canvas id="cvFinB" role="img" aria-label="صافي الربح الشهري"></canvas></div>` }) : ''}
+      </div>
+      <div class="a-row r-3">${hb('المبيعات حسب الصنف', 'layers', d.by_item)}${hb('المبيعات حسب المنشأة', 'building', d.by_facility)}${list}</div>`;
+
+    $('#fPeriod', this.root).onclick = async e => {
+      const b = e.target.closest('[data-p]');
+      if (!b) return;
+      this.period = b.dataset.p;
+      await this.loadOv(); this.draw();
+    };
+    $$('[data-att]', this.el).forEach(b => { b.onclick = attention[Number(b.dataset.att)][4]; });
+
+    const mo = d.monthly, labels = mo.map(m => fmtMonthKey(m.m).split(' ')[0]);
+    const opt = (sfx) => baseChartOptions({ suffix: sfx });
+    drawChart('finA', $('#cvFinA'), {
+      type: 'bar',
+      data: { labels, datasets: [
+        { label: 'الإيرادات', data: mo.map(m => nz(m.revenue)), backgroundColor: '#2a78d6', borderRadius: 4, maxBarThickness: 26 },
+        ...(hasExp ? [{ label: 'المصروفات', data: mo.map(m => nz(m.expenses)), backgroundColor: '#9ec5f4', borderRadius: 4, maxBarThickness: 26 }] : []),
+      ] },
+      options: opt(' ر.س'),
+    });
+    if (hasExp) {
+      const nets = mo.map(m => nz(m.revenue) - nz(m.expenses));
+      drawChart('finB', $('#cvFinB'), {
+        type: 'bar',
+        data: { labels, datasets: [{ label: 'الربح', data: nets, backgroundColor: nets.map((_, i) => (i === nets.length - 1 ? '#2a78d6' : '#9ec5f4')), borderRadius: 4, maxBarThickness: 36 }] },
+        options: { ...opt(' ر.س'), plugins: { ...opt(' ر.س').plugins, legend: { display: false } } },
+      });
+    }
+  },
+  async load() { this.rows = (await rpc(db, 'staff_finance')).map(r => ({ ...r, amount: Number(r.amount), key: `${r.hotel_id}|${r.month}` })); },
+  drawInvoices() {
     const f = this.f, all = this.rows, q = norm(f.q);
     const unpaid = all.filter(r => !r.paid), paid = all.filter(r => r.paid);
     const months = [...new Set(all.map(r => r.month))];
