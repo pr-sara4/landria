@@ -292,6 +292,13 @@ const ERRORS = {
   OUTDATED: 'الصفحة قديمة. حدّث الصفحة وحاول مرة ثانية',
   PROFILE_INCOMPLETE: 'كمّلوا بيانات المنشأة أول من «معلومات المنشأة»',
   NO_LAUNDRY: 'ما فيه مغسلة متاحة الحين. حاولوا بعد شوي أو تواصلوا مع لاندريا',
+  NO_EMAIL: 'ما فيه إيميل مسجّل لهذا الحساب. اطلبوا من مسؤول الحساب يغيّر كلمة المرور',
+  EMAIL_NOT_CONFIGURED: 'إرسال الإيميلات ما تفعّل بعد. تواصلوا مع لاندريا لتغيير كلمة المرور',
+  EMAIL_FAILED: 'ما قدرنا نرسل الإيميل. حاولوا بعد شوي',
+  TOO_SOON: 'أرسلنا رمز قبل شوي. انتظروا دقيقة وحاولوا مرة ثانية',
+  BAD_CODE: 'الرمز غير صحيح',
+  CODE_EXPIRED: 'الرمز انتهت صلاحيته. اطلبوا رمز جديد',
+  BAD_EMAIL: 'الإيميل غير صحيح',
 };
 function errCode(e) {
   const m = String(e?.message || e || '');
@@ -457,11 +464,12 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup }) {
         <span>كلمة المرور</span>
         <input name="password" type="password" class="input" dir="ltr" autocomplete="current-password" required>
       </label>
+      <button type="button" class="link-btn auth-forgot" data-forgot>نسيت كلمة المرور؟</button>
       <p class="form-error" ${note ? '' : 'hidden'}>${esc(note)}</p>
       <button class="btn btn-primary btn-lg btn-block" type="submit">دخول</button>
       ${onSignup
         ? '<p class="auth-help">ما عندكم حساب؟ <button type="button" class="link-btn" data-signup>إنشاء حساب جديد</button></p>'
-        : '<p class="auth-help">الحساب تنشئه لك المغسلة. إذا نسيت كلمة المرور تواصل معهم.</p>'}
+        : '<p class="auth-help">الحساب تنشئه لك المغسلة.</p>'}
     </form>`;
   document.body.append(wrap);
   document.body.classList.remove('booting');
@@ -469,6 +477,7 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup }) {
   const form = $('form', wrap);
   const err = $('.form-error', wrap);
   $('[data-signup]', wrap)?.addEventListener('click', () => { wrap.remove(); onSignup(); });
+  $('[data-forgot]', wrap).addEventListener('click', () => showForgot(db, wrap, form.elements.username.value.trim().toLowerCase()));
   form.elements.username.focus();
 
   form.addEventListener('submit', async e => {
@@ -509,6 +518,114 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup }) {
       }
     });
   });
+}
+
+/* ============ نسيت كلمة المرور: رمز يوصل للإيميل المسجّل ============ */
+
+async function callFunction(db, body) {
+  const { data, error } = await db.functions.invoke('manage-users', { body });
+  if (error) {
+    let code = '';
+    try { code = (await error.context.json()).error; } catch { /* لا شيء */ }
+    throw new Error(code || error.message);
+  }
+  return data;
+}
+
+function showForgot(db, wrap, username = '') {
+  const card = $('.auth-card', wrap);
+  card.hidden = true;
+  const box = document.createElement('form');
+  box.className = 'auth-card';
+  box.noValidate = true;
+  wrap.append(box);
+  const back = () => { box.parentNode.removeChild(box); card.hidden = false; };
+
+  // الخطوة 1: اسم المستخدم → نرسل رمز
+  const step1 = () => {
+    box.innerHTML = `
+      <div class="auth-logo">${icon('key')}</div>
+      <h1>نسيت كلمة المرور</h1>
+      <p class="auth-sub">اكتب اسم المستخدم، ونرسل رمز لإيميلك المسجّل في الحساب.</p>
+      <label class="field">
+        <span>اسم المستخدم</span>
+        <input name="username" class="input" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(username)}">
+      </label>
+      <p class="form-error" hidden></p>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">أرسل الرمز</button>
+      <button type="button" class="link-btn auth-forgot" data-back>رجوع لتسجيل الدخول</button>`;
+    $('[data-back]', box).onclick = back;
+    box.elements.username.focus();
+    box.onsubmit = async e => {
+      e.preventDefault();
+      const err = $('.form-error', box);
+      const user = box.elements.username.value.trim().toLowerCase();
+      if (showFieldErrors(box, user ? [] : [{ name: 'username', msg: 'اكتب اسم المستخدم' }], err)) return;
+      await busy(e.submitter, async () => {
+        try {
+          const res = await callFunction(db, { action: 'forgot', username: user });
+          step2(user, res.email);
+        } catch (ex) {
+          const code = errCode(ex);
+          if (code === 'NOT_FOUND' || code === 'BAD_USERNAME') showFieldErrors(box, [{ name: 'username', msg: 'ما لقينا حساب بهذا الاسم' }], err);
+          else { err.textContent = errText(ex); err.hidden = false; }
+        }
+      });
+    };
+  };
+
+  // الخطوة 2: الرمز + كلمة المرور الجديدة
+  const step2 = (user, email) => {
+    box.innerHTML = `
+      <div class="auth-logo">${icon('key')}</div>
+      <h1>اكتب الرمز</h1>
+      <p class="auth-sub">أرسلنا رمز من 6 أرقام إلى <span dir="ltr">${esc(email)}</span>. صالح 15 دقيقة.</p>
+      <label class="field">
+        <span>الرمز</span>
+        <input name="code" class="input" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+      </label>
+      <label class="field">
+        <span>كلمة المرور الجديدة <span class="field-hint">8 أحرف على الأقل</span></span>
+        <input name="password" type="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password">
+      </label>
+      <label class="field">
+        <span>تأكيد كلمة المرور</span>
+        <input name="password2" type="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password">
+      </label>
+      <p class="form-error" hidden></p>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">حفظ كلمة المرور</button>
+      <button type="button" class="link-btn auth-forgot" data-resend>ما وصلني الرمز؟ أرسله مرة ثانية</button>`;
+    $('[data-resend]', box).onclick = () => step1();
+    box.elements.code.focus();
+    box.onsubmit = async e => {
+      e.preventDefault();
+      const err = $('.form-error', box);
+      const code = normDigits(box.elements.code.value).trim();
+      const pass = box.elements.password.value;
+      const errors = [];
+      if (!/^\d{6}$/.test(code)) errors.push({ name: 'code', msg: 'الرمز 6 أرقام' });
+      if (pass.length < 8) errors.push({ name: 'password', msg: ERRORS.BAD_PASSWORD });
+      else if (pass !== box.elements.password2.value) errors.push({ name: 'password2', msg: 'كلمتين المرور مو متطابقة' });
+      if (showFieldErrors(box, errors, err)) return;
+      await busy(e.submitter, async () => {
+        try {
+          await callFunction(db, { action: 'reset', username: user, code, password: pass });
+          back();
+          const f = $('.auth-card', wrap);
+          f.elements.username.value = user;
+          f.elements.password.value = '';
+          f.elements.password.focus();
+          toast('تم تغيير كلمة المرور ✓ سجّل دخولك');
+        } catch (ex) {
+          const c = errCode(ex);
+          if (c === 'BAD_CODE') showFieldErrors(box, [{ name: 'code', msg: ERRORS.BAD_CODE }], err);
+          else { err.textContent = errText(ex); err.hidden = false; }
+        }
+      });
+    };
+  };
+
+  step1();
 }
 
 async function signOut(db) {

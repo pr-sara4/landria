@@ -1005,6 +1005,35 @@ tr.row-off td { color: var(--ink-3); }
 .addr-grid .input[readonly] { background: var(--surface-2); color: var(--ink-2); }
 .br-warn { color: #b45309; font-size: 12.5px; }
 
+/* الفروع: النشطة وغير النشطة */
+.br-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
+.br-title-off { margin-top: 28px; color: var(--ink-2); }
+.badge.off { background: #edf0f5; color: var(--ink-3); }
+.br-off-note { margin: 4px 0 12px; font-size: 13px; }
+.br-card.off { background: #f8fafc; border-style: dashed; }
+.br-card.off .br-icon { background: #edf0f5; color: var(--ink-3); }
+.br-card.off b, .br-card.off span { color: var(--ink-3); }
+.br-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.br-actions .btn-sm { white-space: nowrap; }
+.br-mgr { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 13px; }
+.br-mgr .i { width: 14px; height: 14px; color: var(--blue-600); }
+.mgr-grid { margin-top: 0; }
+
+/* قائمة الفروع في الأعلى (الحساب الرئيسي) */
+.branch-view { width: auto; min-width: 170px; padding: 8px 12px; border-radius: 99px; background: #fff; font-weight: 600; }
+/* حساب الفرع: ما يشوف إدارة المنشأة والفروع */
+.branch-user .nav a[data-page="facility"], .branch-user .nav a[data-page="branches"] { display: none; }
+
+/* حسابات الفرع */
+.bu-list { margin-top: 12px; }
+.bu-form { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.bu-form h3 { margin: 0; font-size: 16px; }
+.bu-form .dlg-foot { margin-top: 16px; }
+.cred-box .btn { margin-top: 8px; }
+
+/* نسيت كلمة المرور */
+.auth-forgot { align-self: flex-start; margin-top: -6px; padding: 2px 0; }
+
 /* جدول الطلبات */
 .h-table td { white-space: normal; }
 .h-table .h-items { max-width: 280px; color: var(--ink-2); }

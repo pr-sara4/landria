@@ -19,6 +19,14 @@ let lastStatus = null;  // آخر حالة لكل طلب (عشان ننبه لم
 let openOrderId = null;
 let ordersFilter = 'all';
 const mounted = { facility: false, branches: false };
+let branchView = null;   // الفرع المختار في الرئيسية للحساب الرئيسي (null = كل الفروع)
+
+// حساب الفرع: يدخل على فرع واحد ويشوف طلباته بس
+const isBranchUser = () => Boolean(me?.branch_id);
+const orgId = () => me.org_id || me.id;
+const activeBranches = () => branches.filter(b => b.active);
+const viewBranch = () => (isBranchUser() ? me.branch_id : branchView);
+const scoped = q => { const b = viewBranch(); return b ? q.eq('branch_id', b) : q; };
 
 const TRACK = ['الطلب', 'الاستلام', 'الغسيل', 'التوصيل', 'تم'];
 const TRACK_AT = { requested: 0, to_hotel: 1, to_laundry: 2, washing: 2, ready: 3, return_assigned: 3, out: 3, delivered: 5 };
@@ -27,9 +35,9 @@ const TRACK_AT = { requested: 0, to_hotel: 1, to_laundry: 2, washing: 2, ready: 
 
 async function loadOrders() {
   const [a, b, t] = await Promise.all([
-    db.from('orders').select('*').is('delivered_at', null).is('cancelled_at', null).order('id', { ascending: false }),
-    db.from('orders').select('*').or('delivered_at.not.is.null,cancelled_at.not.is.null').order('id', { ascending: false }).limit(50),
-    db.from('orders').select('id', { count: 'exact', head: true }).is('cancelled_at', null),
+    scoped(db.from('orders').select('*').is('delivered_at', null).is('cancelled_at', null)).order('id', { ascending: false }),
+    scoped(db.from('orders').select('*').or('delivered_at.not.is.null,cancelled_at.not.is.null')).order('id', { ascending: false }).limit(50),
+    scoped(db.from('orders').select('id', { count: 'exact', head: true }).is('cancelled_at', null)),
   ]);
   for (const r of [a, b, t]) if (r.error) throw r.error;
   active = a.data.map(rowToOrder);
@@ -40,7 +48,7 @@ async function loadOrders() {
 
 async function loadSetup() {
   const [f, br, ty, st] = await Promise.all([
-    loadFacility(db, me.id),
+    loadFacility(db, orgId()),
     loadBranches(db),
     db.from('price_items').select('id,name,sort').order('sort').order('id'),
     db.from('app_settings').select('urgent_hours').eq('id', 1).maybeSingle(),
@@ -154,9 +162,24 @@ function renderHeader() {
   const name = facility?.brand_name || me.name;
   $('#welcomeName').textContent = name;
   $('#sideName').textContent = name;
-  $('#welcomeSub').textContent = `حساب أعمال – ${FACILITY_TYPES[facility?.facility_type] || 'منشأة'}`;
-  $('#userName').textContent = facility?.contact_name || me.name;
-  $('#userTitle').textContent = facility?.contact_title || '';
+  const type = FACILITY_TYPES[facility?.facility_type] || 'منشأة';
+  if (isBranchUser()) {
+    const myBranch = branches.find(b => b.id === me.branch_id);
+    $('#welcomeSub').textContent = `حساب فرع – ${myBranch ? myBranch.name : type}`;
+    $('#userName').textContent = me.name;
+    $('#userTitle').textContent = 'حساب الفرع';
+  } else {
+    $('#welcomeSub').textContent = `حساب أعمال – ${type}`;
+    $('#userName').textContent = facility?.contact_name || me.name;
+    $('#userTitle').textContent = facility?.contact_title || '';
+    // قائمة الفروع: الحساب الرئيسي يختار فرع ويشوف بياناته
+    const sel = $('#branchView');
+    const list = activeBranches();
+    sel.hidden = list.length < 2 && !branchView;
+    sel.innerHTML = '<option value="">كل الفروع</option>'
+      + list.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
+    sel.value = branchView ? String(branchView) : '';
+  }
   $('#urgentHint').textContent = `يرجع خلال ${settings.urgent_hours} ساعات أو أقل · سعره أعلى`;
 }
 
@@ -215,8 +238,8 @@ let paidMonths = new Set();  // الشهور المسددة (تتسجل من د�
 
 async function loadInvoices() {
   const [o, p] = await Promise.all([
-    db.from('orders').select('id,delivered_at,items,amount,urgent,lines,branch_name,requested_at')
-      .not('delivered_at', 'is', null).order('delivered_at', { ascending: false }).limit(1000),
+    scoped(db.from('orders').select('id,delivered_at,items,amount,urgent,lines,branch_name,requested_at')
+      .not('delivered_at', 'is', null)).order('delivered_at', { ascending: false }).limit(1000),
     db.from('invoice_payments').select('month'),
   ]);
   if (o.error) throw o.error;
@@ -317,7 +340,7 @@ function invoiceDocHTML(m) {
   const priced = m.pending === 0;
   const sub = m.amount;
   const vat = Math.round(sub * VAT_RATE * 100) / 100;
-  const branch = branches[0];
+  const branch = branches.find(b => b.id === viewBranch()) || activeBranches()[0];
   const f = facility || {};
   const money = v => (priced ? fmtMoney(v) : '—');
   const row = (label, value) => (value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '');
@@ -386,7 +409,7 @@ function invoiceDocHTML(m) {
 
 /* ============ إكمال البيانات (شرط قبل استخدام البوابة) ============ */
 
-const setupDone = () => facilityComplete(facility, true) && branches.length > 0;
+const setupDone = () => isBranchUser() || (facilityComplete(facility, true) && activeBranches().length > 0);
 const SETUP_PAGES = ['facility', 'branches'];
 
 function renderSetup() {
@@ -419,6 +442,14 @@ function afterSetupChange(wasDone) {
     location.hash = '#branches';
   }
 }
+
+$('#branchView').addEventListener('change', async e => {
+  branchView = e.target.value ? Number(e.target.value) : null;
+  lastStatus = null;   // ما ننبه على تغيّر القائمة نفسها
+  try { await Promise.all([loadOrders(), loadInvoices()]); } catch (ex) { toast(errText(ex)); }
+  renderAll();
+  if (currentPage() === 'new') renderNewForm();
+});
 
 $('#ordersFilter').addEventListener('click', e => {
   const b = e.target.closest('[data-filter]');
@@ -513,10 +544,11 @@ function renderNewForm() {
       <label class="field">
         <span>الفرع *</span>
         <select name="branch" class="input">
-          ${branches.map(b => `<option value="${b.id}">${esc(b.name)} — ${esc(b.address)}</option>`).join('')}
+          ${activeBranches().map(b => `<option value="${b.id}">${esc(b.name)} — ${esc(b.address)}</option>`).join('')}
         </select>
       </label>`;
-    if (prev && branches.some(b => String(b.id) === prev)) formNew.elements.branch.value = prev;
+    if (viewBranch()) formNew.elements.branch.value = String(viewBranch());
+    else if (prev && activeBranches().some(b => String(b.id) === prev)) formNew.elements.branch.value = prev;
   }
 
   renderTypes();
@@ -625,6 +657,157 @@ formNew.addEventListener('submit', async e => {
   });
 });
 
+/* ============ حسابات الفرع (الحساب الرئيسي يضيفها) ============ */
+
+let buBranch = null;
+let buUsers = [];
+
+function genPass() {
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from(crypto.getRandomValues(new Uint8Array(10)), b => chars[b % chars.length]).join('');
+}
+
+function ensureBranchUsersDialog() {
+  if ($('#dlgBranchUsers')) return;
+  document.body.insertAdjacentHTML('beforeend', `
+    <dialog id="dlgBranchUsers" class="dialog dialog-lg">
+      <div class="dialog-body">
+        <header class="dlg-head">
+          <h2 id="buTitle"></h2>
+          <p>الحسابات هذي تدخل على الفرع بس: تطلب له، وتشوف طلباته وفواتيره. ما تقدر تعدّل بيانات المنشأة أو الفروع.</p>
+        </header>
+        <div id="buList" class="bu-list"></div>
+        <div class="cred-box" id="buCreds" hidden></div>
+        <form id="formBU" class="bu-form" novalidate>
+          <h3>إضافة حساب للفرع</h3>
+          <div class="form-grid">
+            ${facField('name', 'الاسم', { req: true, max: 80 })}
+            ${facField('email', 'الإيميل', { req: true, ltr: true, mode: 'email', max: 150, hint: 'لاستعادة كلمة المرور', ph: 'name@company.com' })}
+            ${facField('username', 'اسم المستخدم', { req: true, ltr: true, max: 32, hint: 'إنجليزي صغير وأرقام' })}
+            ${facField('phone', 'الجوال', { ltr: true, mode: 'tel', max: 20, ph: '05xxxxxxxx' })}
+            <label class="field full">
+              <span>كلمة المرور * <span class="field-hint">8 أحرف على الأقل</span></span>
+              <span class="input-row">
+                <input name="password" type="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password">
+                <button type="button" class="btn btn-light btn-sm" data-gen>توليد</button>
+              </span>
+            </label>
+          </div>
+          <p class="form-error" hidden></p>
+          <footer class="dlg-foot">
+            <button type="button" class="btn btn-light" data-close>إغلاق</button>
+            <button type="submit" class="btn btn-primary">${icon('plus')}إضافة الحساب</button>
+          </footer>
+        </form>
+      </div>
+    </dialog>`);
+  const form = $('#formBU');
+  $('[data-gen]', form).onclick = () => { form.elements.password.value = genPass(); form.elements.password.type = 'text'; };
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = form.elements;
+    const err = $('.form-error', form);
+    const body = {
+      action: 'branch_user_create',
+      branch_id: buBranch.id,
+      name: f.name.value.trim(),
+      email: f.email.value.trim().toLowerCase(),
+      username: f.username.value.trim().toLowerCase(),
+      phone: normDigits(f.phone.value).trim(),
+      password: f.password.value,
+    };
+    const errors = [];
+    if (!body.name) errors.push({ name: 'name', msg: 'اكتبوا الاسم' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) errors.push({ name: 'email', msg: body.email ? 'الإيميل غير صحيح' : 'اكتبوا الإيميل' });
+    if (!/^[a-z0-9._-]{3,32}$/.test(body.username)) errors.push({ name: 'username', msg: ERRORS.BAD_USERNAME });
+    if (body.phone && !/^(05\d{8}|\+?9665\d{8})$/.test(body.phone)) errors.push({ name: 'phone', msg: 'رقم الجوال مثل 05xxxxxxxx' });
+    if (body.password.length < 8) errors.push({ name: 'password', msg: ERRORS.BAD_PASSWORD });
+    if (showFieldErrors(form, errors, err)) return;
+    await busy(e.submitter, async () => {
+      try {
+        await callFunction(db, body);
+        showBranchCreds(body.username, body.password, `تم إنشاء حساب ${body.name} ✓`);
+        form.reset();
+        f.password.type = 'password';
+        await loadBranchUsers();
+      } catch (ex) {
+        if (errCode(ex) === 'USERNAME_TAKEN') showFieldErrors(form, [{ name: 'username', msg: ERRORS.USERNAME_TAKEN }], err);
+        else { err.textContent = errText(ex); err.hidden = false; }
+      }
+    });
+  });
+  $('#buList').addEventListener('click', async e => {
+    const btn = e.target.closest('[data-bu]');
+    if (!btn) return;
+    const u = buUsers.find(x => x.id === btn.closest('[data-uid]').dataset.uid);
+    if (!u) return;
+    if (btn.dataset.bu === 'pass') {
+      const ok = await confirmAsk('كلمة مرور جديدة', `نسوي كلمة مرور جديدة لحساب ${u.name}؟ القديمة ما تشتغل بعدها.`, 'سوّ كلمة مرور جديدة');
+      if (!ok) return;
+      const password = genPass();
+      await busy(btn, async () => {
+        try {
+          await callFunction(db, { action: 'branch_user_update', id: u.id, password });
+          showBranchCreds(u.username, password, `كلمة المرور الجديدة لحساب ${u.name}`);
+        } catch (ex) { toast(errText(ex)); }
+      });
+    } else {
+      if (u.active) {
+        const ok = await confirmAsk('إيقاف الحساب', `إيقاف حساب ${u.name}؟ ما يقدر يدخل لين تفعّلونه.`, 'إيقاف');
+        if (!ok) return;
+      }
+      await busy(btn, async () => {
+        try {
+          await callFunction(db, { action: 'branch_user_update', id: u.id, active: !u.active });
+          await loadBranchUsers();
+          toast(u.active ? `تم إيقاف حساب ${u.name}` : `تم تفعيل حساب ${u.name} ✓`);
+        } catch (ex) { toast(errText(ex)); }
+      });
+    }
+  });
+}
+
+function showBranchCreds(username, password, title) {
+  const box = $('#buCreds');
+  const msg = `${title}\nالرابط: ${location.href.split('#')[0]}\nاسم المستخدم: ${username}\nكلمة المرور: ${password}`;
+  box.innerHTML = `<div>${esc(msg)}</div><button type="button" class="btn btn-light btn-sm mt">${icon('copy')}نسخ</button>`;
+  box.hidden = false;
+  $('button', box).onclick = () => copyText(msg);
+}
+
+async function loadBranchUsers() {
+  const { data, error } = await db.from('profiles').select('*').eq('branch_id', buBranch.id).order('created_at');
+  if (error) { toast(errText(error)); return; }
+  buUsers = data;
+  $('#buList').innerHTML = data.length ? `
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الإيميل</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${data.map(u => `
+        <tr data-uid="${u.id}" class="${u.active ? '' : 'row-off'}">
+          <td>${esc(u.name)}${u.phone ? `<div class="cell-sub" dir="ltr">${esc(u.phone)}</div>` : ''}</td>
+          <td><span dir="ltr">${esc(u.username)}</span></td>
+          <td><span dir="ltr">${esc(u.email || '—')}</span></td>
+          <td><span class="status-dot ${u.active ? '' : 'off'}">${u.active ? 'نشط' : 'موقوف'}</span></td>
+          <td><div class="cell-actions">
+            <button type="button" class="icon-btn" data-bu="pass" title="كلمة مرور جديدة" aria-label="كلمة مرور جديدة">${icon('key')}</button>
+            <button type="button" class="icon-btn" data-bu="toggle" title="${u.active ? 'إيقاف' : 'تفعيل'}" aria-label="${u.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}">${icon('power')}</button>
+          </div></td>
+        </tr>`).join('')}</tbody>
+    </table></div>` : '<p class="muted-note">ما فيه حسابات لهذا الفرع بعد. أضيفوا أول حساب تحت.</p>';
+}
+
+function openBranchAccounts(b) {
+  ensureBranchUsersDialog();
+  buBranch = b;
+  $('#buTitle').textContent = `حسابات ${b.name}`;
+  $('#buCreds').hidden = true;
+  $('#formBU').reset();
+  clearFieldErrors($('#formBU'));
+  $('#buList').innerHTML = '<p class="muted-note">جاري التحميل…</p>';
+  $('#dlgBranchUsers').showModal();
+  loadBranchUsers();
+}
+
 /* ============ التنقل ============ */
 
 function currentPage() {
@@ -634,6 +817,7 @@ function currentPage() {
 
 function route() {
   let page = currentPage();
+  if (isBranchUser() && SETUP_PAGES.includes(page)) { location.hash = '#home'; return; }
   // ما يقدر يستخدم البوابة لين يكمّل كل البيانات ويضيف فرع
   if (!setupDone() && !SETUP_PAGES.includes(page)) {
     page = facilityComplete(facility, true) ? 'branches' : 'facility';
@@ -656,6 +840,7 @@ function route() {
     renderBranches($('#branchesBox'), {
       db,
       onChange: list => { const was = setupDone(); branches = list; afterSetupChange(was); },
+      onAccounts: openBranchAccounts,
     });
   }
   window.scrollTo(0, 0);
@@ -679,6 +864,7 @@ startApp({
   onSignup: () => openSignupPage({ db, kind: 'hotel' }),
   onReady: async profile => {
     me = profile;
+    document.body.classList.toggle('branch-user', isBranchUser());
     try {
       await Promise.all([loadSetup(), loadOrders(), loadInvoices()]);
     } catch (e) {

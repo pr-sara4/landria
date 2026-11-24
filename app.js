@@ -130,7 +130,7 @@ function currentPage() {
 // المغسلة ما تقدر تستخدم الصفحة لين تكمّل بياناتها وتضيف فرع (الطلبات تتوزع حسب موقع الفروع)
 let myFacility = null;
 let myBranches = [];
-const setupDone = () => facilityComplete(myFacility, true) && myBranches.length > 0;
+const setupDone = () => facilityComplete(myFacility, true) && myBranches.some(b => b.active);
 
 function renderSetup() {
   const done = setupDone();
@@ -139,7 +139,7 @@ function renderSetup() {
   bar.hidden = done;
   if (done) return;
   const fOk = facilityComplete(myFacility, true);
-  const bOk = myBranches.length > 0;
+  const bOk = myBranches.some(b => b.active);
   bar.innerHTML = `
     <div>
       <b>أهلاً فيكم في لاندريا 👋</b>

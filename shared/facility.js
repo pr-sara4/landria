@@ -191,35 +191,48 @@ function branchDetails(b) {
   ].filter(Boolean).join(' · ');
 }
 
-function renderBranches(container, { db, onChange }) {
+// onAccounts(branch): زر «حسابات الفرع» (للحساب الرئيسي للمنشأة)
+function renderBranches(container, { db, onChange, onAccounts }) {
   let branches = [];
 
+  const card = br => `
+    <article class="card br-card${br.active ? '' : ' off'}" data-id="${br.id}">
+      <div class="br-icon">${icon('pin')}</div>
+      <div class="br-body">
+        <b>${esc(br.name)}${br.active ? '' : ' <span class="chip muted">موقوف</span>'}</b>
+        <span>${esc(br.address)}</span>
+        ${branchDetails(br) ? `<small class="muted">${esc(branchDetails(br))}</small>` : '<small class="br-warn">العنوان ناقص: عدّلوا الفرع وكمّلوا خانات العنوان</small>'}
+        ${br.manager_name ? `<small class="br-mgr">${icon('user')}مدير الفرع: ${esc(br.manager_name)}${br.manager_phone ? ` · <span dir="ltr">${esc(br.manager_phone)}</span>` : ''}</small>` : '<small class="br-warn">ما تحدد مدير الفرع</small>'}
+        <a href="${mapsLink(br)}" target="_blank" rel="noopener">عرض على الخريطة</a>
+      </div>
+      <div class="br-actions">
+        ${br.active ? `<button type="button" class="icon-btn" data-br="edit" title="تعديل" aria-label="تعديل الفرع">${icon('edit')}</button>` : ''}
+        ${br.active && onAccounts ? `<button type="button" class="btn btn-light btn-sm" data-br="accounts">${icon('users')}حسابات الفرع</button>` : ''}
+        ${br.active
+          ? `<button type="button" class="icon-btn" data-br="off" title="إيقاف الفرع" aria-label="إيقاف الفرع">${icon('power')}</button>`
+          : `<button type="button" class="btn btn-light btn-sm" data-br="on">${icon('power')}تفعيل</button>`}
+      </div>
+    </article>`;
+
   const draw = () => {
+    const on = branches.filter(x => x.active);
+    const off = branches.filter(x => !x.active);
     container.innerHTML = `
       <div class="br-head">
-        <p class="muted">${branches.length ? `عدد الفروع: ${branches.length}` : 'ما فيه فروع بعد.'}</p>
+        <h3 class="br-title">الفروع النشطة <span class="badge">${on.length}</span></h3>
         <button type="button" class="btn btn-primary" data-br="add">${icon('plus')}إضافة فرع</button>
       </div>
-      ${branches.length ? `<div class="br-list">${branches.map(b => `
-        <article class="card br-card" data-id="${b.id}">
-          <div class="br-icon">${icon('pin')}</div>
-          <div class="br-body">
-            <b>${esc(b.name)}</b>
-            <span>${esc(b.address)}</span>
-            ${branchDetails(b) ? `<small class="muted">${esc(branchDetails(b))}</small>` : '<small class="br-warn">العنوان ناقص: عدّلوا الفرع وكمّلوا خانات العنوان</small>'}
-            <a href="${mapsLink(b)}" target="_blank" rel="noopener">عرض على الخريطة</a>
-          </div>
-          <div class="cell-actions">
-            <button type="button" class="icon-btn" data-br="edit" title="تعديل" aria-label="تعديل الفرع">${icon('edit')}</button>
-            <button type="button" class="icon-btn" data-br="delete" title="حذف الفرع" aria-label="حذف الفرع">${icon('trash')}</button>
-          </div>
-        </article>`).join('')}</div>` : `
+      ${on.length ? `<div class="br-list">${on.map(card).join('')}</div>` : `
         <div class="card empty">
           <div class="empty-icon">${icon('pin')}</div>
-          <h3>أضف أول فرع</h3>
+          <h3>ما فيه فروع نشطة</h3>
           <p>حدد موقع الفرع على الخريطة، وخانات العنوان تتعبى تلقائيًا. عشان يعرف المندوب وين يروح.</p>
           <button type="button" class="btn btn-primary" data-br="add">${icon('plus')}إضافة فرع</button>
-        </div>`}`;
+        </div>`}
+      ${off.length ? `
+        <h3 class="br-title br-title-off">الفروع غير النشطة <span class="badge off">${off.length}</span></h3>
+        <p class="muted br-off-note">الفرع الموقوف ما ينطلب منه وما يدخل عليه حساباته. تقدرون ترجعون تفعّلونه متى ما تبون.</p>
+        <div class="br-list">${off.map(card).join('')}</div>` : ''}`;
   };
 
   const reload = async () => {
@@ -231,16 +244,23 @@ function renderBranches(container, { db, onChange }) {
   container.addEventListener('click', async e => {
     const btn = e.target.closest('[data-br]');
     if (!btn) return;
-    const b = branches.find(x => x.id === Number(btn.closest('[data-id]')?.dataset.id));
-    if (btn.dataset.br === 'add') openBranch(db, null, reload);
-    else if (btn.dataset.br === 'edit' && b) openBranch(db, b, reload);
-    else if (btn.dataset.br === 'delete' && b) {
-      const ok = await confirmAsk('حذف الفرع', `حذف «${b.name}»؟ الطلبات القديمة من هذا الفرع تبقى زي ما هي.`, 'حذف');
-      if (!ok) return;
-      const { error } = await db.from('branches').delete().eq('id', b.id);
-      if (error) { toast(errText(error)); return; }
-      toast(`تم حذف ${b.name}`);
-      reload();
+    const br = branches.find(x => x.id === Number(btn.closest('[data-id]')?.dataset.id));
+    const act = btn.dataset.br;
+    if (act === 'add') openBranch(db, null, reload);
+    else if (act === 'edit' && br) openBranch(db, br, reload);
+    else if (act === 'accounts' && br) onAccounts?.(br);
+    else if ((act === 'off' || act === 'on') && br) {
+      const on = act === 'on';
+      if (!on) {
+        const ok = await confirmAsk('إيقاف الفرع', `إيقاف «${br.name}»؟ ما ينحذف، بس ينزل للفروع غير النشطة: ما ينطلب منه وحساباته ما تدخل، وتقدرون ترجعون تفعّلونه.`, 'إيقاف');
+        if (!ok) return;
+      }
+      await busy(btn, async () => {
+        const { error } = await db.from('branches').update({ active: on }).eq('id', br.id);
+        if (error) { toast(errText(error)); return; }
+        toast(on ? `تم تفعيل ${br.name} ✓` : `تم إيقاف ${br.name}`);
+        await reload();
+      });
     }
   });
 
@@ -336,7 +356,11 @@ function createMapPicker(mapEl, coordsEl, locateBtn, onPick) {
 function branchFieldsHTML(prefix) {
   const ph = { district: 'تتعبى من الخريطة', street: 'تتعبى من الخريطة', note: 'مثال: المدخل الخلفي، بجانب الصيدلية' };
   return `
-    ${facField('branch_name', 'اسم الفرع', { req: true, max: 80, ph: 'مثال: الفرع الرئيسي' })}
+    <div class="form-grid mgr-grid">
+      ${facField('branch_name', 'اسم الفرع', { req: true, max: 80, ph: 'مثال: الفرع الرئيسي', full: true })}
+      ${facField('br_mgr_name', 'مدير الفرع', { req: true, max: 100, ph: 'اسم مدير الفرع' })}
+      ${facField('br_mgr_phone', 'جوال مدير الفرع', { req: true, ltr: true, mode: 'tel', max: 20, ph: '05xxxxxxxx' })}
+    </div>
     <div class="field mt">
       <span>الموقع على الخريطة * <span class="field-hint">اضغطوا على مكان الفرع، أو اسحبوا الدبوس. العنوان يتعبى تلقائيًا</span></span>
       <div class="map-wrap" id="${prefix}MapWrap">
@@ -386,6 +410,8 @@ function bindAddressAutofill(form, coordsEl) {
 function fillBranchFields(form, b) {
   const f = form.elements;
   f.branch_name.value = b.name || '';
+  f.br_mgr_name.value = b.manager_name || '';
+  f.br_mgr_phone.value = b.manager_phone || '';
   f.br_district.value = b.district || '';
   f.br_street.value = b.street || '';
   f.br_building.value = b.building_no || '';
@@ -403,6 +429,8 @@ function readBranchFields(form, picker, mapWrap) {
   const p = picker.get();
   const row = {
     name: val('branch_name'),
+    manager_name: val('br_mgr_name'),
+    manager_phone: dig('br_mgr_phone'),
     city: 'الرياض',
     district: val('br_district'),
     street: val('br_street'),
@@ -414,6 +442,8 @@ function readBranchFields(form, picker, mapWrap) {
   const errors = [];
   const need = (name, ok, msg) => { if (!ok) errors.push({ name, msg }); };
   need('branch_name', row.name, 'اكتبوا اسم الفرع');
+  need('br_mgr_name', row.manager_name, 'اكتبوا اسم مدير الفرع');
+  need('br_mgr_phone', phoneOk(row.manager_phone), row.manager_phone ? 'رقم الجوال مثل 05xxxxxxxx' : 'اكتبوا جوال مدير الفرع');
   if (!p) errors.push({ el: mapWrap, msg: 'حددوا موقع الفرع على الخريطة' });
   need('br_district', row.district, 'اكتبوا الحي');
   need('br_street', row.street, 'اكتبوا الشارع');

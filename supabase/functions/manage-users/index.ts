@@ -1,7 +1,9 @@
 // =====================================================
-// manage-users — إنشاء وتعديل حسابات الفنادق والمناديب
-// signup: المنشأة أو المغسلة تسجّل بنفسها (الحساب + البيانات + أول فرع).
-// create/update: المغسلة (admin) تدير مناديبها بس.
+// manage-users — الحسابات في لاندريا
+// signup: المنشأة أو المغسلة تسجّل بنفسها (الحساب + البيانات + أول فرع)
+// forgot / reset: نسيت كلمة المرور (رمز من 6 أرقام يوصل للإيميل المسجّل)
+// create / update: المغسلة (admin) تدير مناديبها
+// branch_user_create / update: الحساب الرئيسي للمنشأة يدير حسابات فروعه
 // تسجيل الدخول باسم مستخدم: نحوله داخليًا إلى بريد <username>@laundria.local
 // =====================================================
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
@@ -14,6 +16,9 @@ const CORS = {
 const EMAIL_DOMAIN = 'laundria.local';
 const ROLES = ['admin', 'hotel', 'driver'];
 const BAN_FOREVER = '876000h';
+// إرسال الإيميل: يحتاج مفتاح Resend في أسرار الدوال (RESEND_API_KEY) وعنوان المرسل (RESET_EMAIL_FROM)
+const RESEND_KEY = Deno.env.get('RESEND_API_KEY') || '';
+const EMAIL_FROM = Deno.env.get('RESET_EMAIL_FROM') || 'Landria <onboarding@resend.dev>';
 
 const sb = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -90,12 +95,15 @@ function checkBranch(v: unknown) {
     postal_code: digits(b.postal_code),
     additional_no: digits(b.additional_no) || null,
     address_note: clean(b.address_note, 200),
+    manager_name: clean(b.manager_name, 100) || '',
+    manager_phone: digits(b.manager_phone),
     lat: Number(b.lat),
     lng: Number(b.lng),
   };
   if (!row.name || row.address.length < 3 || !row.district || !row.street) throw new Fail('BAD_BRANCH');
   if (!/^\d{4}$/.test(row.building_no) || !/^\d{5}$/.test(row.postal_code)) throw new Fail('BAD_BRANCH');
   if (row.additional_no && !/^\d{4}$/.test(row.additional_no)) throw new Fail('BAD_BRANCH');
+  if (!row.manager_name || !phoneOk(row.manager_phone)) throw new Fail('BAD_BRANCH');
   // داخل الرياض بس
   if (!(row.lat >= 24.30 && row.lat <= 25.20 && row.lng >= 46.20 && row.lng <= 47.30)) throw new Fail('BAD_BRANCH');
   return row;
@@ -110,13 +118,19 @@ async function callerProfile(req: Request) {
   return p;
 }
 
-async function createAccount(input: Record<string, unknown>) {
+// extra: حقول يحددها السيرفر بس (المغسلة/المنشأة/الفرع اللي يتبعها الحساب)
+async function createAccount(
+  input: Record<string, unknown>,
+  extra: { laundry_id?: string | null; org_id?: string | null; branch_id?: number | null } = {},
+) {
   const role = String(input.role);
   if (!ROLES.includes(role)) throw new Fail('BAD_ROLE');
   const username = checkUsername(input.username);
   const password = checkPassword(input.password);
   const name = clean(input.name, 80);
   if (!name) throw new Fail('MISSING_FIELDS');
+  const email = clean(input.email, 150)?.toLowerCase() || null;
+  if (email && !mailOk(email)) throw new Fail('BAD_EMAIL');
 
   const { data: taken } = await sb.from('profiles').select('id').eq('username', username).maybeSingle();
   if (taken) throw new Fail('USERNAME_TAKEN');
@@ -137,14 +151,79 @@ async function createAccount(input: Record<string, unknown>) {
     role,
     username,
     name,
-    phone: clean(input.phone, 20),
-    address: clean(input.address, 300),
-    laundry_id: typeof input.laundry_id === 'string' ? input.laundry_id : null,
+    phone: digits(input.phone) || null,
+    email,
+    laundry_id: extra.laundry_id ?? null,
+    org_id: extra.org_id ?? null,
+    branch_id: extra.branch_id ?? null,
   };
   const { data: row, error: e2 } = await sb.from('profiles').insert(profile).select().single();
   if (e2) {
     await sb.auth.admin.deleteUser(data.user.id);
     throw new Fail(`DB_ERROR: ${e2.message}`, 500);
+  }
+  return row;
+}
+
+// ---- نسيت كلمة المرور ----
+async function hashCode(uid: string, code: string) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${uid}:${code}`));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+const maskEmail = (e: string) => {
+  const [u, d] = e.split('@');
+  return `${u.slice(0, 2)}${'*'.repeat(Math.max(2, u.length - 2))}@${d}`;
+};
+async function sendResetEmail(to: string, name: string, code: string) {
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from: EMAIL_FROM,
+      to: [to],
+      subject: 'رمز استعادة كلمة المرور — لاندريا',
+      html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;color:#0f1f3d">
+        <p>أهلاً ${name}،</p>
+        <p>رمز استعادة كلمة المرور في لاندريا:</p>
+        <p style="font-size:30px;font-weight:bold;letter-spacing:6px;color:#1d4ed8">${code}</p>
+        <p>الرمز صالح لمدة 15 دقيقة. إذا ما طلبتوا استعادة كلمة المرور تجاهلوا هذا الإيميل.</p></div>`,
+    }),
+  });
+  if (!res.ok) throw new Fail('EMAIL_FAILED', 502);
+}
+
+// ---- تعديل حساب: البيانات، كلمة المرور، التفعيل ----
+async function updateAccount(me: Record<string, any>, target: Record<string, any>, input: Record<string, unknown>) {
+  const patch: Record<string, unknown> = {};
+  if ('name' in input) {
+    const name = clean(input.name, 80);
+    if (!name) throw new Fail('MISSING_FIELDS');
+    patch.name = name;
+  }
+  if ('phone' in input) patch.phone = digits(input.phone) || null;
+  if ('email' in input) {
+    const email = clean(input.email, 150)?.toLowerCase() || null;
+    if (email && !mailOk(email)) throw new Fail('BAD_EMAIL');
+    patch.email = email;
+  }
+  if ('active' in input) {
+    if (target.id === me.id) throw new Fail('CANNOT_DISABLE_SELF');
+    patch.active = Boolean(input.active);
+  }
+
+  const authPatch: Record<string, unknown> = {};
+  if (input.password) authPatch.password = checkPassword(input.password);
+  if ('active' in patch) authPatch.ban_duration = patch.active ? 'none' : BAN_FOREVER;
+  if (Object.keys(authPatch).length) {
+    const { error } = await sb.auth.admin.updateUserById(target.id, authPatch);
+    if (error) throw new Fail(`AUTH_ERROR: ${error.message}`, 500);
+  }
+
+  let row = target;
+  if (Object.keys(patch).length) {
+    const { data, error } = await sb.from('profiles').update(patch).eq('id', target.id).select().single();
+    if (error) throw new Fail(`DB_ERROR: ${error.message}`, 500);
+    row = data;
   }
   return row;
 }
@@ -164,7 +243,7 @@ Deno.serve(async (req) => {
       if (!token || !ok) throw new Fail('NOT_ALLOWED', 403);
       const { count } = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'admin');
       if (count) throw new Fail('NOT_ALLOWED', 403);
-      const row = await createAccount({ ...input, role: 'admin', laundry_id: null });
+      const row = await createAccount({ ...input, role: 'admin' });
       await sb.from('app_setup').delete().eq('token', token);
       return reply({ profile: row });
     }
@@ -175,8 +254,8 @@ Deno.serve(async (req) => {
       const facility = checkFacility(input.facility, kind);
       const branch = checkBranch(input.branch);
       const profile = await createAccount({
-        role: kind === 'laundry' ? 'admin' : 'hotel', username: input.username, password: input.password, name: facility.brand_name,
-        phone: facility.contact_phone,
+        role: kind === 'laundry' ? 'admin' : 'hotel', username: input.username, password: input.password,
+        name: facility.brand_name, phone: facility.contact_phone, email: facility.contact_email,
       });
       const { error: e1 } = await sb.from('facilities').insert({ id: profile.id, ...facility });
       const { error: e2 } = e1 ? { error: null } : await sb.from('branches').insert({ owner_id: profile.id, ...branch });
@@ -187,51 +266,77 @@ Deno.serve(async (req) => {
       return reply({ profile });
     }
 
-    const me = await callerProfile(req);
-    if (!me || me.role !== 'admin' || !me.active) throw new Fail('NOT_ALLOWED', 403);
-
-    // ---- مندوب جديد يتبع هذي المغسلة ----
-    if (action === 'create') {
-      if (input.role !== 'driver') throw new Fail('BAD_ROLE');
-      return reply({ profile: await createAccount({ ...input, laundry_id: me.id }) });
+    // ---- نسيت كلمة المرور: نرسل رمز للإيميل المسجّل ----
+    if (action === 'forgot') {
+      const username = checkUsername(input.username);
+      const { data: p } = await sb.from('profiles').select('id,name,email,active').eq('username', username).maybeSingle();
+      if (!p || !p.active) throw new Fail('NOT_FOUND', 404);
+      if (!p.email) throw new Fail('NO_EMAIL');
+      if (!RESEND_KEY) throw new Fail('EMAIL_NOT_CONFIGURED', 503);
+      const { data: last } = await sb.from('password_resets').select('created_at').eq('user_id', p.id).maybeSingle();
+      if (last && Date.now() - Date.parse(last.created_at) < 60_000) throw new Fail('TOO_SOON', 429);
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
+      await sb.from('password_resets').upsert({
+        user_id: p.id,
+        code_hash: await hashCode(p.id, code),
+        expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+        attempts: 0,
+        created_at: new Date().toISOString(),
+      });
+      await sendResetEmail(p.email, p.name, code);
+      return reply({ sent: true, email: maskEmail(p.email) });
     }
 
-    // ---- تعديل حساب: البيانات، كلمة المرور، التفعيل ----
-    if (action === 'update') {
+    // ---- نسيت كلمة المرور: نتحقق من الرمز ونغيّر كلمة المرور ----
+    if (action === 'reset') {
+      const username = checkUsername(input.username);
+      const code = digits(input.code);
+      const password = checkPassword(input.password);
+      const { data: p } = await sb.from('profiles').select('id,active').eq('username', username).maybeSingle();
+      if (!p || !p.active) throw new Fail('BAD_CODE');
+      const { data: r } = await sb.from('password_resets').select('*').eq('user_id', p.id).maybeSingle();
+      if (!r || Date.parse(r.expires_at) < Date.now() || r.attempts >= 5) throw new Fail('CODE_EXPIRED');
+      if (!/^\d{6}$/.test(code) || (await hashCode(p.id, code)) !== r.code_hash) {
+        await sb.from('password_resets').update({ attempts: r.attempts + 1 }).eq('user_id', p.id);
+        throw new Fail('BAD_CODE');
+      }
+      const { error } = await sb.auth.admin.updateUserById(p.id, { password });
+      if (error) throw new Fail(`AUTH_ERROR: ${error.message}`, 500);
+      await sb.from('password_resets').delete().eq('user_id', p.id);
+      return reply({ ok: true });
+    }
+
+    const me = await callerProfile(req);
+    if (!me || !me.active) throw new Fail('NOT_ALLOWED', 403);
+    const isLaundry = me.role === 'admin';
+    const isOrgOwner = me.role === 'hotel' && !me.org_id;
+
+    // ---- المغسلة: مندوب جديد يتبعها ----
+    if (action === 'create') {
+      if (!isLaundry || input.role !== 'driver') throw new Fail('NOT_ALLOWED', 403);
+      return reply({ profile: await createAccount({ ...input, role: 'driver' }, { laundry_id: me.id }) });
+    }
+
+    // ---- المنشأة: حساب جديد لفرع من فروعها ----
+    if (action === 'branch_user_create') {
+      if (!isOrgOwner) throw new Fail('NOT_ALLOWED', 403);
+      const branchId = Number(input.branch_id);
+      const { data: b } = await sb.from('branches').select('id').eq('id', branchId).eq('owner_id', me.id).maybeSingle();
+      if (!b) throw new Fail('BAD_BRANCH');
+      const email = clean(input.email, 150)?.toLowerCase() || '';
+      if (!mailOk(email)) throw new Fail('BAD_EMAIL');
+      return reply({ profile: await createAccount({ ...input, role: 'hotel' }, { org_id: me.id, branch_id: branchId }) });
+    }
+
+    // ---- تعديل حساب: المغسلة (حسابها ومناديبها) أو المنشأة (حسابات فروعها) ----
+    if (action === 'update' || action === 'branch_user_update') {
       const id = typeof input.id === 'string' ? input.id : '';
       const { data: target } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
       if (!target) throw new Fail('NOT_FOUND', 404);
-      // المغسلة تعدّل حسابها ومناديبها بس
-      if (target.id !== me.id && target.laundry_id !== me.id) throw new Fail('NOT_ALLOWED', 403);
-
-      const patch: Record<string, unknown> = {};
-      if ('name' in input) {
-        const name = clean(input.name, 80);
-        if (!name) throw new Fail('MISSING_FIELDS');
-        patch.name = name;
-      }
-      if ('phone' in input) patch.phone = clean(input.phone, 20);
-      if ('address' in input) patch.address = clean(input.address, 300);
-      if ('active' in input) {
-        if (target.id === me.id) throw new Fail('CANNOT_DISABLE_SELF');
-        patch.active = Boolean(input.active);
-      }
-
-      const authPatch: Record<string, unknown> = {};
-      if (input.password) authPatch.password = checkPassword(input.password);
-      if ('active' in patch) authPatch.ban_duration = patch.active ? 'none' : BAN_FOREVER;
-      if (Object.keys(authPatch).length) {
-        const { error } = await sb.auth.admin.updateUserById(id, authPatch);
-        if (error) throw new Fail(`AUTH_ERROR: ${error.message}`, 500);
-      }
-
-      let row = target;
-      if (Object.keys(patch).length) {
-        const { data, error } = await sb.from('profiles').update(patch).eq('id', id).select().single();
-        if (error) throw new Fail(`DB_ERROR: ${error.message}`, 500);
-        row = data;
-      }
-      return reply({ profile: row });
+      const allowed = (isLaundry && (target.id === me.id || target.laundry_id === me.id))
+        || (isOrgOwner && target.org_id === me.id);
+      if (!allowed) throw new Fail('NOT_ALLOWED', 403);
+      return reply({ profile: await updateAccount(me, target, input) });
     }
 
     throw new Fail('BAD_ACTION');
