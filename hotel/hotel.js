@@ -736,7 +736,7 @@ function ensureBranchUsersDialog() {
     if (!/^[a-z0-9._-]{3,32}$/.test(body.username)) errors.push({ name: 'username', msg: ERRORS.BAD_USERNAME });
     if (body.phone && !/^(05\d{8}|\+?9665\d{8})$/.test(body.phone)) errors.push({ name: 'phone', msg: 'رقم الجوال مثل 05xxxxxxxx' });
     if (body.password.length < 8) errors.push({ name: 'password', msg: ERRORS.BAD_PASSWORD });
-    const perms = $('input[name="perm"]:checked', form).map(x => x.value);
+    const perms = $$('input[name="perm"]:checked', form).map(x => x.value);
     if (!perms.length) errors.push({ el: $('.perm-opts', form), msg: 'اختاروا صلاحية وحدة على الأقل' });
     if (showFieldErrors(form, errors, err)) return;
     await busy(e.submitter, async () => {
@@ -745,7 +745,7 @@ function ensureBranchUsersDialog() {
         if (perms.length < Object.keys(PERMS).length) await rpc(db, 'hotel_set_user_perms', { p_user: res.profile.id, p_perms: perms });
         showBranchCreds(body.username, body.password, `تم إنشاء حساب ${body.name} ✓`);
         form.reset();
-        $('input[name="perm"]', form).forEach(x => { x.checked = true; });
+        $$('input[name="perm"]', form).forEach(x => { x.checked = true; });
         f.password.type = 'password';
         await loadBranchUsers();
       } catch (ex) {
