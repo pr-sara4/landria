@@ -18,8 +18,8 @@ const PERM_INFO = {
   orders:     ['الطلبات', 'كل طلبات المنصة وتفاصيلها'],
   finance:    ['المالية', 'الفواتير الشهرية وتسجيل السداد'],
   prices:     ['الأسعار', 'أسعار الأصناف وإعدادات المستعجل'],
-  research:   ['إدارة الرصد', 'كل رصد الباحثين وأداءهم'],
-  field:      ['باحث ميداني', 'يرصد المغاسل ويتابع زياراته'],
+  research:   ['إدارة الباحثين', 'كل بيانات الباحثين وأداءهم'],
+  field:      ['باحث ميداني', 'يبحث عن المغاسل ويتابع زياراته'],
   team:       ['الفريق', 'إضافة الحسابات وتحديد الصلاحيات'],
 };
 const PERM_ORDER = ['overview', 'laundries', 'facilities', 'orders', 'finance', 'prices', 'research', 'field', 'team'];
@@ -27,13 +27,13 @@ const PRESETS = {
   owner:      { label: 'مدير النظام', perms: PERM_ORDER },
   ops:        { label: 'مدير عمليات', perms: ['overview', 'laundries', 'facilities', 'orders', 'research'] },
   finance:    { label: 'مالية', perms: ['overview', 'orders', 'finance', 'prices'] },
-  supervisor: { label: 'مشرف رصد ميداني', perms: ['overview', 'research', 'field'] },
+  supervisor: { label: 'مشرف الباحث ميداني', perms: ['overview', 'research', 'field'] },
   researcher: { label: 'باحث ميداني', perms: ['field'] },
 };
 
 /* ============ الصفحات ============ */
 const Pages = {};                 // name → { icon, group, title(), sub(), allowed(), tools?(), show(el), refresh?() }
-const NAV_ORDER = ['overview', 'map', 'laundries', 'facilities', 'orders', 'finance', 'prices', 'leads', 'team'];
+const NAV_ORDER = ['overview', 'map', 'laundries', 'facilities', 'orders', 'finance', 'expenses', 'prices', 'leads', 'team'];
 let current = null;
 
 function buildNav() {
@@ -124,12 +124,22 @@ function spark(values) {
     <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="3" fill="var(--viz-1)" stroke="#fff" stroke-width="1.5"/></svg>`;
 }
 
-function kpi({ ic, label, value, unit, delta, foot, sparkValues, tone }) {
-  const sp = sparkValues ? spark(sparkValues) : '';
-  return `<div class="kpi${sp ? ' has-spark' : ''}">
-    <div class="kpi-top"><span class="kpi-ic"${tone ? ` style="background:${tone[0]};color:${tone[1]}"` : ''}>${icon(ic)}</span>${esc(label)}</div>
+// مؤشر: أيقونة + عنوان، رقم كبير، وسطر تحته (foot) ممكن يتلوّن: up أخضر، down أحمر
+function kpi({ ic, label, value, unit, delta, foot, footTone }) {
+  return `<div class="kpi">
+    <div class="kpi-top">${icon(ic)}<span>${esc(label)}</span></div>
     <b class="kpi-val">${value}${unit ? `<small>${esc(unit)}</small>` : ''}</b>
-    <div class="kpi-foot">${delta || ''}${foot ? `<span>${foot}</span>` : ''}</div>${sp}</div>`;
+    <div class="kpi-foot">${delta || ''}${foot ? `<span class="${footTone ? 'f-' + footTone : ''}">${foot}</span>` : ''}</div></div>`;
+}
+
+// مقارنة بالشهر اللي قبله: «+5.1% عن أكتوبر». inverse = الزيادة سيئة (مثل المصروفات)
+function monthDelta(cur, prev, prevName, inverse = false) {
+  cur = nz(cur); prev = nz(prev);
+  if (!prev) return cur ? `<span class="f-up">جديد هذا الشهر</span>` : '<span>ما فيه بيانات الشهر اللي قبل</span>';
+  const d = Math.round(((cur - prev) / prev) * 1000) / 10;
+  if (d === 0) return `<span>مثل ${esc(prevName)}</span>`;
+  const good = inverse ? d < 0 : d > 0;
+  return `<span class="${good ? 'f-up' : 'f-down'}"><bdi dir="ltr">${d > 0 ? '+' : ''}${d}%</bdi> عن ${esc(prevName)}</span>`;
 }
 
 // أعمدة مرتبة أفقية (للمقارنة بين أسماء)

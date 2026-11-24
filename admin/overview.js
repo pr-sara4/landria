@@ -37,7 +37,9 @@ Pages.overview = {
   },
 
   async load() {
-    this.data = await rpc(db, 'staff_overview', { p_days: this.days });
+    const [d, s] = await Promise.all([rpc(db, 'staff_overview', { p_days: this.days }), rpc(db, 'staff_month_summary')]);
+    this.data = d;
+    this.sum = s;
   },
 
   async refresh() {
@@ -53,18 +55,25 @@ Pages.overview = {
     const stamp = $('#ovStamp');
     if (stamp) stamp.textContent = `آخر تحديث ${fmtTime(Date.parse(d.generated_at))}`;
     const period = `آخر ${d.days} يوم`;
-    const pricedAll = nz(o.priced_period) > 0;
-    const urgentShare = pct(nz(o.urgent_period), nz(o.period));
+    const S = this.sum;
+    const cur = MONTH_AR[dayDate(S.month).getMonth()], prv = MONTH_AR[dayDate(S.prev).getMonth()];
+    const rev = nz(S.revenue);
+    const hasFin = S.expenses != null;
+    const exp = hasFin ? nz(S.expenses) : 0;
+    const net = rev - exp;
 
     const kpis = [
-      kpi({ ic: 'cart', label: `الطلبات (${period})`, value: fmtNum(o.period), delta: deltaChip(o.period, o.prev), foot: `من ${fmtNum(o.total)} طلب إجمالي`, sparkValues: daily.map(x => x.orders) }),
-      kpi({ ic: 'layers', label: 'القطع المعالجة', value: fmtNum(o.pieces_period), unit: 'قطعة', delta: deltaChip(o.pieces_period, o.pieces_prev), foot: `بمتوسط ${o.period ? Math.round(nz(o.pieces_period) / o.period) : 0} قطعة للطلب`, sparkValues: daily.map(x => x.pieces) }),
-      kpi({ ic: 'refresh', label: 'قيد التنفيذ الآن', value: fmtNum(o.active), foot: `${fmtNum(o.delivered)} طلب مكتمل حتى الآن` }),
-      kpi({ ic: 'timer', label: 'متوسط زمن التسليم', value: fmtHours(o.avg_hours), foot: 'من الطلب حتى التسليم' }),
-      kpi({ ic: 'wallet', label: `الإيرادات (${period})`, value: pricedAll ? fmtNum(o.amount_period) : '<span style="font-size:19px">بانتظار التسعير</span>', unit: pricedAll ? 'ر.س' : '', foot: `${fmtNum(o.priced_period)} من ${fmtNum(o.period)} طلب مسعّر`, tone: ['#fdf1dc', '#a35b00'] }),
-      kpi({ ic: 'washer', label: 'المغاسل', value: fmtNum(l.active), unit: `نشطة من ${fmtNum(l.total)}`, foot: `${fmtNum(l.ready)} جاهزة · ${fmtNum(l.branches)} فرع · ${fmtNum(l.drivers)} مندوب`, tone: ['#e6f6e6', '#1d7a3a'] }),
-      kpi({ ic: 'building', label: 'المنشآت', value: fmtNum(f.active), unit: `نشطة من ${fmtNum(f.total)}`, foot: `${fmtNum(f.branches)} فرع`, tone: ['#ede9fe', '#6d28d9'] }),
-      kpi({ ic: 'bolt', label: 'الطلبات المستعجلة', value: fmtNum(o.urgent_period), foot: `${urgentShare} من طلبات الفترة · ${fmtNum(o.cancelled_period)} ملغي`, tone: ['#fdeceb', '#b42318'] }),
+      kpi({ ic: 'wallet', label: `إجمالي الإيرادات (${cur})`, value: fmtNum(rev), unit: 'ر.س',
+        foot: nz(S.unpriced) ? `${fmtNum(S.unpriced)} طلب بانتظار التسعير` : monthDelta(rev, S.revenue_prev, prv), footTone: nz(S.unpriced) ? 'warn' : '' }),
+      hasFin ? kpi({ ic: 'trendUp', label: 'صافي الأرباح', value: fmtNum(Math.round(net * 100) / 100), unit: 'ر.س',
+        foot: rev > 0 ? `<bdi dir="ltr">${Math.round((net / rev) * 1000) / 10}%</bdi> هامش` : 'ما فيه إيرادات هذا الشهر', footTone: net < 0 ? 'down' : rev > 0 ? 'up' : '' }) : '',
+      hasFin ? kpi({ ic: 'receipt', label: `إجمالي المصروفات (${cur})`, value: fmtNum(exp), unit: 'ر.س',
+        foot: exp || nz(S.expenses_prev) ? monthDelta(exp, S.expenses_prev, prv, true) : 'ما فيه مصروفات مسجلة' }) : '',
+      kpi({ ic: 'users', label: 'عدد العملاء', value: fmtNum(S.customers), foot: `<bdi dir="ltr">+${fmtNum(S.customers_new)}</bdi> هذا الشهر`, footTone: nz(S.customers_new) ? 'up' : '' }),
+      kpi({ ic: 'cart', label: `عدد الطلبات (${cur})`, value: fmtNum(S.orders), foot: monthDelta(S.orders, S.orders_prev, prv) }),
+      kpi({ ic: 'clock', label: 'الطلبات قيد التنفيذ', value: fmtNum(S.in_progress) }),
+      kpi({ ic: 'alert', label: 'الطلبات المتأخرة', value: fmtNum(S.late), foot: nz(S.late) ? 'تحتاج متابعة' : 'ما فيه متأخر', footTone: nz(S.late) ? 'down' : 'up' }),
+      kpi({ ic: 'washer', label: 'المغاسل النشطة', value: fmtNum(S.laundries), foot: `${fmtNum(l.branches)} فرع · ${fmtNum(l.drivers)} مندوب` }),
     ].join('');
 
     const statusItems = STATUS_ORDER.filter(s => nz(d.status[s]) > 0)
@@ -167,7 +176,7 @@ Pages.overview = {
         </div>
       </div>
       <div class="a-row r-2">
-        ${cardHTML({ title: 'قمع الرصد الميداني', ic: 'target', sub: 'وين وصلت المغاسل المرصودة', body: `<div class="funnel">${funnel}</div>` })}
+        ${cardHTML({ title: 'البحث الميداني', ic: 'target', body: `<div class="funnel">${funnel}</div>` })}
         ${cardHTML({ title: 'الرصد اليومي', ic: 'chart', sub: period, body: `<div class="chart-box sm"><canvas id="cvLeads" role="img" aria-label="المغاسل المرصودة يوميًا"></canvas></div>` })}
       </div>
       <div class="a-row">

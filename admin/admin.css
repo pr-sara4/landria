@@ -37,21 +37,20 @@
 /* ---------- مؤشرات (KPI) ---------- */
 .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .kpi {
-  position: relative; overflow: hidden;
-  display: flex; flex-direction: column; gap: 4px;
-  padding: 16px 18px 14px;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 16px 18px;
   border: 1px solid var(--line); border-radius: var(--radius);
   background: #fff; box-shadow: var(--shadow);
-  min-height: 132px;
+  min-height: 116px;
 }
-.kpi-top { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 13.5px; font-weight: 500; }
-.kpi-ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--blue-50); color: var(--blue-700); }
-.kpi-ic .i { width: 17px; height: 17px; }
-.kpi-val { font-size: 29px; font-weight: 700; line-height: 1.2; margin-top: 4px; }
-.kpi-val small { font-size: 14px; font-weight: 500; color: var(--ink-3); margin-inline-start: 4px; }
-.kpi-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-3); margin-top: auto; padding-top: 4px; }
-.kpi .spark { position: absolute; inset-inline-end: 14px; top: 14px; width: 84px; height: 30px; opacity: .95; }
-.kpi.has-spark .kpi-foot { padding-inline-end: 0; }
+.kpi-top { display: flex; align-items: center; gap: 9px; color: var(--ink-2); font-size: 13.5px; font-weight: 500; }
+.kpi-top .i { width: 18px; height: 18px; color: var(--blue-700); }
+.kpi-val { font-size: 28px; font-weight: 700; line-height: 1.25; margin-top: 2px; }
+.kpi-val small { font-size: 15px; font-weight: 600; color: var(--ink); margin-inline-start: 6px; }
+.kpi-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--ink-3); margin-top: auto; }
+.kpi-foot .f-up { color: var(--good-text); font-weight: 600; }
+.kpi-foot .f-down { color: var(--bad-text); font-weight: 600; }
+.kpi-foot .f-warn { color: #a35b00; font-weight: 600; }
 .delta { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 99px; font-size: 12px; font-weight: 600; background: #edf0f5; color: var(--ink-2); }
 .delta .i { width: 13px; height: 13px; }
 .delta.up { background: #e6f6e6; color: var(--good-text); }
@@ -231,9 +230,8 @@
 @media (max-width: 640px) {
   .a-title h1 { font-size: 21px; }
   .kpi-grid { gap: 10px; }
-  .kpi { padding: 13px; min-height: 118px; }
+  .kpi { padding: 13px; min-height: 108px; }
   .kpi-val { font-size: 23px; }
-  .kpi .spark { width: 64px; }
   .heat { grid-template-columns: 40px repeat(24, minmax(0, 1fr)); gap: 2px; font-size: 10px; }
   .heat .h-hr:not(.show) { visibility: hidden; }
   .toolbar .search-box, .toolbar .input { width: 100%; }

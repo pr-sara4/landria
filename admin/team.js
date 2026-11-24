@@ -398,3 +398,108 @@ Pages.finance = {
     });
   },
 };
+
+/* ============ المصروفات ============ */
+const EXP_CAT = { salaries: 'رواتب', marketing: 'تسويق وإعلانات', rent: 'إيجار', transport: 'نقل ومناديب', tech: 'تقنية واشتراكات', other: 'أخرى' };
+
+Pages.expenses = {
+  icon: 'receipt',
+  group: 'المالية',
+  title: () => 'المصروفات',
+  sub: () => 'مصروفات لاندريا الشهرية، وتدخل في حساب صافي الأرباح',
+  allowed: () => has('finance'),
+  rows: [],
+  month: '',
+
+  async show(el) {
+    this.el = el;
+    el.innerHTML = skeleton(2);
+    await this.load();
+    this.draw();
+  },
+  async load() {
+    const { data, error } = await db.from('expenses').select('*').order('spent_on', { ascending: false }).order('id', { ascending: false }).limit(2000);
+    if (error) throw error;
+    this.rows = data.map(r => ({ ...r, amount: Number(r.amount) }));
+  },
+  draw() {
+    const all = this.rows;
+    const mk = d => String(d).slice(0, 7);
+    const nowKey = mk(todayStr());
+    const prevKey = mk(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15).toISOString());
+    const months = [...new Set([nowKey, ...all.map(r => mk(r.spent_on))])].sort().reverse();
+    if (!this.month || !months.includes(this.month)) this.month = nowKey;
+    const rows = all.filter(r => mk(r.spent_on) === this.month);
+    const total = a => a.reduce((s, r) => s + r.amount, 0);
+    const cur = total(rows), prev = total(all.filter(r => mk(r.spent_on) === prevKey));
+    const byCat = Object.keys(EXP_CAT).map(k => ({ name: EXP_CAT[k], n: Math.round(total(rows.filter(r => r.category === k))) })).filter(x => x.n > 0).sort((x, y) => y.n - x.n);
+    const mName = key => fmtMonthKey(key + '-01');
+    const kpis = [
+      kpi({ ic: 'receipt', label: `مصروفات ${mName(this.month)}`, value: fmtNum(cur), unit: 'ر.س', foot: this.month === nowKey ? monthDelta(cur, prev, MONTH_AR[Number(prevKey.slice(5)) - 1], true) : '' }),
+      kpi({ ic: 'layers', label: 'عدد القيود', value: fmtNum(rows.length) }),
+      kpi({ ic: 'tag', label: 'أكبر بند', value: byCat[0] ? esc(byCat[0].name) : '—', foot: byCat[0] ? fmtMoney(byCat[0].n) : '' }),
+    ].join('');
+    const body = rows.map(r => `<tr>
+      <td data-label="التاريخ" class="h-date">${fmtDay(r.spent_on)}</td>
+      <td><span class="tag">${esc(EXP_CAT[r.category] || r.category)}</span></td>
+      <td data-label="المبلغ" class="num">${fmtMoney(r.amount)}</td>
+      <td data-label="ملاحظة">${esc(r.note || '—')}</td>
+      <td><button type="button" class="icon-btn" data-del="${r.id}" title="حذف" aria-label="حذف">${icon('trash')}</button></td></tr>`).join('');
+
+    this.el.innerHTML = `
+      <div class="kpi-grid c3">${kpis}</div>
+      <div class="a-row r-21">
+        <section class="card a-card"><header class="card-head"><div><h3>${icon('receipt')}قيود ${esc(mName(this.month))}</h3></div>
+          <div class="card-tools"><select class="input" id="exMonth" style="width:auto;padding:7px 10px">${months.map(m => `<option value="${m}"${m === this.month ? ' selected' : ''}>${esc(mName(m))}</option>`).join('')}</select></div></header>
+          <div class="card-body">
+            ${rows.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>التاريخ</th><th>البند</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`
+              : emptyHTML('receipt', 'ما فيه مصروفات مسجلة', 'أضف أول مصروف من النموذج')}
+          </div></section>
+        <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+          <section class="card a-card"><header class="card-head"><div><h3>${icon('plus')}إضافة مصروف</h3></div></header>
+            <div class="card-body"><form id="formExp" novalidate class="set-grid" style="grid-template-columns:minmax(0,1fr)">
+              <label class="field"><span>التاريخ</span><input class="input" type="date" name="date" dir="ltr" value="${todayStr()}"></label>
+              <label class="field"><span>البند</span><select class="input" name="cat">${Object.entries(EXP_CAT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+              <label class="field"><span>المبلغ (ر.س)</span><input class="input" name="amount" dir="ltr" inputmode="decimal" placeholder="0"></label>
+              <label class="field"><span>ملاحظة <span class="field-hint">اختياري</span></span><input class="input" name="note" maxlength="200"></label>
+              <p class="form-error" id="exErr" hidden></p>
+              <div><button class="btn btn-primary" type="submit">${icon('check')}حفظ المصروف</button></div>
+            </form></div></section>
+          ${cardHTML({ title: 'المصروفات حسب البند', ic: 'chart', sub: mName(this.month), body: rank(byCat, { unit: 'ر.س', emptyText: 'ما فيه مصروفات في هذا الشهر' }) })}
+        </div>
+      </div>`;
+
+    $('#exMonth', this.el).onchange = e => { this.month = e.target.value; this.draw(); };
+    $('#formExp', this.el).onsubmit = async e => {
+      e.preventDefault();
+      const f = e.target.elements, err = $('#exErr', this.el);
+      const amount = toPrice(f.amount.value);
+      if (!f.date.value) { err.textContent = 'اختر التاريخ'; err.hidden = false; return; }
+      if (!(amount > 0 && amount <= 100000000)) { err.textContent = 'اكتب مبلغ صحيح أكبر من صفر'; err.hidden = false; return; }
+      err.hidden = true;
+      await busy(e.submitter, async () => {
+        try {
+          const { error } = await db.from('expenses').insert({ spent_on: f.date.value, category: f.cat.value, amount, note: f.note.value.trim() || null, created_by: me.id });
+          if (error) throw error;
+          toast('تم حفظ المصروف ✓');
+          this.month = mk(f.date.value);
+          await this.load(); this.draw();
+        } catch (ex) { err.textContent = errText(ex); err.hidden = false; }
+      });
+    };
+    $$('[data-del]', this.el).forEach(b => {
+      b.onclick = async () => {
+        const r = this.rows.find(x => x.id === Number(b.dataset.del));
+        const ok = await confirmAsk('حذف المصروف؟', `${EXP_CAT[r.category]} — ${fmtMoney(r.amount)}`, 'حذف');
+        if (!ok) return;
+        await busy(b, async () => {
+          try {
+            const { error } = await db.from('expenses').delete().eq('id', r.id);
+            if (error) throw error;
+            toast('تم الحذف'); await this.load(); this.draw();
+          } catch (ex) { toast(errText(ex)); }
+        });
+      };
+    });
+  },
+};
