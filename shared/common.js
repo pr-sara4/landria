@@ -165,6 +165,8 @@ const ICONS = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   branches: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5v4M12 11.5l-6 4M12 11.5l6 4"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  wallet: '<path d="M4 7h15a1 1 0 0 1 1 1v11H5a1 1 0 0 1-1-1z"/><path d="M4 7V6a2 2 0 0 1 2-2h11v3"/><circle cx="16" cy="13.5" r="1.2"/>',
 };
 function icon(name) {
   return `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -285,6 +287,7 @@ const ERRORS = {
   BAD_LINES: 'اكتب عدد القطع لنوع واحد على الأقل',
   BAD_BRANCH: 'اختر الفرع اللي بيستلم منه المندوب',
   OUTDATED: 'الصفحة قديمة. حدّث الصفحة وحاول مرة ثانية',
+  PROFILE_INCOMPLETE: 'كمّلوا بيانات المنشأة أول من «معلومات المنشأة»',
 };
 function errCode(e) {
   const m = String(e?.message || e || '');

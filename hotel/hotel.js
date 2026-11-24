@@ -6,7 +6,7 @@
 
 const db = makeClient('hotel');
 const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant'];
-const PAGES = ['home', 'orders', 'new', 'facility', 'branches'];
+const PAGES = ['home', 'orders', 'new', 'invoices', 'facility', 'branches'];
 
 let me = null;
 let facility = null;    // بيانات المنشأة
@@ -169,18 +169,16 @@ function renderHome() {
   $('#stDelivering').textContent = count(['out']);
   $('#navActive').textContent = active.length;
 
-  // تذكير بإكمال البيانات
-  const needFacility = !facilityComplete(facility, true);
-  const needBranch = !branches.length;
-  const notice = $('#setupNotice');
-  notice.hidden = !needFacility && !needBranch;
-  if (!notice.hidden) {
-    notice.innerHTML = `
-      <p>${[needBranch ? '<b>أضيفوا فرع واحد على الأقل</b> عشان تقدرون تطلبون' : '', needFacility ? 'كمّلوا معلومات المنشأة' : '']
-        .filter(Boolean).join('، و')}.</p>
-      ${needFacility ? `<a class="btn btn-light btn-sm" href="#facility">${icon('building')}معلومات المنشأة</a>` : ''}
-      ${needBranch ? `<a class="btn btn-primary btn-sm" href="#branches">${icon('plus')}إضافة فرع</a>` : ''}`;
-  }
+  // المستحق (من الفواتير)
+  const s = invoiceSummary();
+  $('#homeDue').innerHTML = `
+    <span class="h-due-icon">${icon('wallet')}</span>
+    <span class="h-due-body">
+      <small>المستحق عليكم</small>
+      <b>${s.dueKnown || !s.duePending ? fmtMoney(s.due) : 'بانتظار التسعير'}</b>
+      <small>${ordersText(s.dueOrders)} غير مسددة${s.duePending && s.dueKnown ? ` · ${s.duePending} بانتظار التسعير` : ''}</small>
+    </span>
+    <span class="link-btn">الفواتير ‹</span>`;
 
   const recent = [...active, ...past.filter(o => !o.cancelledAt)].sort((a, b) => b.id - a.id).slice(0, 5);
   $('#recentOrders').innerHTML = ordersTable(recent, 'ما عندكم طلبات بعد');
@@ -201,8 +199,160 @@ function renderOrders() {
 function renderAll() {
   renderHeader();
   renderHome();
+  renderSetup();
   if (currentPage() === 'orders') renderOrders();
+  if (currentPage() === 'invoices') renderInvoices();
   if ($('#dlgOrder').open && openOrderId) renderOrderDetails();
+}
+
+/* ============ الفواتير ============ */
+
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const monthKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+const monthName = key => { const [y, m] = key.split('-'); return `${MONTHS[Number(m) - 1]} ${y}`; };
+
+let delivered = [];          // كل الطلبات اللي انسلمت (للفواتير)
+let paidMonths = new Set();  // الشهور المسددة (تتسجل من داشبورد لاندريا)
+
+async function loadInvoices() {
+  const [o, p] = await Promise.all([
+    db.from('orders').select('id,delivered_at,items,amount,urgent,lines,branch_name,requested_at')
+      .not('delivered_at', 'is', null).order('delivered_at', { ascending: false }).limit(1000),
+    db.from('invoice_payments').select('month'),
+  ]);
+  if (o.error) throw o.error;
+  delivered = o.data.map(r => ({
+    id: r.id, deliveredAt: Date.parse(r.delivered_at), items: r.items, urgent: r.urgent,
+    amount: r.amount == null ? null : Number(r.amount), lines: r.lines, branchName: r.branch_name || '',
+  }));
+  paidMonths = new Set((p.data || []).map(x => String(x.month).slice(0, 7)));
+}
+
+// فاتورة لكل شهر: الطلبات اللي انسلمت فيه
+function invoicesByMonth() {
+  const map = new Map();
+  for (const o of delivered) {
+    const k = monthKey(o.deliveredAt);
+    if (!map.has(k)) map.set(k, { key: k, orders: [], items: 0, amount: 0, pending: 0 });
+    const m = map.get(k);
+    m.orders.push(o);
+    m.items += o.items;
+    if (o.amount == null) m.pending++; else m.amount += o.amount;
+  }
+  return [...map.values()].sort((a, b) => b.key.localeCompare(a.key))
+    .map(m => ({ ...m, paid: paidMonths.has(m.key) }));
+}
+
+function invoiceSummary() {
+  const months = invoicesByMonth();
+  const unpaid = months.filter(m => !m.paid);
+  const thisMonth = months.find(m => m.key === monthKey(Date.now()));
+  return {
+    due: unpaid.reduce((s, m) => s + m.amount, 0),
+    dueKnown: unpaid.some(m => m.orders.length > m.pending),
+    duePending: unpaid.reduce((s, m) => s + m.pending, 0),
+    dueOrders: unpaid.reduce((s, m) => s + m.orders.length, 0),
+    monthOrders: thisMonth ? thisMonth.orders.length : 0,
+    monthAmount: thisMonth ? thisMonth.amount : 0,
+    totalOrders: delivered.length,
+    months,
+  };
+}
+
+const amountText = m => (m.pending && !(m.orders.length > m.pending) ? 'بانتظار التسعير'
+  : `${fmtMoney(m.amount)}${m.pending ? ` + ${m.pending} بانتظار التسعير` : ''}`);
+
+function renderInvoices() {
+  const s = invoiceSummary();
+  const card = (ic, tone, label, value) => `<div class="h-tile ${tone}"><span>${icon(ic)}</span><b>${value}</b><span>${label}</span></div>`;
+  $('#invSummary').innerHTML = `
+    ${card('wallet', 'amber', 'المستحق عليكم', s.dueKnown || !s.duePending ? fmtMoney(s.due) : 'بانتظار التسعير')}
+    ${card('cart', 'blue', 'طلبات غير مسددة', s.dueOrders)}
+    ${card('receipt', 'purple', `طلبات ${MONTHS[new Date().getMonth()]}`, s.monthOrders)}
+    ${card('checkCircle', 'green', 'كل الطلبات المكتملة', s.totalOrders)}`;
+
+  $('#invTable').innerHTML = s.months.length ? `
+    <div class="table-wrap"><table class="table h-table">
+      <thead><tr><th>الشهر</th><th>عدد الطلبات</th><th>القطع</th><th>المبلغ</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
+      <tbody>${s.months.map(m => `
+        <tr data-month="${m.key}">
+          <td class="h-id">${monthName(m.key)}</td>
+          <td data-label="عدد الطلبات">${m.orders.length}</td>
+          <td data-label="القطع">${m.items}</td>
+          <td data-label="المبلغ">${amountText(m)}</td>
+          <td>${m.paid ? `<span class="badge done">${icon('checkCircle')}مسددة</span>` : `<span class="badge wait">${icon('clock')}غير مسددة</span>`}</td>
+          <td><button type="button" class="btn-details" data-month-open>عرض الطلبات${icon('chevron')}</button></td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>` : `
+    <div class="empty">
+      <div class="empty-icon">${icon('receipt')}</div>
+      <h3>ما فيه فواتير بعد</h3>
+      <p>الفاتورة تطلع لما ينسلم لكم أول طلب.</p>
+    </div>`;
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-month-open]');
+  if (!b) return;
+  const m = invoicesByMonth().find(x => x.key === b.closest('[data-month]').dataset.month);
+  if (!m) return;
+  openOrderId = null;
+  $('#orderDetails').innerHTML = `
+    <header class="dlg-head">
+      <h2>فاتورة ${monthName(m.key)}</h2>
+      <p>${ordersText(m.orders.length)} · ${piecesText(m.items)} · ${amountText(m)}</p>
+    </header>
+    <div class="od-lines table-wrap"><table class="table">
+      <thead><tr><th>الطلب</th><th>تاريخ التسليم</th><th>الفرع</th><th>القطع</th><th>المبلغ</th></tr></thead>
+      <tbody>${m.orders.map(o => `
+        <tr>
+          <td>#${o.id}${urgentTag(o)}</td>
+          <td>${fmtDateTime(o.deliveredAt)}</td>
+          <td>${esc(o.branchName || '—')}</td>
+          <td>${o.items}</td>
+          <td>${o.amount != null ? fmtMoney(o.amount) : 'بانتظار التسعير'}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>
+    <footer class="dlg-foot"><button type="button" class="btn btn-primary" data-close>إغلاق</button></footer>`;
+  $('#dlgOrder').showModal();
+});
+
+/* ============ إكمال البيانات (شرط قبل استخدام البوابة) ============ */
+
+const setupDone = () => facilityComplete(facility, true) && branches.length > 0;
+const SETUP_PAGES = ['facility', 'branches'];
+
+function renderSetup() {
+  const done = setupDone();
+  document.body.classList.toggle('setup-mode', !done);
+  const fOk = facilityComplete(facility, true);
+  const bOk = branches.length > 0;
+  $$('[data-setup]').forEach(el => {
+    el.hidden = done;
+    if (done) return;
+    el.innerHTML = `
+      <div>
+        <b>أهلاً فيكم في لاندريا 👋</b>
+        <p>قبل ما تبدأون الطلب، كمّلوا بيانات المنشأة كاملة وأضيفوا فرع واحد على الأقل.</p>
+      </div>
+      <ol class="setup-steps">
+        <li class="${fOk ? 'ok' : ''}"><a href="#facility">${icon(fOk ? 'checkCircle' : 'building')}معلومات المنشأة</a></li>
+        <li class="${bOk ? 'ok' : ''}"><a href="#branches">${icon(bOk ? 'checkCircle' : 'pin')}الفروع</a></li>
+      </ol>`;
+  });
+}
+
+// لما تكتمل البيانات أول مرة: نفتح البوابة
+function afterSetupChange(wasDone) {
+  renderAll();
+  if (!wasDone && setupDone()) {
+    toast('اكتملت بياناتكم ✓ تقدرون تطلبون الحين');
+    location.hash = '#home';
+  } else if (!setupDone() && currentPage() === 'facility' && facilityComplete(facility, true)) {
+    location.hash = '#branches';
+  }
 }
 
 $('#ordersFilter').addEventListener('click', e => {
@@ -389,23 +539,29 @@ function currentPage() {
 }
 
 function route() {
-  const page = currentPage();
+  let page = currentPage();
+  // ما يقدر يستخدم البوابة لين يكمّل كل البيانات ويضيف فرع
+  if (!setupDone() && !SETUP_PAGES.includes(page)) {
+    page = facilityComplete(facility, true) ? 'branches' : 'facility';
+    if (location.hash !== `#${page}`) { location.hash = `#${page}`; return; }
+  }
   PAGES.forEach(p => { $(`#page-${p}`).hidden = p !== page; });
   $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
   if (page === 'orders') renderOrders();
+  if (page === 'invoices') renderInvoices();
   if (page === 'new') renderNewForm();
   if (page === 'facility' && !mounted.facility) {
     mounted.facility = true;
     renderFacilityForm($('#facilityForm'), {
       db, me, types: HOTEL_TYPES,
-      onSaved: f => { facility = f; renderAll(); },
+      onSaved: f => { const was = setupDone(); facility = f; afterSetupChange(was); },
     });
   }
   if (page === 'branches' && !mounted.branches) {
     mounted.branches = true;
     renderBranches($('#branchesBox'), {
       db,
-      onChange: list => { branches = list; renderAll(); },
+      onChange: list => { const was = setupDone(); branches = list; afterSetupChange(was); },
     });
   }
   window.scrollTo(0, 0);
@@ -429,16 +585,14 @@ startApp({
   onReady: async profile => {
     me = profile;
     try {
-      await Promise.all([loadSetup(), loadOrders()]);
+      await Promise.all([loadSetup(), loadOrders(), loadInvoices()]);
     } catch (e) {
       toast(errText(e));
     }
     renderAll();
     window.addEventListener('hashchange', route);
-    // أول دخول بدون فروع: نوديهم يكمّلون البيانات
-    if (!location.hash && !branches.length) location.hash = facilityComplete(facility, true) ? '#branches' : '#facility';
-    route();
-    watchChanges(db, async () => { await loadOrders(); renderAll(); }, setConn);
+    route();   // لو البيانات ناقصة يوديهم لصفحة المنشأة أو الفروع
+    watchChanges(db, async () => { await Promise.all([loadOrders(), loadInvoices()]); renderAll(); }, setConn);
     setInterval(() => { if (!document.querySelector('dialog[open]')) renderAll(); }, 30 * 1000);
   },
 });

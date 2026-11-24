@@ -28,7 +28,8 @@ async function loadBranches(db) {
 // هل البيانات الأساسية مكتملة؟
 function facilityComplete(f, withType) {
   if (!f) return false;
-  const need = ['brand_name', 'cr_name', 'cr_number', 'manager_name', 'manager_phone', 'contact_name', 'contact_phone', 'contact_title'];
+  const need = ['brand_name', 'cr_name', 'cr_number', 'vat_number', 'manager_name', 'manager_phone', 'manager_email',
+    'contact_name', 'contact_phone', 'contact_email', 'contact_title'];
   if (withType) need.push('facility_type');
   return need.every(k => f[k] && String(f[k]).trim());
 }
@@ -50,7 +51,7 @@ function renderFacilityForm(container, { db, me, types, onSaved }) {
         ${field(`${prefix}_name`, 'الاسم', { req: true })}
         ${withJob ? field('contact_title', 'المسمى الوظيفي', { req: true, ph: 'مثال: مدير العمليات' }) : ''}
         ${field(`${prefix}_phone`, 'رقم الجوال', { req: true, ltr: true, mode: 'tel', max: 20, ph: '05xxxxxxxx' })}
-        ${field(`${prefix}_email`, 'الإيميل', { ltr: true, mode: 'email', max: 150, ph: 'name@company.com' })}
+        ${field(`${prefix}_email`, 'الإيميل', { req: true, ltr: true, mode: 'email', max: 150, ph: 'name@company.com' })}
       </div>
     </fieldset>`;
 
@@ -70,7 +71,7 @@ function renderFacilityForm(container, { db, me, types, onSaved }) {
             ${field('brand_name', 'اسم العلامة التجارية', { req: true, max: 120 })}
             ${field('cr_name', 'اسم السجل التجاري', { req: true, max: 150 })}
             ${field('cr_number', 'رقم السجل التجاري', { req: true, ltr: true, mode: 'numeric', max: 10, hint: '10 أرقام' })}
-            ${field('vat_number', 'الرقم الضريبي', { ltr: true, mode: 'numeric', max: 15, hint: '15 رقم' })}
+            ${field('vat_number', 'الرقم الضريبي', { req: true, ltr: true, mode: 'numeric', max: 15, hint: '15 رقم' })}
           </div>
         </div>
       </section>
@@ -128,12 +129,12 @@ function renderFacilityForm(container, { db, me, types, onSaved }) {
     if (types && !row.facility_type) return bad('اختر نوع المنشأة.');
     if (!row.brand_name || !row.cr_name) return bad('اكتب اسم العلامة التجارية واسم السجل التجاري.');
     if (!/^\d{10}$/.test(row.cr_number)) return bad('رقم السجل التجاري لازم يكون 10 أرقام.');
-    if (row.vat_number && !/^3\d{13}3$/.test(row.vat_number)) return bad('الرقم الضريبي 15 رقم، يبدأ وينتهي بـ 3.');
+    if (!/^3\d{13}3$/.test(row.vat_number)) return bad('الرقم الضريبي 15 رقم، يبدأ وينتهي بـ 3.');
     if (!row.manager_name || !row.contact_name || !row.contact_title) return bad('اكتب اسم المدير المفوض، واسم الشخص المسؤول ومسماه الوظيفي.');
     const phoneOk = p => /^(05\d{8}|\+?9665\d{8})$/.test(p);
     if (!phoneOk(row.manager_phone) || !phoneOk(row.contact_phone)) return bad('رقم الجوال لازم يكون مثل 05xxxxxxxx.');
-    const mailOk = m => !m || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m);
-    if (!mailOk(row.manager_email) || !mailOk(row.contact_email)) return bad('الإيميل غير صحيح.');
+    const mailOk = m => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m);
+    if (!mailOk(row.manager_email) || !mailOk(row.contact_email)) return bad('اكتب إيميل صحيح للمدير المفوض وللشخص المسؤول.');
     for (const k of Object.keys(row)) if (row[k] === '') row[k] = null;
     err.hidden = true;
 

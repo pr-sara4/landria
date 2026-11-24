@@ -28,6 +28,7 @@
         <a href="#home" data-page="home" data-icon="home">الرئيسية</a>
         <a href="#orders" data-page="orders" data-icon="cart">طلبات الغسيل <span class="nav-badge" id="navActive">0</span></a>
         <a href="#new" data-page="new" data-icon="plusCircle">طلب جديد</a>
+        <a href="#invoices" data-page="invoices" data-icon="receipt">الفواتير</a>
         <a href="#facility" data-page="facility" data-icon="building">معلومات المنشأة</a>
         <a href="#branches" data-page="branches" data-icon="branches">إدارة الفروع</a>
       </nav>
@@ -61,15 +62,17 @@
 
       <!-- ============ الرئيسية ============ -->
       <section class="page" id="page-home" hidden>
-        <div class="h-notice" id="setupNotice" hidden></div>
         <div class="h-tiles">
           <div class="h-tile green"><span data-icon="checkCircle"></span><b id="stTotal">0</b><span>إجمالي الطلبات</span></div>
           <div class="h-tile amber"><span data-icon="clock"></span><b id="stWaiting">0</b><span>بانتظار الاستلام</span></div>
           <div class="h-tile blue"><span data-icon="refresh"></span><b id="stProcessing">0</b><span>قيد المعالجة</span></div>
           <div class="h-tile purple"><span data-icon="truck"></span><b id="stDelivering">0</b><span>قيد التوصيل</span></div>
         </div>
-        <div class="card h-actionbar">
-          <a class="btn btn-primary" href="#new" data-icon="plusCircle">إنشاء طلب غسيل جديد</a>
+        <div class="h-row">
+          <div class="card h-actionbar">
+            <a class="btn btn-primary" href="#new" data-icon="plusCircle">إنشاء طلب غسيل جديد</a>
+          </div>
+          <a class="card h-due" href="#invoices" id="homeDue"></a>
         </div>
         <section class="card h-section">
           <header class="card-head">
@@ -149,6 +152,21 @@
         </form>
       </section>
 
+      <!-- ============ الفواتير ============ -->
+      <section class="page" id="page-invoices" hidden>
+        <header class="page-head">
+          <div>
+            <h1>الفواتير</h1>
+            <p class="page-sub">فاتورة لكل شهر، فيها الطلبات اللي انسلمت لكم خلال الشهر.</p>
+          </div>
+        </header>
+        <div class="inv-sum" id="invSummary"></div>
+        <section class="card h-section">
+          <header class="card-head"><div><h3><span data-icon="receipt"></span>الفواتير الشهرية</h3></div></header>
+          <div class="card-body flush" id="invTable"></div>
+        </section>
+      </section>
+
       <!-- ============ معلومات المنشأة ============ -->
       <section class="page" id="page-facility" hidden>
         <header class="page-head">
@@ -157,6 +175,7 @@
             <p class="page-sub">بيانات منشأتكم. ما يشوفها غيركم.</p>
           </div>
         </header>
+        <div class="setup-bar" data-setup></div>
         <div id="facilityForm"></div>
       </section>
 
@@ -168,6 +187,7 @@
             <p class="page-sub">كل فرع بموقعه على الخريطة، عشان يعرف المندوب وين يروح.</p>
           </div>
         </header>
+        <div class="setup-bar" data-setup></div>
         <div id="branchesBox"></div>
       </section>
     </main>

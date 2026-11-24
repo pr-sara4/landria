@@ -844,6 +844,49 @@ tr.row-off td { color: var(--ink-3); }
 .order-card.is-urgent { border-color: #f3b4ae; }
 .oc-lines { margin-top: 6px; color: var(--ink-2); font-size: 12.5px; }
 
+/* المستحق في الرئيسية + الفواتير */
+.h-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; margin-top: 16px; }
+.h-row .h-actionbar { margin-top: 0; align-items: center; }
+.h-due {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 18px;
+  color: inherit; text-decoration: none;
+}
+.h-due:hover { border-color: var(--blue-300); }
+.h-due-icon {
+  width: 46px; height: 46px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 12px;
+  background: var(--t-amber-bg); color: var(--t-amber);
+}
+.h-due-icon .i { width: 24px; height: 24px; }
+.h-due-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.h-due-body b { font-size: 22px; line-height: 1.3; }
+.h-due-body small { color: var(--ink-3); font-size: 12.5px; }
+.inv-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.inv-sum .h-tile b { font-size: 24px; }
+
+/* وضع إكمال البيانات: القائمة فيها المنشأة والفروع بس */
+.setup-mode .nav a:not([data-page="facility"]):not([data-page="branches"]) { display: none; }
+.setup-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+  margin-bottom: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--blue-200); border-radius: 14px;
+  background: var(--blue-50); color: var(--blue-900);
+}
+.setup-bar p { margin: 2px 0 0; color: var(--ink-2); }
+.setup-steps { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.setup-steps a {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--line-strong); border-radius: 99px;
+  background: #fff; color: var(--ink-2);
+  font-size: 13.5px; font-weight: 600; text-decoration: none;
+}
+.setup-steps .i { width: 16px; height: 16px; }
+.setup-steps li.ok a { border-color: var(--t-green); color: var(--t-green); background: var(--t-green-bg); }
+
 /* جدول الطلبات */
 .h-table td { white-space: normal; }
 .h-table .h-items { max-width: 280px; color: var(--ink-2); }
@@ -956,7 +999,8 @@ tr.row-off td { color: var(--ink-3); }
   .copy-row { flex-wrap: wrap; }
   .copy-row .lbl { width: 100%; }
   .line-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .h-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .h-tiles, .inv-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .h-row { grid-template-columns: minmax(0, 1fr); }
   .h-tile { padding: 14px; }
   .h-tile b { font-size: 24px; }
   .h-user small { display: none; }
