@@ -112,11 +112,11 @@
         </header>
         <form id="formNew" class="no-form" novalidate>
           <section class="card">
-            <header class="card-head"><div><h3>1. الفرع</h3><p>المندوب يستلم من هذا الفرع.</p></div></header>
+            <header class="card-head"><div><h3><span class="step-no">1</span>الفرع</h3><p>المندوب يستلم من هذا الفرع.</p></div></header>
             <div class="card-body" id="noBranch"></div>
           </section>
           <section class="card">
-            <header class="card-head"><div><h3>2. نوع الخدمة</h3></div></header>
+            <header class="card-head"><div><h3><span class="step-no">2</span>نوع الخدمة</h3></div></header>
             <div class="card-body">
               <div class="svc-opts">
                 <label class="svc-opt">
@@ -133,15 +133,17 @@
             </div>
           </section>
           <section class="card">
-            <header class="card-head"><div><h3>3. أنواع القطع والكميات</h3><p>اختاروا أنواع القطع اللي بترسلونها، واكتبوا عدد كل نوع.</p></div></header>
+            <header class="card-head">
+              <div><h3><span class="step-no">3</span>أنواع القطع والكميات</h3><p>حددوا عدد القطع من كل نوع:</p></div>
+              <span class="hint-pill"><span data-icon="bulb"></span>تقدرون تكتبون العدد مباشرة</span>
+            </header>
             <div class="card-body">
-              <div class="type-chips" id="noTypes" role="group" aria-label="أنواع القطع"></div>
-              <div class="sel-list" id="noItems"></div>
-              <div class="no-total"><span>المجموع</span><b id="noTotal">0 قطعة</b></div>
+              <div class="item-grid" id="noItems" role="group" aria-label="أنواع القطع والكميات"></div>
+              <div class="no-total"><span data-icon="clipboardCheck"></span><span>إجمالي القطع: <b id="noTotal">0 قطعة</b></span></div>
             </div>
           </section>
           <section class="card">
-            <header class="card-head"><div><h3>4. ملاحظات <span class="field-hint">اختياري</span></h3></div></header>
+            <header class="card-head"><div><h3><span class="step-no">4</span>ملاحظات <span class="field-hint">(اختياري)</span></h3></div></header>
             <div class="card-body">
               <textarea name="notes" class="input" rows="2" maxlength="500" aria-label="ملاحظات" placeholder="مثال: الغسيل عند مكتب الاستقبال، الدخول من البوابة الخلفية"></textarea>
             </div>

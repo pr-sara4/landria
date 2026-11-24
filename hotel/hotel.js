@@ -561,31 +561,56 @@ function renderNewForm() {
   renderTypes();
 }
 
-// أنواع القطع: يختارون الأنواع أول، وبعدها يكتبون عدد كل نوع
-const picked = new Map();   // id → العدد (نص كما انكتب)
+// أنواع القطع: كل الأنواع ظاهرة، ويحددون عدد كل نوع
+const qty = new Map();   // id → العدد (نص كما انكتب)
+
+// رسمة لكل نوع (حسب الاسم)، والافتراضي قميص
+const ITEM_ART = {
+  bed: '<path class="f" d="M5 23v-9a3 3 0 0 1 3-3h16a3 3 0 0 1 3 3v9z"/><rect x="8" y="13" width="7" height="4" rx="1.5"/><rect x="17" y="13" width="7" height="4" rx="1.5"/><path d="M5 19h22M5 23v3M27 23v3"/>',
+  pillow: '<path class="f" d="M7 9c3-1.6 15-1.6 18 0 1.7 3 1.7 11 0 14-3 1.6-15 1.6-18 0-1.7-3-1.7-11 0-14z"/><path d="M7 9 5 7M25 9l2-2M7 23l-2 2M25 23l2 2"/>',
+  towels: '<rect class="f" x="5" y="17" width="22" height="7" rx="3.5"/><rect class="f" x="7" y="9" width="20" height="7" rx="3.5"/><path d="M9 20.5h11M11 12.5h10"/>',
+  robe: '<path class="f" d="M11.5 4h9l6 5-3 5-2.5-1.2V28h-10V12.8L8.5 14l-3-5z"/><path d="m11.5 4 4.5 8 4.5-8M16 12v16M11 19h10"/>',
+  table: '<path class="f" d="M4 11l4-4h16l4 4v8l-3 2-3-2-3 2-3-2-3 2-3-2-3 2-3-2z"/><path d="M4 11h24M11 21v5M21 21v5"/>',
+  napkin: '<path class="f" d="M6 8h20v16H6z"/><path d="M6 8l20 16M16 8v6"/>',
+  curtain: '<path d="M4 5h24"/><path class="f" d="M6 5h7c0 7-1.5 15 1 21H7C5 20 6 10 6 5zM26 5h-7c0 7 1.5 15-1 21h7c2-6 1-16 1-21z"/><path d="M7.5 16h5M19.5 16h5"/>',
+  chair: '<path class="f" d="M10 4h12v11H10zM8 15h16v4H8z"/><path d="M9 19v9M23 19v9"/>',
+  shirt: '<path class="f" d="M11 4 5 7l-2 6 4 1.5V28h18V14.5l4-1.5-2-6-6-3a5 5 0 0 1-10 0z"/><path d="M16 9v19M13 6.5 16 9l3-2.5"/>',
+};
+function itemArt(name) {
+  const n = String(name || '');
+  const k = /أسر|سرير/.test(n) ? 'bed' : /مخد/.test(n) ? 'pillow' : /منشف|مناشف/.test(n) ? 'towels'
+    : /روب|برنس/.test(n) ? 'robe' : /طاول/.test(n) ? 'table' : /مناديل|منديل/.test(n) ? 'napkin'
+    : /ستار|ستائر/.test(n) ? 'curtain' : /كراس|كرسي/.test(n) ? 'chair' : 'shirt';
+  return `<svg class="art" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ITEM_ART[k]}</svg>`;
+}
 
 function renderTypes() {
-  $('#noTypes').innerHTML = types.map(t => `
-    <button type="button" class="type-chip${picked.has(t.id) ? ' on' : ''}" data-type="${t.id}" aria-pressed="${picked.has(t.id)}">
-      ${icon(picked.has(t.id) ? 'check' : 'plus')}${esc(t.name)}
-    </button>`).join('');
-  const rows = types.filter(t => picked.has(t.id));
-  $('#noItems').innerHTML = rows.length ? rows.map(t => `
-    <div class="sel-row" data-item="${t.id}">
-      <span class="sel-name">${esc(t.name)}</span>
-      <div class="stepper sm">
-        <button type="button" data-q="1" aria-label="زيادة ${esc(t.name)}">${icon('plus')}</button>
-        <input class="input" type="text" inputmode="numeric" dir="ltr" maxlength="4" value="${esc(picked.get(t.id))}" placeholder="العدد" aria-label="عدد ${esc(t.name)}">
-        <button type="button" data-q="-1" aria-label="إنقاص ${esc(t.name)}">${icon('minus')}</button>
+  $('#noItems').innerHTML = types.length ? types.map(t => {
+    const v = qty.get(t.id) || '';
+    return `
+    <div class="qty-card${toInt(v) > 0 ? ' on' : ''}" data-item="${t.id}">
+      <span class="qty-art">${itemArt(t.name)}</span>
+      <span class="qty-name">${esc(t.name)}</span>
+      <div class="qty-step">
+        <button type="button" class="qty-plus" data-q="1" aria-label="زيادة ${esc(t.name)}">${icon('plus')}</button>
+        <input class="input" type="text" inputmode="numeric" dir="ltr" maxlength="4" value="${esc(v)}" placeholder="0" aria-label="عدد ${esc(t.name)}">
+        <button type="button" class="qty-minus" data-q="-1" aria-label="إنقاص ${esc(t.name)}">${icon('minus')}</button>
       </div>
-      <button type="button" class="icon-btn" data-unpick title="شيل النوع" aria-label="شيل ${esc(t.name)}">${icon('x')}</button>
-    </div>`).join('')
-    : '<p class="muted-note">ما اخترتوا أي نوع. اضغطوا على الأنواع فوق.</p>';
+    </div>`;
+  }).join('') : '<p class="muted-note">ما فيه أنواع قطع بعد.</p>';
   updateTotal();
 }
 
+// الأنواع اللي انكتب لها عدد (الصفر ينشال)
 function readItems() {
-  return [...picked].map(([id, v]) => ({ item_id: id, qty: toInt(v) }));
+  const out = [];
+  for (const t of types) {
+    const raw = (qty.get(t.id) || '').trim();
+    if (!raw) continue;
+    const n = toInt(raw);
+    if (n !== 0) out.push({ item_id: t.id, qty: n });
+  }
+  return out;
 }
 
 function updateTotal() {
@@ -593,31 +618,30 @@ function updateTotal() {
   $('#noTotal').textContent = n ? piecesText(n) : '0 قطعة';
 }
 
-$('#noTypes').addEventListener('click', e => {
-  const b = e.target.closest('[data-type]');
-  if (!b) return;
-  const id = Number(b.dataset.type);
-  if (picked.has(id)) picked.delete(id); else picked.set(id, '');
-  renderTypes();
-  if (picked.has(id)) $(`#noItems [data-item="${id}"] input`)?.focus();
-});
+function setQty(card, v) {
+  qty.set(Number(card.dataset.item), v);
+  card.classList.toggle('on', toInt(v) > 0);
+  card.classList.remove('invalid');
+  $('#noItems').classList.remove('invalid');
+  $('#noError').hidden = true;
+  updateTotal();
+}
 
 $('#noItems').addEventListener('click', e => {
-  const row = e.target.closest('[data-item]');
-  if (!row) return;
-  const id = Number(row.dataset.item);
-  if (e.target.closest('[data-unpick]')) { picked.delete(id); renderTypes(); return; }
   const b = e.target.closest('[data-q]');
-  if (!b) return;
-  const v = Math.min(9999, Math.max(1, (toInt(picked.get(id)) || 0) + Number(b.dataset.q)));
-  picked.set(id, String(v));
-  $('input', row).value = v;
-  updateTotal();
+  const card = b?.closest('[data-item]');
+  if (!card) return;
+  const cur = toInt(qty.get(Number(card.dataset.item)) || '0') || 0;
+  const v = Math.min(9999, Math.max(0, cur + Number(b.dataset.q)));
+  $('input', card).value = v ? v : '';
+  setQty(card, v ? String(v) : '');
 });
 $('#noItems').addEventListener('input', e => {
-  const row = e.target.closest('[data-item]');
-  if (row) picked.set(Number(row.dataset.item), e.target.value);
-  updateTotal();
+  const card = e.target.closest('[data-item]');
+  if (!card) return;
+  const v = normDigits(e.target.value);
+  if (v !== e.target.value) e.target.value = v;
+  setQty(card, v);
 });
 
 formNew.addEventListener('submit', async e => {
@@ -626,12 +650,13 @@ formNew.addEventListener('submit', async e => {
   const show = m => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   if (!branches.length) return show('أضيفوا فرع أول من «إدارة الفروع».');
   const lines = readItems();
+  const bad = lines.filter(l => !(l.qty >= 1 && l.qty <= 9999));
   const errors = [];
-  if (!lines.length) errors.push({ el: $('#noTypes'), msg: 'اختاروا أنواع القطع اللي بترسلونها' });
-  for (const l of lines) {
-    if (!(l.qty >= 1 && l.qty <= 9999)) errors.push({ el: $(`#noItems [data-item="${l.item_id}"]`), msg: 'اكتبوا العدد (من 1 إلى 9999) للأنواع المحددة بالأحمر' });
-  }
-  if (showFieldErrors(formNew, errors, err)) return;
+  if (bad.length) errors.push({ el: $('#noItems'), msg: 'العدد لازم يكون رقم من 1 إلى 9999 (المحدد بالأحمر)' });
+  else if (!lines.length) errors.push({ el: $('#noItems'), msg: 'حددوا عدد القطع، نوع واحد على الأقل' });
+  const stop = showFieldErrors(formNew, errors, err);
+  for (const l of bad) $(`#noItems [data-item="${l.item_id}"]`).classList.add('invalid');
+  if (stop) return;
 
   const urgent = formNew.elements.urgent.value === '1';
   const waiting = active.find(o => tripStatus(o) === 'requested');
@@ -652,7 +677,7 @@ formNew.addEventListener('submit', async e => {
       lastStatus?.set(row.id, 'requested');
       formNew.elements.notes.value = '';
       formNew.elements.urgent.value = '0';
-      picked.clear();
+      qty.clear();
       renderTypes();
       await loadOrders().catch(() => {});
       renderAll();

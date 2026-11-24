@@ -887,29 +887,54 @@ tr.row-off td { color: var(--ink-3); }
 .setup-steps .i { width: 16px; height: 16px; }
 .setup-steps li.ok a { border-color: var(--t-green); color: var(--t-green); background: var(--t-green-bg); }
 
-/* اختيار أنواع القطع */
-.type-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.type-chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 8px 14px;
-  border: 1.5px solid var(--line-strong); border-radius: 99px;
-  background: #fff; color: var(--ink-2);
-  font-weight: 600;
+/* أنواع القطع والكميات */
+.step-no {
+  display: inline-grid; place-items: center;
+  width: 28px; height: 28px; margin-inline-end: 8px;
+  border-radius: 50%;
+  background: var(--blue-700); color: #fff;
+  font-size: 14px; font-weight: 700;
+  vertical-align: middle;
+}
+#formNew .card-head h3 { display: flex; align-items: center; font-size: 17px; }
+#formNew .card-head p { margin-top: 6px; color: var(--ink-2); font-size: 14px; }
+.hint-pill {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  padding: 7px 14px;
+  border-radius: 99px;
+  background: var(--blue-50); color: var(--blue-800);
+  font-size: 13px; font-weight: 600;
+}
+.hint-pill .i { width: 18px; height: 18px; }
+.item-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.item-grid.invalid { outline: 1.5px solid #dc2626; outline-offset: 6px; border-radius: 14px; }
+.qty-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: #fbfcff;
+  transition: border-color .15s, background .15s;
+}
+.qty-card.on { border-color: var(--blue-300); background: var(--blue-50); }
+.qty-card.invalid { border-color: #dc2626; background: #fef2f2; }
+.qty-art { flex: none; display: grid; place-items: center; width: 52px; height: 52px; color: var(--blue-700); }
+.qty-art .art { width: 46px; height: 46px; }
+.qty-art .f { fill: currentColor; fill-opacity: .13; }
+.qty-name { flex: 1; min-width: 0; font-weight: 700; font-size: 16px; color: var(--ink); }
+.qty-step { display: flex; align-items: center; gap: 10px; flex: none; }
+.qty-step button {
+  display: grid; place-items: center;
+  width: 38px; height: 38px;
+  border: 0; border-radius: 50%;
   cursor: pointer;
 }
-.type-chip .i { width: 16px; height: 16px; }
-.type-chip:hover { border-color: var(--blue-300); color: var(--blue-800); }
-.type-chip.on { border-color: var(--blue-600); background: var(--blue-700); color: #fff; }
-.sel-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
-.sel-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 170px auto;
-  align-items: center; gap: 10px;
-  padding: 8px 10px 8px 12px;
-  border: 1px solid var(--blue-300); border-radius: 12px;
-  background: var(--blue-50);
-}
-.sel-name { font-weight: 600; }
-.sel-list .muted-note { padding: 14px 0 4px; }
+.qty-step .i { width: 18px; height: 18px; stroke-width: 2.4; }
+.qty-plus { background: var(--blue-700); color: #fff; }
+.qty-plus:hover { background: var(--blue-800); }
+.qty-minus { background: var(--blue-100); color: var(--blue-800); }
+.qty-minus:hover { background: var(--blue-200); }
+#formNew .card-head .field-hint { margin-inline-start: 6px; }
+.qty-step .input { width: 64px; padding: 7px 4px; text-align: center; font-size: 18px; font-weight: 700; }
 
 /* إنشاء حساب */
 .signup-page { position: fixed; inset: 0; z-index: 40; overflow-y: auto; background: var(--bg); }
@@ -975,11 +1000,11 @@ tr.row-off td { color: var(--ink-3); }
 }
 
 /* الخانة الناقصة أو الغلط: حولها أحمر وتحتها السبب */
-.input.invalid, .seg.invalid, .type-chips.invalid, .map-wrap.invalid .map, .sel-row.invalid {
+.input.invalid, .seg.invalid, .map-wrap.invalid .map {
   border-color: #dc2626 !important;
   box-shadow: 0 0 0 3px #fee2e2 !important;
 }
-.seg.invalid, .type-chips.invalid { border: 1.5px solid #dc2626; border-radius: 12px; padding: 4px; }
+.seg.invalid { border: 1.5px solid #dc2626; border-radius: 12px; padding: 4px; }
 .field.has-err > span:first-child { color: #b91c1c; }
 .field-err { display: block; margin-top: 2px; color: #b91c1c; font-size: 12.5px; font-weight: 500; }
 .form-error { border: 1px solid #fecaca; background: #fef2f2 !important; color: #991b1b !important; }
@@ -1112,7 +1137,7 @@ tr.row-off td { color: var(--ink-3); }
 .item-cell span { font-weight: 600; }
 .item-cell .stepper .input { width: 64px; }
 .no-total {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; gap: 10px;
   margin-top: 14px;
   padding: 12px 16px;
   border-radius: 12px;
@@ -1120,6 +1145,7 @@ tr.row-off td { color: var(--ink-3); }
   font-weight: 600;
 }
 .no-total b { font-size: 18px; }
+.no-total .i { width: 24px; height: 24px; color: var(--blue-700); }
 .no-submit { display: flex; justify-content: flex-end; }
 .no-submit .btn { min-width: 260px; }
 
@@ -1176,10 +1202,17 @@ tr.row-off td { color: var(--ink-3); }
   .h-tile b { font-size: 24px; }
   .h-user small { display: none; }
   .svc-opts { grid-template-columns: minmax(0, 1fr); }
-  .sel-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .item-grid { grid-template-columns: minmax(0, 1fr); }
+  #formNew .card-head { flex-direction: column; }
+  .qty-card { padding: 8px 10px; gap: 8px; }
+  .qty-art { width: 40px; height: 40px; }
+  .qty-art .art { width: 36px; height: 36px; }
+  .qty-step { gap: 6px; }
+  .qty-step .input { width: 48px; font-size: 16px; }
+  .qty-step button { width: 32px; height: 32px; }
+  .qty-name { font-size: 15px; }
   .addr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .perm-opts { grid-template-columns: minmax(0, 1fr); }
-  .sel-row .stepper { grid-column: 1 / -1; grid-row: 2; }
   .signup-head { align-items: flex-start; }
   .doc-scroll { padding: 10px; }
   .invoice-doc { padding: 22px 16px; min-height: 0; font-size: 12.5px; }
