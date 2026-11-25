@@ -201,7 +201,7 @@ Pages.prices = {
         <section class="card a-card">
           <header class="card-head"><div><h3>${icon('coins')}أسعار الأصناف</h3><p>${this.items.length} صنف${noPrice ? ` · ${noPrice} بدون سعر` : ' · كلها مسعّرة'}</p></div></header>
           <div class="card-body">
-            <p class="note-box">السعر يتحسب وقت إنشاء الطلب، فالطلبات القديمة ما تتغير. الصنف بدون سعر يخلي الطلب «بانتظار التسعير».</p>
+            <p class="note-box">السعر يتحسب وقت إنشاء الطلب. لما تحفظين أسعار، الطلبات السابقة اللي كانت بدون سعر تتسعّر تلقائيًا (إلا الملغية، وفواتير الشهور المسددة). الصنف بدون سعر يخلي الطلب «بانتظار التسعير».</p>
             <form id="formPrices" novalidate>
               <div class="price-head"><span>الصنف</span><span>سعر القطعة (ر.س)</span><span>مستعجل</span></div>
               ${this.items.map(x => `<div class="price-row" data-id="${x.id}">
@@ -263,7 +263,8 @@ Pages.prices = {
             const { error } = await db.from('price_items').update({ name: c.name, price: c.price }).eq('id', c.id);
             if (error) throw error;
           }
-          toast(`تم حفظ ${changes.length} تغيير ✓`);
+          const fixed = await rpc(db, 'staff_reprice_orders').catch(() => 0);
+          toast(`تم حفظ ${changes.length} تغيير ✓${fixed ? ` · انحسب سعر ${fixed} طلب سابق` : ''}`);
           await this.load(); this.draw();
         } catch (ex) { err.textContent = errText(ex); err.hidden = false; }
       });
@@ -281,7 +282,8 @@ Pages.prices = {
         try {
           const { error } = await db.from('price_items').insert({ name, price, sort: Math.max(-1, ...this.items.map(x => x.sort)) + 1 });
           if (error) throw error;
-          toast('تمت إضافة الصنف ✓');
+          const fixed = await rpc(db, 'staff_reprice_orders').catch(() => 0);
+          toast(`تمت إضافة الصنف ✓${fixed ? ` · انحسب سعر ${fixed} طلب سابق` : ''}`);
           await this.load(); this.draw();
         } catch (ex) { toast(errText(ex)); }
       });
