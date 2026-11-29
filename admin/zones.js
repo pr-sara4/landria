@@ -60,7 +60,7 @@ Pages.zones = {
     if (z.error) throw z.error;
     this.zones = z.data;
     this.lbranches = b.data || [];
-    this.leads = l.data || [];
+    this.leads = (l.data || []).filter(x => x.lat != null);
   },
   async refresh() { /* الخريطة ما تتحدث لحظيًا */ },
 

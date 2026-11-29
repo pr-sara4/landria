@@ -95,7 +95,7 @@ const statusBadge = s => { const [t, tone] = ORDER_STATUS[s] || [s, 'off']; retu
 
 const LEAD_STATUS = {
   new: ['جديد', 'wait'], contacted: ['تم التواصل', 'proc'], visited: ['تمت الزيارة', 'proc'], interested: ['مهتم', 'deliv'],
-  negotiating: ['قيد التفاوض', 'deliv'], signed: ['تم التسجيل', 'done'], rejected: ['مرفوض', 'off'],
+  negotiating: ['قيد التفاوض', 'deliv'], signed: ['تم التسجيل', 'done'], rejected: ['غير مهتم', 'off'],
 };
 const LEAD_FLOW = ['new', 'contacted', 'visited', 'interested', 'negotiating', 'signed'];
 const leadBadge = s => { const [t, tone] = LEAD_STATUS[s] || [s, 'off']; return `<span class="badge ${tone}">${esc(t)}</span>`; };

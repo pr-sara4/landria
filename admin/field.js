@@ -210,7 +210,18 @@ function ensureLeadDialog() {
     <dialog id="dlgLead" class="dialog dialog-lg">
       <form id="formLead" method="dialog" novalidate>
         <header class="dlg-head"><h2 id="ldTitle">رصد مغسلة جديدة</h2>
-          <p>نفس بيانات تسجيل المنشأة في لاندريا. كلها إجبارية عشان نقدر نسجّل المغسلة بعدها.</p></header>
+          <p>نفس بيانات تسجيل المنشأة في لاندريا.</p></header>
+
+        <section class="card fac-card">
+          <header class="card-head"><div><h3>الحالة</h3><p>هل المغسلة مهتمة بالتعاقد مع لاندريا؟</p></div></header>
+          <div class="card-body">
+            <div class="seg" role="radiogroup" aria-label="الحالة">
+              <label class="seg-opt"><input type="radio" name="interest" value="yes" checked><span>مهتم</span></label>
+              <label class="seg-opt"><input type="radio" name="interest" value="no"><span>غير مهتم</span></label>
+            </div>
+            <p class="field-hint" id="ldNiHint" style="margin:10px 0 0" hidden>غير مهتم: يكفي اسم العلامة التجارية واسم السجل التجاري، والباقي اختياري.</p>
+          </div>
+        </section>
 
         ${facilitySectionsHTML(null, [1, 2])}
 
@@ -258,15 +269,6 @@ function ensureLeadDialog() {
           </div>
         </section>
 
-        <section class="card fac-card">
-          <header class="card-head"><div><h3>5. المتابعة</h3></div></header>
-          <div class="card-body"><div class="form-grid">
-            <label class="field"><span>الحالة</span><select name="status" class="input">${Object.entries(LEAD_STATUS).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
-            <label class="field"><span>موعد المتابعة القادمة <span class="field-hint">اختياري</span></span><input name="next_followup" type="date" class="input" dir="ltr"></label>
-            <label class="field full"><span>ملاحظات</span><textarea name="notes" class="input" rows="3" maxlength="1000" placeholder="أي شي مهم: انطباعك، شروط المالك، منافسين، ..."></textarea></label>
-          </div></div>
-        </section>
-
         <div class="dup-warn" id="ldDup" hidden></div>
         <p class="form-error" id="ldErr" hidden></p>
         <div class="dlg-actions" style="margin-top:18px">
@@ -279,6 +281,21 @@ function ensureLeadDialog() {
 
   const dlg = $('#dlgLead');
   const form = $('#formLead');
+  // بيانات التواصل: واحد منهم يكفي (المدير المفوض أو الشخص المسؤول)
+  $$('fieldset .field > span', form).forEach(sp => { sp.innerHTML = sp.innerHTML.replace(' *', ''); });
+  const cp = $$('.card-head p', form)[1];
+  if (cp) cp.textContent = 'عبّي واحد منهم على الأقل: المدير المفوض أو الشخص المسؤول.';
+  // علامة * تظهر بس لما يكون «مهتم» (غير مهتم يكفي اسم العلامة واسم السجل)
+  const starSpans = ['cr_number', 'vat_number', 'district', 'street', 'building_no', 'postal_code']
+    .map(n => form.elements[n].closest('.field').firstElementChild);
+  starSpans.push($('#ldMapWrap').closest('.field').firstElementChild);
+  starSpans.forEach(sp => { sp.dataset.with = sp.innerHTML; sp.dataset.without = sp.innerHTML.replace(' *', ''); });
+  form._sync = () => {
+    const ni = form.querySelector('input[name="interest"]:checked').value === 'no';
+    $('#ldNiHint').hidden = !ni;
+    starSpans.forEach(sp => { sp.innerHTML = ni ? sp.dataset.without : sp.dataset.with; });
+  };
+  form.addEventListener('change', e => { if (e.target.name === 'interest') form._sync(); });
   ldPicker = createMapPicker($('#ldMap'), $('#ldCoords'), $('#ldLocate'), p => { if (ldAutofill) ldAutofill(p); });
   const typed = new Set();
   const auto = ['district', 'street', 'postal_code', 'building_no'];
@@ -330,58 +347,88 @@ async function openLeadForm(lead) {
   if (lead) {
     f.brand_name.value = lead.name || '';
     for (const k of ['cr_name', 'cr_number', 'vat_number', 'manager_name', 'manager_phone', 'manager_email', 'contact_name', 'contact_title', 'contact_phone', 'contact_email',
-      'hours', 'machines', 'capacity_kg', 'employees', 'district', 'street', 'building_no', 'postal_code', 'additional_no', 'notes', 'status', 'next_followup']) f[k].value = lead[k] ?? '';
+      'hours', 'machines', 'capacity_kg', 'employees', 'district', 'street', 'building_no', 'postal_code', 'additional_no']) f[k].value = lead[k] ?? '';
+    form.querySelector(`input[name="interest"][value="${lead.status === 'rejected' ? 'no' : 'yes'}"]`).checked = true;
     form.querySelector(`input[name="kind"][value="${lead.kind}"]`).checked = true;
     form.querySelector(`input[name="price_level"][value="${lead.price_level || ''}"]`).checked = true;
     $$('input[name="svc"]', form).forEach(x => { x.checked = (lead.services || []).includes(x.value); });
     f.serves_hotels.checked = lead.serves_hotels; f.has_delivery.checked = lead.has_delivery; f.has_license.checked = lead.has_license;
     ['district', 'street', 'postal_code', 'building_no'].forEach(n => { if (f[n].value) form._typed.add(n); });
   }
+  form._sync();
   dlg.showModal();
-  ldPicker.show(lead ? { lat: lead.lat, lng: lead.lng } : null);
+  ldPicker.show(lead && lead.lat != null ? { lat: lead.lat, lng: lead.lng } : null);
   if (!lead) f.brand_name.focus();
 
   form.onsubmit = async e => {
     e.preventDefault();
     const err = $('#ldErr');
-    // بيانات التسجيل: نفس تحقق صفحة تسجيل المنشأة
-    const { row: fac, errors } = readFacilityForm(form, null);
+    const ni = form.querySelector('input[name="interest"]:checked').value === 'no';
+    const val = k => f[k].value.trim();
     const dig = k => normDigits(f[k].value).replace(/\s+/g, '');
     const num = k => { const v = dig(k); return v === '' ? null : /^\d+$/.test(v) ? Number(v) : NaN; };
     const p = ldPicker.get();
+    const errors = [];
+    const brand = val('brand_name'), crName = val('cr_name'), crNo = dig('cr_number'), vat = dig('vat_number');
+    if (!brand) errors.push({ name: 'brand_name', msg: 'اكتب اسم العلامة التجارية' });
+    if (!crName) errors.push({ name: 'cr_name', msg: 'اكتب اسم السجل التجاري' });
+    if (crNo ? !/^\d{10}$/.test(crNo) : !ni) errors.push({ name: 'cr_number', msg: crNo ? 'رقم السجل التجاري 10 أرقام' : 'اكتب رقم السجل التجاري' });
+    if (vat ? !/^3\d{13}3$/.test(vat) : !ni) errors.push({ name: 'vat_number', msg: vat ? 'الرقم الضريبي 15 رقم، يبدأ وينتهي بـ 3' : 'اكتب الرقم الضريبي' });
+    // التواصل: واحد منهم يكفي. اللي ينكتب منه جزء لازم يكتمل
+    const mgr = { name: val('manager_name'), phone: dig('manager_phone'), email: val('manager_email').toLowerCase() };
+    const ct = { name: val('contact_name'), title: val('contact_title'), phone: dig('contact_phone'), email: val('contact_email').toLowerCase() };
+    const any = o => Object.values(o).some(Boolean);
+    const block = (pre, o, needTitle) => {
+      if (!o.name) errors.push({ name: pre + '_name', msg: 'اكتب الاسم' });
+      if (needTitle && !o.title) errors.push({ name: 'contact_title', msg: 'اكتب المسمى الوظيفي' });
+      if (!phoneOk(o.phone)) errors.push({ name: pre + '_phone', msg: o.phone ? 'رقم الجوال مثل 05xxxxxxxx' : 'اكتب رقم الجوال' });
+      if (!mailOk(o.email)) errors.push({ name: pre + '_email', msg: o.email ? 'الإيميل غير صحيح' : 'اكتب الإيميل' });
+    };
+    if (any(mgr)) block('manager', mgr, false);
+    if (any(ct)) block('contact', ct, true);
+    if (!ni && !any(mgr) && !any(ct)) {
+      errors.push({ name: 'manager_name', msg: 'عبّي بيانات المدير المفوض أو الشخص المسؤول (واحد منهم يكفي)' });
+      errors.push({ name: 'contact_name', msg: 'أو بيانات الشخص المسؤول' });
+    }
+    // العنوان: إجباري لـ «مهتم»، واختياري (بس صحيح) لـ «غير مهتم»
+    const dd = { district: val('district'), street: val('street'), b: dig('building_no'), pc: dig('postal_code'), add: dig('additional_no') };
+    if (!ni) {
+      if (!p) errors.push({ el: $('#ldMapWrap'), msg: 'حدد موقع المغسلة على الخريطة' });
+      if (!dd.district) errors.push({ name: 'district', msg: 'اكتب الحي' });
+      if (!dd.street) errors.push({ name: 'street', msg: 'اكتب الشارع' });
+    }
+    if (dd.b ? !/^\d{4}$/.test(dd.b) : !ni) errors.push({ name: 'building_no', msg: dd.b ? 'رقم المبنى 4 أرقام' : 'اكتب رقم المبنى' });
+    if (dd.pc ? !/^\d{5}$/.test(dd.pc) : !ni) errors.push({ name: 'postal_code', msg: dd.pc ? 'الرمز البريدي 5 أرقام' : 'اكتب الرمز البريدي' });
+    if (dd.add && !/^\d{4}$/.test(dd.add)) errors.push({ name: 'additional_no', msg: 'الرقم الإضافي 4 أرقام' });
+    const nums = { machines: num('machines'), capacity_kg: num('capacity_kg'), employees: num('employees') };
+    for (const [k, max] of [['machines', 1000], ['capacity_kg', 1000000], ['employees', 5000]]) {
+      if (nums[k] !== null && !(nums[k] >= 0 && nums[k] <= max)) errors.push({ name: k, msg: `رقم من 0 إلى ${fmtNum(max)}` });
+    }
+    if (showFieldErrors(form, errors, err)) return;
+    const old = Pages.leads.rows.find(x => x.id === (Number(form.dataset.id) || 0));
+    const dist = dd.district ? (/^حي\s/.test(dd.district) ? dd.district : `حي ${dd.district}`) : '';
     const row = {
-      name: fac.brand_name, cr_name: fac.cr_name, cr_number: fac.cr_number, vat_number: fac.vat_number,
-      manager_name: fac.manager_name, manager_phone: fac.manager_phone, manager_email: fac.manager_email,
-      contact_name: fac.contact_name, contact_title: fac.contact_title, contact_phone: fac.contact_phone, contact_email: fac.contact_email,
-      owner_name: fac.manager_name, phone: fac.contact_phone,
+      name: brand, cr_name: crName, cr_number: crNo || null, vat_number: vat || null,
+      manager_name: mgr.name || null, manager_phone: mgr.phone || null, manager_email: mgr.email || null,
+      contact_name: ct.name || null, contact_title: ct.title || null, contact_phone: ct.phone || null, contact_email: ct.email || null,
+      owner_name: mgr.name || ct.name || null, phone: ct.phone || mgr.phone || null,
       kind: form.querySelector('input[name="kind"]:checked').value,
       services: $$('input[name="svc"]:checked', form).map(x => x.value),
-      machines: num('machines'), capacity_kg: num('capacity_kg'), employees: num('employees'),
+      ...nums,
       serves_hotels: f.serves_hotels.checked, has_delivery: f.has_delivery.checked, has_license: f.has_license.checked,
-      hours: f.hours.value.trim() || null, price_level: form.querySelector('input[name="price_level"]:checked').value || null,
-      rating: Number(f.rating.value) || null, status: f.status.value, next_followup: f.next_followup.value || null,
-      district: f.district.value.trim(), street: f.street.value.trim(), building_no: dig('building_no'), postal_code: dig('postal_code'),
-      additional_no: dig('additional_no') || null, notes: f.notes.value.trim() || null,
+      hours: val('hours') || null, price_level: form.querySelector('input[name="price_level"]:checked').value || null,
+      rating: Number(f.rating.value) || null,
+      status: ni ? 'rejected' : (old && old.status !== 'rejected' ? old.status : 'interested'),
+      district: dd.district || null, street: dd.street || null, building_no: dd.b || null, postal_code: dd.pc || null, additional_no: dd.add || null,
+      lat: p ? p.lat : null, lng: p ? p.lng : null,
+      address: dd.district || dd.street ? `${dd.street ? dd.street + '، ' : ''}${dist}${dist ? '، ' : ''}الرياض${dd.pc ? ' ' + dd.pc : ''}${dd.b ? ' · مبنى ' + dd.b : ''}` : null,
     };
-    for (const [k, max] of [['machines', 1000], ['capacity_kg', 1000000], ['employees', 5000]]) {
-      if (row[k] !== null && !(row[k] >= 0 && row[k] <= max)) errors.push({ name: k, msg: `رقم من 0 إلى ${fmtNum(max)}` });
-    }
-    if (!p) errors.push({ el: $('#ldMapWrap'), msg: 'حدد موقع المغسلة على الخريطة' });
-    if (!row.district) errors.push({ name: 'district', msg: 'اكتب الحي' });
-    if (!row.street) errors.push({ name: 'street', msg: 'اكتب الشارع' });
-    if (!/^\d{4}$/.test(row.building_no)) errors.push({ name: 'building_no', msg: row.building_no ? 'رقم المبنى 4 أرقام' : 'اكتب رقم المبنى' });
-    if (!/^\d{5}$/.test(row.postal_code)) errors.push({ name: 'postal_code', msg: row.postal_code ? 'الرمز البريدي 5 أرقام' : 'اكتب الرمز البريدي' });
-    if (row.additional_no && !/^\d{4}$/.test(row.additional_no)) errors.push({ name: 'additional_no', msg: 'الرقم الإضافي 4 أرقام' });
-    if (showFieldErrors(form, errors, err)) return;
-    row.lat = p.lat; row.lng = p.lng;
-    const dist = /^حي\s/.test(row.district) ? row.district : `حي ${row.district}`;
-    row.address = `${row.street}، ${dist}، الرياض ${row.postal_code} · مبنى ${row.building_no}`;
 
     await busy(e.submitter, async () => {
       try {
         const id = Number(form.dataset.id) || null;
         if (!id) {
-          const chk = await rpc(db, 'lead_check', { p_cr: row.cr_number, p_vat: row.vat_number, p_phone: row.contact_phone, p_lat: row.lat, p_lng: row.lng });
+          const chk = await rpc(db, 'lead_check', { p_cr: row.cr_number, p_vat: row.vat_number, p_phone: row.phone, p_lat: row.lat, p_lng: row.lng });
           if (chk && (chk.match === 'cr' || chk.match === 'vat')) {
             const what = chk.match === 'cr' ? 'السجل التجاري' : 'الرقم الضريبي';
             const msg = chk.where === 'registered' ? `${what} هذا مسجّل فعلًا في لاندريا باسم «${chk.name}».`
@@ -399,7 +446,6 @@ async function openLeadForm(lead) {
           }
         }
         if (id) {
-          const old = Pages.leads.rows.find(x => x.id === id);
           const { error } = await db.from('field_leads').update(row).eq('id', id);
           if (error) throw error;
           if (old && old.status !== row.status) await rpc(db, 'lead_log', { p_lead: id, p_kind: 'status', p_note: null, p_status: row.status, p_followup: null });
