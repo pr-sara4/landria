@@ -555,7 +555,7 @@ Pages.expenses = {
       <div class="kpi-grid c3">${kpis}</div>
       <div class="a-row r-21">
         <section class="card a-card"><header class="card-head"><div><h3>${icon('receipt')}قيود ${esc(mName(this.month))}</h3></div>
-          <div class="card-tools"><select class="input" id="exMonth" style="width:auto;padding:7px 10px">${months.map(m => `<option value="${m}"${m === this.month ? ' selected' : ''}>${esc(mName(m))}</option>`).join('')}</select></div></header>
+          <div class="card-tools"><select class="input" id="exMonth" style="width:auto;padding-block:7px;padding-inline-start:10px">${months.map(m => `<option value="${m}"${m === this.month ? ' selected' : ''}>${esc(mName(m))}</option>`).join('')}</select></div></header>
           <div class="card-body">
             ${rows.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>التاريخ</th><th>البند</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`
               : emptyHTML('receipt', 'ما فيه مصروفات مسجلة', 'أضف أول مصروف من النموذج')}

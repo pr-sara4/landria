@@ -213,7 +213,7 @@ Pages.zones = {
         <button type="button" class="btn btn-light btn-sm" id="zClose">إغلاق</button></div>
       ${z.active ? '' : '<p class="note-box">المنطقة غير مفعّلة: الطلبات من أحيائها تترفض لو كانت التغطية شغّالة (فيه منطقة ثانية مفعّلة).</p>'}
       <dl class="dv-grid">
-        ${dvRow('الفرع المسؤول', canE ? `<select class="input" id="zBranch" style="padding:7px 10px">${optionsHTML(this.lbranches.map(b => [b.id, b.name]), z.branch_id || '', 'ما انربطت بفرع')}</select>` : esc(br?.name || 'ما انربطت بفرع'))}
+        ${dvRow('الفرع المسؤول', canE ? `<select class="input" id="zBranch" style="padding-block:7px;padding-inline-start:10px">${optionsHTML(this.lbranches.map(b => [b.id, b.name]), z.branch_id || '', 'ما انربطت بفرع')}</select>` : esc(br?.name || 'ما انربطت بفرع'))}
         ${dvRow('ساعات الخدمة', canE ? `<input class="input" id="zHours" maxlength="60" value="${esc(z.hours || '')}" placeholder="مثال: 8 ص – 11 م" style="padding:7px 10px">` : esc(z.hours))}
         ${dvRow('منشآت في أحيائها', has('facilities') ? fmtNum(inF.length) : '—')}
         ${dvRow('مغاسل في أحيائها', has('laundries') ? fmtNum(inL.length) : '—')}
