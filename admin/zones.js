@@ -220,7 +220,7 @@ Pages.zones = {
     if (hasAny('research', 'field')) {
       const arr = this.leads.map(x => mk(x.lat, x.lng, MAP_STATUS_COLOR(x.status),
         `<b>${esc(x.name)}</b><small>${esc(LEAD_KIND[x.kind] || '')}${x.district ? ` · ${esc(x.district)}` : ''}</small><small>${LEAD_STATUS[x.status]?.[0] || ''}</small>${mapLink(x.lat, x.lng, 'فتح في خرائط قوقل')}`));
-      this.groups.lead = L.layerGroup(arr); parts.push(['lead', 'var(--viz-2)', 'مغاسل مرصودة', arr.length]);
+      this.groups.lead = L.layerGroup(arr); parts.push(['lead', 'var(--viz-2)', 'منشآت مسجلة (زيارات)', arr.length]);
     }
     for (const [k, g] of Object.entries(this.groups)) if (this.on[k]) g.addTo(map);
     $('#mapLayers').innerHTML = parts.map(([k, c, t, n]) => `<label class="layer-opt"><input type="checkbox" data-layer="${k}"${this.on[k] ? ' checked' : ''}><span class="dot" style="background:${c}"></span>${t} <span class="muted">(${n})</span></label>`).join('');
@@ -230,7 +230,7 @@ Pages.zones = {
       this.on[k] = e.target.checked;
       this.on[k] ? this.groups[k].addTo(map) : map.removeLayer(this.groups[k]);
     };
-    $('#mapLegend').innerHTML = hasAny('research', 'field') ? [['#898781', 'مرصودة جديدة'], ['#eb6834', 'قيد المتابعة'], ['#1baf7a', 'تم تسجيلها'], ['#e34948', 'مرفوضة']].map(([c2, t]) => `<span><i style="background:${c2}"></i>${t}</span>`).join('') + '<span class="muted">· ألوان نقاط المغاسل المرصودة</span>' : '';
+    $('#mapLegend').innerHTML = hasAny('research', 'field') ? [['#898781', 'مسجلة جديدة'], ['#eb6834', 'قيد المتابعة'], ['#1baf7a', 'تم تسجيلها'], ['#e34948', 'مرفوضة']].map(([c2, t]) => `<span><i style="background:${c2}"></i>${t}</span>`).join('') + '<span class="muted">· ألوان نقاط المنشآت المسجلة</span>' : '';
   },
 
   // ---------- منطقة جديدة ----------

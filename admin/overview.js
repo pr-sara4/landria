@@ -7,7 +7,7 @@ Pages.overview = {
   icon: 'chart',
   group: 'التشغيل',
   title: () => 'الرئيسية',
-  sub: () => 'أرقام المنصة والاتجاهات: الطلبات، المغاسل، المنشآت' + (has('research') ? '، والرصد الميداني' : ''),
+  sub: () => 'أرقام المنصة والاتجاهات: الطلبات، المغاسل، المنشآت' + (has('research') ? '، والزيارات الميدانية' : ''),
   allowed: () => has('overview'),
   days: 30,
   data: null,
@@ -123,7 +123,7 @@ Pages.overview = {
       const ld = d.leads.daily;
       drawChart('leadsDay', $('#cvLeads'), {
         type: 'bar',
-        data: { labels: ld.map(x => fmtDay(x.d)), datasets: [{ label: 'مغاسل مرصودة', data: ld.map(x => x.leads), backgroundColor: '#2a78d6', borderRadius: { topLeft: 4, topRight: 4 }, maxBarThickness: 18 }] },
+        data: { labels: ld.map(x => fmtDay(x.d)), datasets: [{ label: 'منشآت مسجلة', data: ld.map(x => x.leads), backgroundColor: '#2a78d6', borderRadius: { topLeft: 4, topRight: 4 }, maxBarThickness: 18 }] },
         options: { ...baseChartOptions({ legend: false, titles: ld.map(x => `${WEEKDAYS[dayDate(x.d).getDay()]} ${fmtDay(x.d)}`) }) },
       });
     }
@@ -161,7 +161,7 @@ Pages.overview = {
         <span class="f-val">${L.by_status.rejected}<small>${pct(nz(L.by_status.rejected), total)}</small></span></div>` : '');
     const maxLeads = Math.max(1, ...L.by_researcher.map(r => nz(r.leads)));
     const researchers = L.by_researcher.length ? `<div class="table-wrap"><table class="table">
-      <thead><tr><th>الباحث</th><th>المرصودة</th><th>الزيارات (${period})</th><th>تم تسجيلها</th><th>التحويل</th></tr></thead>
+      <thead><tr><th>الباحث</th><th>المنشآت المسجلة</th><th>الزيارات (${period})</th><th>تم تسجيلها</th><th>التحويل</th></tr></thead>
       <tbody>${L.by_researcher.map(r => `<tr><td class="cell-name">${esc(r.name)}</td>
         <td class="num">${r.leads}<span class="mini-bar"><i style="width:${(nz(r.leads) / maxLeads) * 100}%"></i></span></td>
         <td class="num">${r.visits}</td><td class="num">${r.signed}</td><td class="num">${pct(nz(r.signed), nz(r.leads))}</td></tr>`).join('')}</tbody></table></div>`
@@ -169,15 +169,15 @@ Pages.overview = {
     return `
       <div class="a-row">
         <div class="kpi-grid">
-          ${kpi({ ic: 'target', label: 'المغاسل المرصودة', value: fmtNum(L.total), foot: `${fmtNum(L.new_in_period)} جديدة (${period})`, tone: ['#e0f2fe', '#0369a1'] })}
+          ${kpi({ ic: 'target', label: 'المنشآت المسجلة', value: fmtNum(L.total), foot: `${fmtNum(L.new_in_period)} جديدة (${period})`, tone: ['#e0f2fe', '#0369a1'] })}
           ${kpi({ ic: 'pin', label: `الزيارات (${period})`, value: fmtNum(L.visits_in_period), foot: 'زيارات ميدانية مسجلة', tone: ['#e0f2fe', '#0369a1'] })}
           ${kpi({ ic: 'calendar', label: 'متابعات مستحقة', value: fmtNum(L.followups_due), foot: L.followups_due ? 'موعدها اليوم أو فات' : 'ما فيه متأخر', tone: L.followups_due ? ['#fdeceb', '#b42318'] : ['#e6f6e6', '#1d7a3a'] })}
           ${kpi({ ic: 'checkCircle', label: 'تم تسجيلها في لاندريا', value: fmtNum(nz(L.by_status.signed)), foot: `تحويل ${pct(nz(L.by_status.signed), total)} من المرصودة`, tone: ['#e6f6e6', '#1d7a3a'] })}
         </div>
       </div>
       <div class="a-row r-2">
-        ${cardHTML({ title: 'البحث الميداني', ic: 'target', body: `<div class="funnel">${funnel}</div>` })}
-        ${cardHTML({ title: 'الرصد اليومي', ic: 'chart', sub: period, body: `<div class="chart-box sm"><canvas id="cvLeads" role="img" aria-label="المغاسل المرصودة يوميًا"></canvas></div>` })}
+        ${cardHTML({ title: 'الزيارات الميدانية', ic: 'target', body: `<div class="funnel">${funnel}</div>` })}
+        ${cardHTML({ title: 'الزيارات اليومية', ic: 'chart', sub: period, body: `<div class="chart-box sm"><canvas id="cvLeads" role="img" aria-label="المغاسل المرصودة يوميًا"></canvas></div>` })}
       </div>
       <div class="a-row">
         ${cardHTML({ title: 'أداء الباحثين الميدانيين', ic: 'users', body: researchers })}

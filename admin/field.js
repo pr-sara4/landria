@@ -14,7 +14,7 @@ Pages.leads = {
   icon: 'target',
   group: 'النمو',
   title: () => 'جميع المنشآت',
-  sub: () => (has('research') ? 'المغاسل اللي رصدها الباحثون الميدانيون وحالة كل واحدة' : 'المغاسل اللي رصدتها، ومتابعاتك'),
+  sub: () => (has('research') ? 'المنشآت اللي سجّلها الباحثون في زياراتهم الميدانية وحالة كل واحدة' : 'المنشآت اللي سجّلتها، ومتابعاتك'),
   allowed: () => hasAny('field', 'research'),
   rows: [],
   names: new Map(),
@@ -22,7 +22,7 @@ Pages.leads = {
 
   async show(el) {
     this.el = el;
-    $('#pageTools').innerHTML = `<button type="button" class="btn btn-primary" id="btnNewLead">${icon('plus')}رصد مغسلة جديدة</button>`;
+    $('#pageTools').innerHTML = `<button type="button" class="btn btn-primary" id="btnNewLead">${icon('plus')}تسجيل منشأة جديدة</button>`;
     $('#btnNewLead').onclick = () => openLeadForm(null);
     el.innerHTML = skeleton(2);
     await this.load();
@@ -48,7 +48,7 @@ Pages.leads = {
     const rows = this.rows, researcher = has('research');
     const weekAgo = Date.now() - 7 * DAY;
     const kpis = [
-      kpi({ ic: 'target', label: researcher ? 'المغاسل المرصودة' : 'رصداتي', value: fmtNum(rows.length), foot: `${fmtNum(rows.filter(l => Date.parse(l.created_at) >= weekAgo).length)} هذا الأسبوع`, tone: ['#e0f2fe', '#0369a1'] }),
+      kpi({ ic: 'target', label: researcher ? 'المنشآت المسجلة' : 'منشآتي', value: fmtNum(rows.length), foot: `${fmtNum(rows.filter(l => Date.parse(l.created_at) >= weekAgo).length)} هذا الأسبوع`, tone: ['#e0f2fe', '#0369a1'] }),
       kpi({ ic: 'calendar', label: 'متابعات مستحقة', value: fmtNum(rows.filter(dueLead).length), foot: 'موعدها اليوم أو فات', tone: rows.some(dueLead) ? ['#fdeceb', '#b42318'] : ['#e6f6e6', '#1d7a3a'] }),
       kpi({ ic: 'star', label: 'مهتمة / قيد التفاوض', value: fmtNum(rows.filter(l => ['interested', 'negotiating'].includes(l.status)).length), tone: ['#fdf1dc', '#a35b00'] }),
       kpi({ ic: 'checkCircle', label: 'تم تسجيلها في لاندريا', value: fmtNum(rows.filter(l => l.status === 'signed').length), foot: `تحويل ${pct(rows.filter(l => l.status === 'signed').length, rows.length)}`, tone: ['#e6f6e6', '#1d7a3a'] }),
@@ -87,7 +87,7 @@ Pages.leads = {
             <th>المغسلة</th><th>الجوال</th><th>الحي</th><th>الحالة</th><th>النوع</th><th>التقييم</th><th>الطاقة</th><th>المتابعة</th>${researcher ? '<th>الباحث</th>' : ''}<th>الرصد</th><th></th>
           </tr></thead><tbody>${body}</tbody></table></div>
           <div class="pager"><span>عرض ${shown.length} من ${all.length}</span>${all.length > shown.length ? '<button type="button" class="btn btn-light btn-sm" id="lMore">عرض المزيد</button>' : ''}</div>`
-          : emptyHTML('target', rows.length ? 'ما فيه نتائج' : 'ما فيه مغاسل مرصودة بعد', rows.length ? 'غيّر البحث أو الفلتر' : 'اضغط «رصد مغسلة جديدة» وسجّل أول مغسلة')}
+          : emptyHTML('target', rows.length ? 'ما فيه نتائج' : 'ما فيه منشآت مسجلة بعد', rows.length ? 'غيّر البحث أو الفلتر' : 'اضغط «تسجيل منشأة جديدة» وسجّل أول منشأة')}
       </div></section></div>`;
 
     const q$ = $('#lQ', this.el);
@@ -461,13 +461,13 @@ async function setupLeadForm(host, lead) {
           if (chk && (chk.match === 'cr' || chk.match === 'vat')) {
             const what = chk.match === 'cr' ? 'السجل التجاري' : 'الرقم الضريبي';
             const msg = chk.where === 'registered' ? `${what} هذا مسجّل فعلًا في لاندريا باسم «${chk.name}».`
-              : `${what} هذا مرصود قبل: «${chk.name}» (${LEAD_STATUS[chk.status]?.[0] || ''}) رصدها ${chk.by}.`;
+              : `${what} هذا مسجّل قبل: «${chk.name}» (${LEAD_STATUS[chk.status]?.[0] || ''}) سجّلها ${chk.by}.`;
             showFieldErrors(form, [{ name: chk.match === 'cr' ? 'cr_number' : 'vat_number', msg }], err);
             return;
           }
           if (chk && !form.dataset.dupAck) {
             const w = $('#ldDup');
-            w.innerHTML = `${icon('bell')} فيه مغسلة مرصودة بنفس ${chk.match === 'phone' ? 'الجوال' : 'الموقع'}: <b>${esc(chk.name)}</b> (${esc(LEAD_STATUS[chk.status]?.[0] || '')}) رصدها ${esc(chk.by)}. إذا هي مغسلة ثانية اضغط «حفظ» مرة ثانية.`;
+            w.innerHTML = `${icon('bell')} فيه منشأة مسجلة بنفس ${chk.match === 'phone' ? 'الجوال' : 'الموقع'}: <b>${esc(chk.name)}</b> (${esc(LEAD_STATUS[chk.status]?.[0] || '')}) سجّلها ${esc(chk.by)}. إذا هي مغسلة ثانية اضغط «حفظ» مرة ثانية.`;
             w.hidden = false;
             form.dataset.dupAck = '1';
             w.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -487,7 +487,7 @@ async function setupLeadForm(host, lead) {
         }
         location.hash = '#leads';
       } catch (ex) {
-        if (/field_leads_cr_unique|duplicate key/i.test(String(ex?.message))) showFieldErrors(form, [{ name: 'cr_number', msg: 'السجل التجاري هذا مرصود قبل' }], err);
+        if (/field_leads_cr_unique|duplicate key/i.test(String(ex?.message))) showFieldErrors(form, [{ name: 'cr_number', msg: 'السجل التجاري هذا مسجّل قبل' }], err);
         else { err.textContent = errText(ex); err.hidden = false; }
       }
     });

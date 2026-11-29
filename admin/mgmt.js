@@ -173,8 +173,8 @@ const SEC_META = {
   finance: ['wallet', 'الفواتير الشهرية وتسجيل السداد'],
   expenses: ['receipt', 'مصروفات لاندريا وصافي الأرباح'],
   prices: ['coins', 'أسعار الأصناف وإعدادات المستعجل'],
-  research: ['target', 'رصد كل الباحثين وأداءهم'],
-  field: ['pin', 'يرصد المغاسل ويتابع رصداته بنفسه'],
+  research: ['target', 'زيارات كل الباحثين وأداءهم'],
+  field: ['pin', 'يسجّل المنشآت ويتابع زياراته بنفسه'],
   team: ['users', 'حسابات الموظفين وبياناتهم'],
   departments: ['layers', 'أقسام الشركة ومديريها'],
   branches: ['building', 'فروع لاندريا ومديريها'],
@@ -336,7 +336,7 @@ Pages.reports = {
       laundries: { head: ['المغسلة', 'الطلبات', 'المسلّمة', 'الملغية', 'متوسط التجهيز', 'في الوقت'], rows: d.laundries.map(x => [x.name, x.orders, x.delivered, x.cancelled, fmtHours(x.avg_hours), x.on_time_pct == null ? '—' : `${x.on_time_pct}%`]) },
       drivers: { head: ['المندوب', 'استلامات', 'توصيلات', 'متوسط وقت الاستلام'], rows: d.drivers.map(x => [x.name, x.pickups, x.deliveries, x.avg_pickup_min == null ? '—' : `${x.avg_pickup_min} د`]) },
       facilities: { head: ['المنشأة', 'الطلبات', 'القطع', 'المستعجلة', 'نسبة الإلغاء'], rows: d.facilities.map(x => [x.name, x.orders, x.pieces, x.urgent, x.cancel_pct == null ? '—' : `${x.cancel_pct}%`]) },
-      researchers: d.researchers ? { head: ['الباحث', 'المرصودة', 'الزيارات', 'تم تسجيلها', 'التحويل'], rows: d.researchers.map(x => [x.name, x.leads, x.visits, x.signed, pct(nz(x.signed), nz(x.leads))]) } : null,
+      researchers: d.researchers ? { head: ['الباحث', 'المنشآت المسجلة', 'الزيارات', 'تم تسجيلها', 'التحويل'], rows: d.researchers.map(x => [x.name, x.leads, x.visits, x.signed, pct(nz(x.signed), nz(x.leads))]) } : null,
     };
   },
   csv() {
@@ -346,7 +346,7 @@ Pages.reports = {
   },
   draw() {
     const d = this.data, k = d.kpis;
-    const tabs = [['general', 'عام'], ['laundries', 'المغاسل'], ['drivers', 'المناديب'], ['facilities', 'المنشآت']].concat(d.researchers ? [['researchers', 'الرصد الميداني']] : []);
+    const tabs = [['general', 'عام'], ['laundries', 'المغاسل'], ['drivers', 'المناديب'], ['facilities', 'المنشآت']].concat(d.researchers ? [['researchers', 'الزيارات الميدانية']] : []);
     if (!tabs.some(t => t[0] === this.tab)) this.tab = 'general';
     const kpis = [
       kpi({ ic: 'timer', label: 'متوسط وقت التسليم', value: fmtHours(k.avg_hours), foot: 'من الطلب حتى التسليم' }),
