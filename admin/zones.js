@@ -12,6 +12,8 @@ const MAP_TYPES = ['laundry', 'hotel', 'furnished_apartments', 'restaurant'];
 const GOOGLE_BAD_MSG = 'مفتاح خرائط قوقل مرفوض من قوقل (ما عنده صلاحية). فعّلي «Places API (New)» في نفس مشروع المفتاح، وتأكدي إن المفتاح مو مقيّد على خدمات ثانية. للحين تشتغل الخريطة المجانية.';
 const FREE_LIMIT_MSG = 'خلص البحث المجاني في قوقل لهذا الشهر، ووقفناه عشان ما يصير أي دفع. يرجع أول الشهر الجاي، وللحين تشتغل الخريطة المجانية.';
 // نص للبحث: بدون تشكيل، والألف والتاء المربوطة والياء موحّدة، وبدون «حي»
+// مفتاح فرز الأسماء: بدون رموز أو أرقام في أولها، والأماكن بدون اسم آخر شي
+const nameKey = n => (/اسمها مو مكتوب|^بدون اسم$/.test(n) ? '￿' : String(n).replace(/^[^\p{L}]+/u, '') || '￿');
 const nrmAr = s => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^حي\s+/, '').replace(/\s+/g, ' ').trim();
 // OpenStreetMap (مجاني، بدون مفتاح): كل الأماكن من الأنواع المطلوبة داخل مربع الخريطة
 const OSM_Q = {
@@ -365,13 +367,9 @@ Pages.zones = {
     const withPlaces = [...new Set(all.map(i => i.district).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
     const restD = RIYADH_DISTRICTS.filter(d => !withPlaces.includes(d));
     const base = all.filter(i => (!f.district || i.district === f.district) && f.src[i.src]);
-    const hasActive = known.some(i => i.src === 'active'), hasLead = known.some(i => i.src === 'lead');
-    const srcChip = (k, t) => `<label class="chk-chip"><input type="checkbox" data-src="${k}"${f.src[k] ? ' checked' : ''}><span>${t}</span></label>`;
     $('#finder').innerHTML = `
       <div class="form-grid" style="align-items:end">
         <label class="field"><span>الحي</span><select id="fDist" class="input"><option value="">كل الأحياء</option>${withPlaces.length ? `<optgroup label="أحياء فيها أماكن">${withPlaces.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)} (${fmtNum(all.filter(i => i.district === d && f.types.has(i.type) && f.src[i.src]).length)})</option>`).join('')}</optgroup>` : ''}<optgroup label="أحياء ثانية">${restD.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)}</option>`).join('')}</optgroup></select></label>
-        <div class="field"><span>المصدر</span><div class="chk-chips">
-          ${srcChip('map', 'كل الموجود على الخريطة')}${hasActive ? srcChip('active', 'حسابات لاندريا') : ''}${hasLead ? srcChip('lead', 'زيارات ميدانية') : ''}</div></div>
         <div class="field full"><span>نوع المنشأة</span><div class="chk-chips">${Object.keys(TYPE_COLOR).map(t => `<label class="chk-chip"><input type="checkbox" data-type="${t}"${f.types.has(t) ? ' checked' : ''}><span><i class="dot" style="background:${TYPE_COLOR[t]};display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px"></i>${esc(FACILITY_TYPES[t] || 'أخرى')} (${fmtNum(base.filter(i => i.type === t).length)})</span></label>`).join('')}</div></div>
       </div>
       ${f.src.map ? `<p class="field-hint" style="margin:12px 0 0">${esc(this.mapMsg || (this.googleBad ? GOOGLE_BAD_MSG : f.district
@@ -381,6 +379,12 @@ Pages.zones = {
     // البحث: نتائج قوقل باسم المكان، أو تصفية بالكلمة المكتوبة
     if (this.gq) list = this.gq.items.filter(i => f.types.has(i.type));
     else if (f.q) { const q = nrmAr(f.q); list = list.filter(i => nrmAr(`${i.name} ${i.district} ${i.address || ''}`).includes(q)); }
+    // تصفية: سجّلناها / ما سجّلناها، وفرز
+    const regN = { all: list.length, yes: list.filter(i => i.src !== 'map').length, no: list.filter(i => i.src === 'map').length };
+    if (f.reg === 'yes') list = list.filter(i => i.src !== 'map');
+    else if (f.reg === 'no') list = list.filter(i => i.src === 'map');
+    const SORTS = { reg: (a, b) => (a.src === 'map') - (b.src === 'map'), name: (a, b) => nameKey(a.name).localeCompare(nameKey(b.name), 'ar'), district: (a, b) => (a.district || 'ي').localeCompare(b.district || 'ي', 'ar') };
+    list = [...list].sort(SORTS[f.sort] || SORTS.reg);
     this._list = list;
     $('#fQBar').innerHTML = this.gq || f.q
       ? `<div class="q-bar">${this.gq ? `نتائج البحث عن «${esc(this.gq.q)}» في خرائط قوقل (${fmtNum(list.length)})` : `الأماكن اللي فيها «${esc(f.q)}» (${fmtNum(list.length)})`}
@@ -410,7 +414,11 @@ Pages.zones = {
     const MAX = 300;
     const SRC_TAG = { active: '<span class="tag green">حساب لاندريا</span>', lead: '<span class="tag gray">زيارة ميدانية</span>', map: '<span class="tag" style="background:#fff4e5;color:#b45309">ما سجّلناها</span>' };
     $('#locList').innerHTML = `
-      <section class="card a-card" style="margin-top:14px"><header class="card-head"><div><h3>${icon('pin')}المواقع (${fmtNum(list.length)})</h3><p>اضغط «على الخريطة» أو افتح الموقع في خرائط قوقل</p></div></header>
+      <section class="card a-card" style="margin-top:14px"><header class="card-head loc-head"><div><h3>${icon('pin')}المواقع (${fmtNum(list.length)})</h3><p>اضغط «على الخريطة» أو افتح الموقع في خرائط قوقل</p></div>
+        <div class="loc-tools">
+          <div class="seg-mini" role="radiogroup" aria-label="تصفية">${[['all', 'الكل'], ['yes', 'سجّلناها'], ['no', 'ما سجّلناها']].map(([k, t]) => `<button type="button" class="${(f.reg || 'all') === k ? 'on' : ''}" data-reg-f="${k}">${t} <small>${fmtNum(regN[k])}</small></button>`).join('')}</div>
+          <label class="sort-pick">${icon('filter')}<select class="input" id="locSort" aria-label="الفرز">${[['reg', 'المسجلة أول'], ['name', 'الاسم'], ['district', 'الحي']].map(([k, t]) => `<option value="${k}"${(f.sort || 'reg') === k ? ' selected' : ''}>فرز: ${t}</option>`).join('')}</select></label>
+        </div></header>
         <div class="card-body">${list.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>الاسم</th><th>النوع</th><th>الحالة</th><th>الحي</th><th>العنوان</th><th></th></tr></thead><tbody>
           ${list.slice(0, MAX).map((i, n) => `<tr><td><span class="cell-name">${esc(i.name)}</span>${i.sub ? `<span class="sub-cell">${esc(i.sub)}</span>` : ''}</td>
             <td data-label="النوع"><span class="tag" style="border-inline-start:3px solid ${TYPE_COLOR[i.type]}">${esc(i.typeText)}</span></td>
@@ -420,6 +428,8 @@ Pages.zones = {
             <td style="white-space:nowrap">${i.lat == null ? '<span class="muted">ما تحدد موقعها</span>' : `<button type="button" class="link-btn" data-pin="${n}">على الخريطة</button> ${gLink(i)}${i.src === 'map' && hasAny('field', 'research') ? ` <button type="button" class="link-btn" data-reg="${n}">${icon('plus')}سجّلها</button>` : ''}`}</td></tr>`).join('')}</tbody></table></div>
           ${list.length > MAX ? `<p class="muted-note">يعرض أول ${MAX} موقع، ضيّق الحي أو النوع لباقي المواقع.</p>` : ''}`
           : emptyHTML('map', 'ما فيه مواقع بهذا الاختيار', this.mapMsg ? '' : 'غيّر الحي أو النوع')}</div></section>`;
+    $$('[data-reg-f]', $('#locList')).forEach(b => { b.onclick = () => { f.reg = b.dataset.regF; this.renderLayers(true); }; });
+    $('#locSort').onchange = e => { f.sort = e.target.value; this.renderLayers(false); };
     $$('[data-pin]', $('#locList')).forEach(b => {
       b.onclick = () => {
         const n = Number(b.dataset.pin), i = list[n];

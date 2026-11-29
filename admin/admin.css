@@ -649,3 +649,15 @@ tr.sel-row td { background: var(--blue-50); }
 .doc-t small { display: block; color: var(--ink-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-slot .btn { flex: none; cursor: pointer; }
 .doc-slot .btn .i { width: 15px; height: 15px; }
+
+/* ---------- المواقع: تصفية وفرز جنب الجدول ---------- */
+.loc-head { display: flex !important; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.loc-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.seg-mini { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: #f1f4f8; }
+.seg-mini button { border: 0; background: none; font: inherit; font-size: 13.5px; padding: 7px 12px; border-radius: 9px; color: var(--ink-2); cursor: pointer; }
+.seg-mini button small { color: var(--ink-3); font-size: 12px; margin-inline-start: 2px; }
+.seg-mini button.on { background: #fff; color: var(--blue-700); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.seg-mini button.on small { color: var(--blue-700); }
+.sort-pick { position: relative; display: inline-flex; align-items: center; }
+.sort-pick .i { position: absolute; inset-inline-start: 10px; width: 15px; height: 15px; color: var(--ink-3); pointer-events: none; }
+.sort-pick .input { padding: 8px 12px; padding-inline-start: 32px; font-size: 13.5px; width: auto; }
