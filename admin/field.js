@@ -30,7 +30,7 @@ const TYPE_DETAILS = {
     { t: 'text', k: 'contract_person', l: 'الشخص المسؤول عن التعاقد', ph: 'الاسم والمسمى', full: 1 }] },
   furnished_apartments: { title: 'بيانات الشقق المفروشة', sub: 'عدد الوحدات وكيف يغسلون حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'الوحدات', sub: 'عدد الوحدات والمباني ونوعها.', keys: ['units', 'buildings', 'unit_types'] },
-    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'guest_service', 'guest_service_by', 'external', 'provider', 'freq'] },
+    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'guest_service', 'guest_service_by', 'external', 'freq'] },
     { title: 'العقد والتعاقد', sub: 'وضع العقد ورغبتهم.', half: 1, keys: ['linen_service', 'contract', 'contract_len', 'interest'] },
   ], fields: [
     { t: 'num', k: 'units', l: 'عدد الوحدات', max: 5000 }, { t: 'num', k: 'buildings', l: 'عدد المباني', max: 500 },
@@ -47,7 +47,7 @@ const TYPE_DETAILS = {
     { t: 'seg', k: 'interest', l: 'الرغبة بالتعاقد', opts: [['yes', 'مهتم'], ['no', 'غير مهتم'], ['follow', 'يحتاج متابعة']] }] },
   restaurant: { title: 'بيانات المطعم', sub: 'حجم المطعم وكيف يغسل حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'حجم المطعم', sub: 'الفروع والموظفين والمقاعد.', keys: ['branches', 'staff', 'seats'] },
-    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'provider', 'volume', 'freq'] },
+    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'volume', 'freq'] },
     { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'contract_len', 'wants_new'] },
   ], fields: [
     { t: 'num', k: 'branches', l: 'عدد الفروع', max: 500 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', max: 5000 },
@@ -119,6 +119,7 @@ const readDetails = (form, ty) => {
   const out = {};
   for (const f of TYPE_DETAILS[ty].fields) {
     const n = 'd_' + ty + '_' + f.k;
+    if (!form.querySelector('[name="' + n + '"]')) continue;
     if (f.showIf && !form.elements[condName(ty, f.showIf)]?.checked) { out[f.k] = null; continue; }
     if (f.t === 'num') out[f.k] = readNum(form.elements[n].value, f.dec);
     else if (f.t === 'numu') { out[f.k] = readNum(form.elements[n].value, true); out[f.k + '_unit'] = form.querySelector(`input[name="${n}_unit"]:checked`)?.value || null; }
@@ -135,6 +136,7 @@ const fillDetails = (form, ty, d) => {
   d = d || {};
   for (const f of TYPE_DETAILS[ty].fields) {
     const n = 'd_' + ty + '_' + f.k, v = d[f.k];
+    if (!form.querySelector('[name="' + n + '"]')) continue;
     if (f.t === 'num' || f.t === 'text' || f.t === 'price') form.elements[n].value = v ?? '';
     else if (f.t === 'numu') {
       form.elements[n].value = typeof v === 'number' ? v : '';
@@ -152,7 +154,8 @@ const syncSwitch = sw => { const t = sw.closest('.sw-row')?.querySelector('[data
 const syncConds = form => $$('[data-if]', form).forEach(el => { el.hidden = !form.elements[el.dataset.if]?.checked; });
 const detailRowsHTML = (ty, d) => {
   d = d || {};
-  return TYPE_DETAILS[ty].fields.map(f => {
+  const T = TYPE_DETAILS[ty], shown = T.groups ? new Set(T.groups.flatMap(g => g.keys)) : null;
+  return T.fields.filter(f => !shown || shown.has(f.k)).map(f => {
     const v = d[f.k], opt = x => (f.opts || []).find(o => o[0] === String(x));
     let out = '';
     if (f.t === 'num') out = v == null ? '' : fmtNum(v) + (f.hint ? ' ' + f.hint : '');
@@ -178,7 +181,7 @@ Pages.leads = {
   allowed: () => hasAny('field', 'research'),
   rows: [],
   names: new Map(),
-  f: { q: '', status: '', kind: '', by: '', due: false, limit: 50 },
+  f: { q: '', status: '', kind: '', by: '', due: false, draft: false, limit: 50 },
 
   async show(el) {
     this.el = el;
@@ -201,17 +204,26 @@ Pages.leads = {
   filtered() {
     const f = this.f, q = norm(f.q);
     return this.rows.filter(l => (!f.status || l.status === f.status) && (!f.kind || l.kind === f.kind) && (!f.by || l.created_by === f.by)
-      && (!f.due || dueLead(l)) && (!q || norm(`${l.name} ${l.owner_name || ''} ${l.phone || ''} ${l.district || ''}`).includes(q)));
+      && (!f.due || dueLead(l)) && (!f.draft || l.is_draft) && (!q || norm(`${l.name} ${l.owner_name || ''} ${l.phone || ''} ${l.district || ''}`).includes(q)));
   },
   draw() {
     const f = this.f, all = this.filtered(), shown = all.slice(0, f.limit);
     const rows = this.rows, researcher = has('research');
     const weekAgo = Date.now() - 7 * DAY;
+    const done = rows.filter(l => !l.is_draft);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1).getTime();
+    const drafts = rows.filter(l => l.is_draft).length;
+    const dKey = l => String(l.district || '').replace(/^حي\s+/, '').trim();
+    const dists = new Set(done.map(dKey).filter(Boolean));
+    const lastD = dKey(done.find(l => dKey(l)) || {});
+    const weekD = new Set(done.filter(l => Date.parse(l.created_at) >= weekAgo).map(dKey).filter(Boolean)).size;
+    const signed = done.filter(l => l.status === 'signed');
     const kpis = [
-      kpi({ ic: 'target', label: researcher ? 'المنشآت المسجلة' : 'منشآتي', value: fmtNum(rows.length), foot: `${fmtNum(rows.filter(l => Date.parse(l.created_at) >= weekAgo).length)} هذا الأسبوع`, tone: ['#e0f2fe', '#0369a1'] }),
-      kpi({ ic: 'calendar', label: 'متابعات مستحقة', value: fmtNum(rows.filter(dueLead).length), foot: 'موعدها اليوم أو فات', tone: rows.some(dueLead) ? ['#fdeceb', '#b42318'] : ['#e6f6e6', '#1d7a3a'] }),
-      kpi({ ic: 'star', label: 'مهتمة / قيد التفاوض', value: fmtNum(rows.filter(l => ['interested', 'negotiating'].includes(l.status)).length), tone: ['#fdf1dc', '#a35b00'] }),
-      kpi({ ic: 'checkCircle', label: 'تم تسجيلها في لاندريا', value: fmtNum(rows.filter(l => l.status === 'signed').length), foot: `تحويل ${pct(rows.filter(l => l.status === 'signed').length, rows.length)}`, tone: ['#e6f6e6', '#1d7a3a'] }),
+      kpi({ ic: 'target', label: 'سجّلتها اليوم', value: fmtNum(done.filter(l => Date.parse(l.created_at) >= today.getTime()).length), foot: `${fmtNum(done.filter(l => Date.parse(l.created_at) >= weekAgo).length)} هذا الأسبوع · ${fmtNum(done.length)} الكل`, tone: ['#e0f2fe', '#0369a1'] }),
+      kpi({ ic: 'clock', label: 'مسودات ناقصة', value: fmtNum(drafts), foot: drafts ? `<button type="button" class="link-btn" id="kDrafts" style="padding:0;min-height:0">${f.draft ? 'اعرض الكل' : 'اعرضها وكمّلها'}</button>` : 'ما عندك شي ناقص', tone: drafts ? ['#fdf1dc', '#a35b00'] : ['#e6f6e6', '#1d7a3a'] }),
+      kpi({ ic: 'pin', label: 'الأحياء اللي زرتها', value: fmtNum(dists.size), foot: lastD ? `آخرها: حي ${esc(lastD)} · ${fmtNum(weekD)} هذا الأسبوع` : 'ما زرت أحياء بعد', tone: ['#ede9fe', '#6d28d9'] }),
+      kpi({ ic: 'checkCircle', label: 'انضمت لاندريا', value: fmtNum(signed.length), foot: `${fmtNum(signed.filter(l => Date.parse(l.updated_at || l.created_at) >= monthStart).length)} هذا الشهر`, tone: ['#e6f6e6', '#1d7a3a'] }),
     ].join('');
 
     const statusOpts = Object.entries(LEAD_STATUS).map(([k, [t]]) => `<option value="${k}"${f.status === k ? ' selected' : ''}>${t}</option>`).join('');
@@ -239,7 +251,7 @@ Pages.leads = {
           <select class="input" id="lStatus"><option value="">كل الحالات</option>${statusOpts}</select>
           <select class="input" id="lKind"><option value="">كل الأنواع</option>${kindOpts}</select>
           ${researcher ? `<select class="input" id="lBy"><option value="">كل الباحثين</option>${byOpts}</select>` : ''}
-          <label class="layer-opt"><input type="checkbox" id="lDue"${f.due ? ' checked' : ''}>متابعات مستحقة</label>
+          <label class="layer-opt"><input type="checkbox" id="lDraft"${f.draft ? ' checked' : ''}>المسودات بس</label>
           <span class="grow"></span>
           ${researcher ? `<button type="button" class="btn btn-light btn-sm" id="lCsv">${icon('download')}تصدير CSV</button>` : ''}
         </div>
@@ -255,7 +267,8 @@ Pages.leads = {
     $('#lStatus', this.el).onchange = e => { f.status = e.target.value; f.limit = 50; this.draw(); };
     $('#lKind', this.el).onchange = e => { f.kind = e.target.value; f.limit = 50; this.draw(); };
     $('#lBy', this.el)?.addEventListener('change', e => { f.by = e.target.value; f.limit = 50; this.draw(); });
-    $('#lDue', this.el).onchange = e => { f.due = e.target.checked; f.limit = 50; this.draw(); };
+    $('#lDraft', this.el).onchange = e => { f.draft = e.target.checked; f.limit = 50; this.draw(); };
+    $('#kDrafts', this.el)?.addEventListener('click', () => { f.draft = !f.draft; f.limit = 50; this.draw(); });
     $('#lMore', this.el)?.addEventListener('click', () => { f.limit += 100; this.draw(); });
     $('#lCsv', this.el)?.addEventListener('click', () => downloadCSV(`landria-leads-${todayStr()}.csv`,
       ['المغسلة', 'السجل التجاري', 'اسم السجل', 'الرقم الضريبي', 'المدير المفوض', 'جوال المدير', 'إيميل المدير', 'المسؤول', 'المسمى', 'جوال المسؤول', 'إيميل المسؤول', 'الحي', 'الشارع', 'رقم المبنى', 'الرمز البريدي', 'الرقم الإضافي', 'النوع', 'الحالة', 'الماكينات', 'الطاقة كجم/يوم', 'العمال', 'تخدم فنادق', 'توصيل', 'ترخيص', 'مستوى الأسعار', 'التقييم', 'المتابعة', 'الباحث', 'تاريخ الرصد', 'ملاحظات'],
@@ -898,7 +911,7 @@ async function setupLeadForm(host, lead) {
     const det = TYPE_DETAILS[ftype] ? readDetails(form, ftype) : {};
     for (const f of (TYPE_DETAILS[ftype]?.fields || []).filter(x => NUMERIC_T.includes(x.t))) {
       const v = det[f.k];
-      if (v !== null && !(Number.isFinite(v) && v >= 0 && v <= f.max)) errors.push({ name: 'd_' + ftype + '_' + f.k, msg: 'رقم من 0 إلى ' + fmtNum(f.max) });
+      if (v != null && !(Number.isFinite(v) && v >= 0 && v <= f.max)) errors.push({ name: 'd_' + ftype + '_' + f.k, msg: 'رقم من 0 إلى ' + fmtNum(f.max) });
     }
     if (draft) {
       errors.length = 0;
