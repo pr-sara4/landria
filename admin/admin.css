@@ -669,3 +669,12 @@ a.kpi-go:focus-visible { outline: 2px solid var(--blue-700); outline-offset: 2px
 .kpi-arrow { margin-inline-start: auto; display: flex; color: var(--ink-3); opacity: .55; transition: opacity .15s, color .15s; }
 .kpi-arrow .i { width: 15px !important; height: 15px !important; color: inherit !important; }
 a.kpi-go:hover .kpi-arrow { opacity: 1; color: var(--blue-700); }
+
+/* ---------- الرسوم والقوائم في الرئيسية: توديك للتفاصيل ---------- */
+.card-go { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--blue-700); text-decoration: none; padding: 5px 10px; border-radius: 8px; white-space: nowrap; }
+.card-go .i { width: 14px; height: 14px; }
+.card-go:hover { background: #eef4fd; }
+.card-tools { display: flex; align-items: center; gap: 8px; }
+.r-go { cursor: pointer; border-radius: 8px; transition: background .12s; }
+.r-go:hover, .r-go:focus-visible { background: #f2f6fc; outline: none; }
+.rank li.r-go { padding-inline: 6px; margin-inline: -6px; }

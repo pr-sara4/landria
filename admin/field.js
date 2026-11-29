@@ -181,7 +181,7 @@ Pages.leads = {
   allowed: () => hasAny('field', 'research'),
   rows: [],
   names: new Map(),
-  f: { q: '', status: '', type: '', by: '', draft: false, limit: 50 },
+  f: { q: '', status: '', type: '', by: '', byName: '', day: '', draft: false, limit: 50 },
 
   async show(el) {
     this.el = el;
@@ -204,7 +204,8 @@ Pages.leads = {
   filtered() {
     const f = this.f, q = norm(f.q);
     return this.rows.filter(l => (!f.status || (f.status === 'no') === (l.status === 'rejected')) && (!f.type || (l.facility_type || 'laundry') === f.type) && (!f.by || l.created_by === f.by)
-      && (!f.draft || l.is_draft) && (!q || norm(`${l.name} ${l.owner_name || ''} ${l.phone || ''} ${l.district || ''}`).includes(q)));
+      && (!f.draft || l.is_draft) && (!f.byName || this.names.get(l.created_by) === f.byName)
+      && (!f.day || new Date(l.created_at).toLocaleDateString('en-CA') === f.day) && (!q || norm(`${l.name} ${l.owner_name || ''} ${l.phone || ''} ${l.district || ''}`).includes(q)));
   },
   draw() {
     const f = this.f, all = this.filtered(), shown = all.slice(0, f.limit);
@@ -245,6 +246,8 @@ Pages.leads = {
     this.el.innerHTML = `
       <div class="kpi-grid">${kpis}</div>
       <div class="a-row"><section class="card a-card"><div class="card-body">
+        ${f.day || f.byName ? `<div class="q-bar">المنشآت المعروضة: ${[f.byName ? `الباحث «${esc(f.byName)}»` : '', f.day ? `المسجلة يوم ${esc(fmtDay(f.day))}` : ''].filter(Boolean).join(' · ')}
+          <button type="button" class="link-btn" id="lClearX">${icon('x')}مسح الفلتر</button></div>` : ''}
         <div class="toolbar">
           <div class="search-box">${icon('search')}<input class="input" id="lQ" type="search" placeholder="اسم المنشأة أو المالك أو الجوال أو الحي" value="${esc(f.q)}"></div>
           <select class="input" id="lStatus"><option value="">كل الحالات</option>${statusOpts}</select>
@@ -263,6 +266,7 @@ Pages.leads = {
 
     const q$ = $('#lQ', this.el);
     q$.oninput = () => { f.q = q$.value; f.limit = 50; this.draw(); const n = $('#lQ', this.el); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+    $('#lClearX', this.el)?.addEventListener('click', () => { f.day = ''; f.byName = ''; f.limit = 50; this.draw(); });
     $('#lStatus', this.el).onchange = e => { f.status = e.target.value; f.limit = 50; this.draw(); };
     $('#lKind', this.el).onchange = e => { f.type = e.target.value; f.limit = 50; this.draw(); };
     $('#lBy', this.el)?.addEventListener('change', e => { f.by = e.target.value; f.limit = 50; this.draw(); });

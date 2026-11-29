@@ -134,8 +134,18 @@ function spark(values) {
 }
 
 // مؤشر: أيقونة + عنوان، رقم كبير، وسطر تحته (foot) ممكن يتلوّن: up أخضر، down أحمر
+const canGo = go => !!(go && Pages[go.page] && Pages[go.page].allowed());
+const goAttr = go => (canGo(go) ? ` data-kgo="${esc(JSON.stringify({ page: go.page, f: go.f || null, p: go.p || null }))}"` : '');
+// نروح لصفحة مع فلترها (للرسوم البيانية وغيرها)
+function goTo(go) {
+  if (!canGo(go)) return;
+  const P = Pages[go.page];
+  if (go.f && P.f) Object.assign(P.f, go.f);
+  if (go.p) Object.assign(P, go.p);
+  if (location.hash === '#' + go.page) P.show?.($('#page-' + go.page)); else location.hash = '#' + go.page;
+}
 function kpi({ ic, label, value, unit, delta, foot, footTone, go }) {
-  const ok = go && Pages[go.page] && Pages[go.page].allowed();
+  const ok = canGo(go);
   const tag = ok ? 'a' : 'div';
   const attrs = ok ? ` href="#${go.page}" data-kgo="${esc(JSON.stringify({ page: go.page, f: go.f || null, p: go.p || null }))}" title="اضغط للتفاصيل"` : '';
   return `<${tag} class="kpi${ok ? ' kpi-go' : ''}"${attrs}>
@@ -147,12 +157,15 @@ function kpi({ ic, label, value, unit, delta, foot, footTone, go }) {
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-kgo]');
   if (!a) return;
-  try {
-    const g = JSON.parse(a.dataset.kgo), P = Pages[g.page];
-    if (P && g.f && P.f) Object.assign(P.f, g.f);
-    if (P && g.p) Object.assign(P, g.p);
-    if (location.hash === '#' + g.page) { e.preventDefault(); P?.show?.($('#page-' + g.page)); }
-  } catch { /* */ }
+  e.preventDefault();
+  try { goTo(JSON.parse(a.dataset.kgo)); } catch { /* */ }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const a = e.target.closest?.('[data-kgo]:not(a)');
+  if (!a) return;
+  e.preventDefault();
+  try { goTo(JSON.parse(a.dataset.kgo)); } catch { /* */ }
 });
 
 // مقارنة بالشهر اللي قبله: «+5.1% عن أكتوبر». inverse = الزيادة سيئة (مثل المصروفات)
@@ -171,16 +184,17 @@ function rank(items, { cls = '', unit = '', emptyText = 'ما فيه بيانا�
   const max = Math.max(...items.map(i => nz(i.n)), 1);
   const total = items.reduce((s, i) => s + nz(i.n), 0);
   return `<ul class="rank">${items.map(i => `
-    <li title="${esc(i.name)}: ${nz(i.n)}${unit ? ' ' + unit : ''}">
+    <li title="${esc(i.name)}: ${nz(i.n)}${unit ? ' ' + unit : ''}"${canGo(i.go) ? ` class="r-go" tabindex="0" role="link"${goAttr(i.go)}` : ''}>
       <span class="r-name">${esc(i.name)}</span>
       <span class="r-bar"><i class="${i.cls || cls}" style="width:${(nz(i.n) / max) * 100}%"></i></span>
       <span class="r-val">${nz(i.n)}${total ? `<small>${pct(nz(i.n), total)}</small>` : ''}</span>
     </li>`).join('')}</ul>`;
 }
 
-function cardHTML({ title, ic, sub, tools = '', body, cls = '', id = '' }) {
+function cardHTML({ title, ic, sub, tools = '', body, cls = '', id = '', go }) {
+  const more = canGo(go) ? `<a class="card-go" href="#${go.page}"${goAttr(go)}>التفاصيل${icon('chevron')}</a>` : '';
   return `<section class="card a-card ${cls}"${id ? ` id="${id}"` : ''}>
-    <header class="card-head"><div><h3>${ic ? icon(ic) : ''}${esc(title)}</h3>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${tools ? `<div class="card-tools">${tools}</div>` : ''}</header>
+    <header class="card-head"><div><h3>${ic ? icon(ic) : ''}${esc(title)}</h3>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${tools || more ? `<div class="card-tools">${tools}${more}</div>` : ''}</header>
     <div class="card-body">${body}</div></section>`;
 }
 

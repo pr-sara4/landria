@@ -190,7 +190,7 @@ Pages.orders = {
   title: () => 'الطلبات',
   sub: () => 'كل طلبات المنشآت عبر لاندريا',
   allowed: () => has('orders'),
-  f: { q: '', status: '', laundry: '', urgent: false, days: 30, limit: 50 },
+  f: { q: '', status: '', laundry: '', lname: '', day: '', urgent: false, days: 30, limit: 50 },
   rows: [],
   laundries: new Map(),
 
@@ -222,7 +222,9 @@ Pages.orders = {
     const m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
     const since = f.days === 'month' ? m0.getTime() : f.days ? Date.now() - f.days * DAY : 0;
     const st = o => !f.status || (f.status === 'valid' ? !o.cancelledAt : f.status === 'active' ? !o.deliveredAt && !o.cancelledAt : f.status === 'late' ? this.isLate(o) : o.status === f.status);
+    const dayOf = t => { const x = new Date(t); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
     return this.rows.filter(o => st(o) && (!f.laundry || o.laundryId === f.laundry)
+      && (!f.lname || (this.laundries.get(o.laundryId) || 'غير موزع') === f.lname) && (!f.day || dayOf(o.requestedAt) === f.day)
       && (!f.urgent || o.urgent) && (!since || o.requestedAt >= since)
       && (!q || norm(`${o.id} ${o.customer} ${o.branchName}`).includes(q)));
   },
@@ -250,6 +252,8 @@ Pages.orders = {
         ${kpi({ ic: 'refresh', label: 'جارية الآن', value: fmtNum(sum.filter(o => !o.deliveredAt).length), tone: ['#e0f2fe', '#0369a1'] })}
       </div>
       <div class="a-row"><section class="card a-card"><div class="card-body">
+        ${f.day || f.lname ? `<div class="q-bar">الطلبات المعروضة: ${[f.lname ? `مغسلة «${esc(f.lname)}»` : '', f.day ? `يوم ${esc(fmtDay(f.day))}` : ''].filter(Boolean).join(' · ')}
+          <button type="button" class="link-btn" id="oClearX">${icon('x')}مسح الفلتر</button></div>` : ''}
         <div class="toolbar">
           <div class="search-box">${icon('search')}<input class="input" id="oQ" type="search" placeholder="رقم الطلب أو اسم المنشأة أو الفرع" value="${esc(f.q)}"></div>
           <select class="input" id="oStatus"><option value="">كل الحالات</option>${statusOpts}</select>
@@ -268,6 +272,7 @@ Pages.orders = {
     q$.oninput = () => { f.q = q$.value; f.limit = 50; this.draw(); const n = $('#oQ', this.el); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
     $('#oStatus', this.el).onchange = e => { f.status = e.target.value; f.limit = 50; this.draw(); };
     $('#oLaundry', this.el).onchange = e => { f.laundry = e.target.value; f.limit = 50; this.draw(); };
+    $('#oClearX', this.el)?.addEventListener('click', () => { f.day = ''; f.lname = ''; f.limit = 50; this.draw(); });
     $('#oDays', this.el).onchange = e => { f.days = e.target.value === 'month' ? 'month' : Number(e.target.value); f.limit = 50; this.draw(); };
     $('#oUrgent', this.el).onchange = e => { f.urgent = e.target.checked; f.limit = 50; this.draw(); };
     $('#oMore', this.el)?.addEventListener('click', () => { f.limit += 100; this.draw(); });
