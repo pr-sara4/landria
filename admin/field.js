@@ -7,40 +7,66 @@
 const leadPhoneOk = p => /^(05\d{8}|\+?9665\d{8}|0?1[1-7]\d{7}|\+?9661[1-7]\d{7})$/.test(p);
 const starsHTML = n => `<span class="stars" aria-label="${n || 0} من 5">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= (n || 0) ? 'on' : ''}">${icon('star')}</span>`).join('')}</span>`;
 // بيانات خاصة بكل نوع منشأة (تتخزن في field_leads.details)
-const CUR = [['', 'غير محدد'], ['inhouse', 'مغسلة داخلية'], ['outsourced', 'مغسلة خارجية'], ['none', 'ما فيه']];
-const FREQ = [['', 'غير محدد'], ['daily', 'يوميًا'], ['weekly_few', 'عدة مرات في الأسبوع'], ['weekly', 'أسبوعيًا']];
+const YN = [['', 'غير محدد'], ['yes', 'نعم'], ['no', 'لا']];
+const FREQ = [['', 'غير محدد'], ['daily', 'يومي'], ['weekly', 'أسبوعي'], ['as_needed', 'حسب الحاجة']];
+const WANT = [['', 'غير محدد'], ['yes', 'نعم'], ['no', 'لا'], ['maybe', 'محتمل']];
 const TYPE_DETAILS = {
-  hotel: { title: 'بيانات الفندق', sub: 'حجم الفندق وكيف يغسل حاليًا وش يحتاج.', fields: [
-    { t: 'seg', k: 'stars', l: 'تصنيف الفندق', opts: [['', 'غير محدد'], ['1', '1 نجمة'], ['2', '2 نجمة'], ['3', '3 نجوم'], ['4', '4 نجوم'], ['5', '5 نجوم']], full: 1 },
-    { t: 'num', k: 'rooms', l: 'عدد الغرف', max: 5000 }, { t: 'num', k: 'occupancy', l: 'متوسط الإشغال', hint: '%', max: 100 },
-    { t: 'seg', k: 'current', l: 'وضع الغسيل حاليًا', opts: CUR, full: 1 },
-    { t: 'text', k: 'provider', l: 'المغسلة الحالية (إن وجدت)', ph: 'اسم المغسلة', full: 1 },
-    { t: 'num', k: 'volume', l: 'كمية الغسيل الأسبوعية', hint: 'كجم', max: 1000000 },
-    { t: 'seg', k: 'freq', l: 'عدد مرات الاستلام', opts: FREQ, full: 1 },
-    { t: 'chips', k: 'needs', l: 'وش يحتاجون', opts: [['bedding', 'مفارش وشراشف'], ['towels', 'مناشف'], ['curtains', 'ستائر'], ['uniforms', 'ملابس الموظفين'], ['guest', 'غسيل النزلاء'], ['dry', 'تنظيف جاف']] },
-    { t: 'tog', k: 'contract', l: 'عندهم عقد غسيل حالي' }] },
-  furnished_apartments: { title: 'بيانات الشقق المفروشة', sub: 'عدد الوحدات وكيف يغسلون حاليًا وش يحتاجون.', fields: [
+  hotel: { title: 'بيانات الفندق', sub: 'حجم الفندق وكيف يغسل حاليًا. كل الخانات اختيارية.', fields: [
+    { t: 'seg', k: 'stars', l: 'تصنيف الفندق', opts: [['', 'غير مصنف'], ['1', 'نجمة'], ['2', 'نجمتين'], ['3', '3 نجوم'], ['4', '4 نجوم'], ['5', '5 نجوم']], full: 1 },
+    { t: 'num', k: 'rooms', l: 'عدد الغرف', max: 5000 }, { t: 'num', k: 'suites', l: 'عدد الأجنحة', max: 2000 },
+    { t: 'num', k: 'floors', l: 'عدد الأدوار', max: 200 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', hint: 'تقريبي', max: 20000 },
+    { t: 'num', k: 'occupancy', l: 'نسبة الإشغال', hint: '% إذا توفرت', max: 100 },
+    { t: 'seg', k: 'inhouse', l: 'هل يوجد قسم غسيل داخلي؟', opts: YN, full: 1 },
+    { t: 'seg', k: 'external', l: 'هل يتعامل مع مغسلة خارجية؟', opts: YN, full: 1 },
+    { t: 'text', k: 'provider', l: 'اسم المغسلة المتعاقد معها', ph: 'إن وجدت', full: 1 },
+    { t: 'seg', k: 'freq', l: 'عدد مرات طلب الغسيل', opts: FREQ, full: 1 },
+    { t: 'chips', k: 'linen', l: 'نوع المفروشات', opts: [['sheets', 'شراشف'], ['towels', 'مناشف'], ['covers', 'أغطية'], ['other', 'أخرى']] },
+    { t: 'seg', k: 'wants_new', l: 'هل يرغب بالتعامل مع مغسلة جديدة؟', opts: WANT, full: 1 },
+    { t: 'text', k: 'contract_person', l: 'الشخص المسؤول عن التعاقد', ph: 'الاسم والمسمى', full: 1 }] },
+  furnished_apartments: { title: 'بيانات الشقق المفروشة', sub: 'عدد الوحدات وكيف يغسلون حاليًا. كل الخانات اختيارية.', fields: [
+    { t: 'chips', k: 'unit_types', l: 'نوع الوحدات', opts: [['studio', 'استوديو'], ['one', 'شقق غرفة'], ['two', 'غرفتين'], ['multi', 'متعددة']] },
     { t: 'num', k: 'units', l: 'عدد الوحدات', max: 5000 }, { t: 'num', k: 'buildings', l: 'عدد المباني', max: 500 },
-    { t: 'num', k: 'occupancy', l: 'متوسط الإشغال', hint: '%', max: 100 },
-    { t: 'seg', k: 'current', l: 'وضع الغسيل حاليًا', opts: CUR, full: 1 },
-    { t: 'text', k: 'provider', l: 'المغسلة الحالية (إن وجدت)', ph: 'اسم المغسلة', full: 1 },
-    { t: 'num', k: 'volume', l: 'كمية الغسيل الأسبوعية', hint: 'كجم', max: 1000000 },
-    { t: 'seg', k: 'freq', l: 'عدد مرات الاستلام', opts: FREQ, full: 1 },
-    { t: 'chips', k: 'needs', l: 'وش يحتاجون', opts: [['bedding', 'مفارش وشراشف'], ['towels', 'مناشف'], ['curtains', 'ستائر'], ['carpets', 'سجاد وموكيت'], ['dry', 'تنظيف جاف']] },
-    { t: 'tog', k: 'contract', l: 'عندهم عقد غسيل حالي' }] },
-  restaurant: { title: 'بيانات المطعم', sub: 'حجم المطعم وكيف يغسل حاليًا وش يحتاج.', fields: [
+    { t: 'seg', k: 'inhouse', l: 'هل يوجد غسيل داخلي؟', opts: YN, full: 1 },
+    { t: 'seg', k: 'guest_service', l: 'هل يتم توفير خدمة غسيل للنزلاء؟', opts: YN, full: 1 },
+    { t: 'seg', k: 'external', l: 'هل تتعامل مع مغسلة خارجية؟', opts: YN, full: 1 },
+    { t: 'text', k: 'provider', l: 'اسم المغسلة الحالية', ph: 'إن وجدت', full: 1 },
+    { t: 'seg', k: 'freq', l: 'عدد مرات الغسيل', opts: FREQ, full: 1 },
+    { t: 'seg', k: 'linen_service', l: 'هل تحتاج خدمة غسيل المفروشات؟', opts: YN, full: 1 },
+    { t: 'seg', k: 'contract', l: 'هل يوجد عقد حالي؟', opts: YN, full: 1 },
+    { t: 'text', k: 'contract_len', l: 'مدة العقد', ph: 'مثال: سنة', full: 1 },
+    { t: 'seg', k: 'interest', l: 'الرغبة بالتعاقد', opts: [['', 'غير محدد'], ['yes', 'مهتم'], ['no', 'غير مهتم'], ['follow', 'يحتاج متابعة']], full: 1 }] },
+  restaurant: { title: 'بيانات المطعم', sub: 'حجم المطعم وكيف يغسل حاليًا. كل الخانات اختيارية.', fields: [
     { t: 'num', k: 'branches', l: 'عدد الفروع', max: 500 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', max: 5000 },
     { t: 'num', k: 'seats', l: 'عدد المقاعد', max: 5000 },
-    { t: 'seg', k: 'current', l: 'وضع الغسيل حاليًا', opts: CUR, full: 1 },
-    { t: 'text', k: 'provider', l: 'المغسلة الحالية (إن وجدت)', ph: 'اسم المغسلة', full: 1 },
+    { t: 'seg', k: 'inhouse', l: 'هل يوجد غسيل داخلي؟', opts: YN, full: 1 },
+    { t: 'seg', k: 'external', l: 'هل يتعامل مع مغسلة خارجية؟', opts: YN, full: 1 },
+    { t: 'text', k: 'provider', l: 'اسم المغسلة الحالية', ph: 'إن وجدت', full: 1 },
     { t: 'num', k: 'volume', l: 'كمية الغسيل الأسبوعية', hint: 'قطعة', max: 1000000 },
-    { t: 'seg', k: 'freq', l: 'عدد مرات الاستلام', opts: FREQ, full: 1 },
+    { t: 'seg', k: 'freq', l: 'عدد مرات الغسيل', opts: FREQ, full: 1 },
     { t: 'chips', k: 'needs', l: 'وش يحتاجون', opts: [['uniforms', 'ملابس الموظفين'], ['tablecloths', 'مفارش الطاولات'], ['napkins', 'المناديل'], ['kitchen', 'مناشف المطبخ'], ['aprons', 'المرايل']] },
-    { t: 'tog', k: 'contract', l: 'عندهم عقد غسيل حالي' }] },
+    { t: 'seg', k: 'contract', l: 'هل يوجد عقد حالي؟', opts: YN, full: 1 },
+    { t: 'seg', k: 'wants_new', l: 'هل يرغب بالتعامل مع مغسلة جديدة؟', opts: WANT, full: 1 }] },
+  laundry: { title: 'التعامل والأسعار', sub: 'شروط التعامل وأسعار الخدمات إذا كانت متاحة. كل الخانات اختيارية.', fields: [
+    { t: 'seg', k: 'corp_contracts', l: 'هل تستقبل عقود شركات وفنادق؟', opts: YN, full: 1 },
+    { t: 'seg', k: 'special_prices', l: 'هل لديها أسعار خاصة للمنشآت؟', opts: YN, full: 1 },
+    { t: 'text', k: 'turnaround', l: 'متوسط مدة تنفيذ الطلب', ph: 'مثال: 24 ساعة أو يومين' },
+    { t: 'text', k: 'min_order', l: 'الحد الأدنى للطلب', ph: 'كمية أو مبلغ، مثال: 50 كجم' },
+    { t: 'chips', k: 'payment', l: 'طريقة الدفع', opts: [['cash', 'نقدي'], ['transfer', 'تحويل'], ['credit', 'آجل'], ['online', 'إلكتروني']] },
+    { t: 'num', k: 'price_piece', l: 'سعر غسل وكوي القطعة', hint: 'ر.س', max: 100000, dec: 1 },
+    { t: 'num', k: 'price_kg', l: 'سعر الكيلو', hint: 'ر.س', max: 100000, dec: 1 },
+    { t: 'num', k: 'price_bedding', l: 'سعر المفروشات', hint: 'ر.س', max: 100000, dec: 1 },
+    { t: 'num', k: 'price_monthly', l: 'أسعار العقود الشهرية', hint: 'ر.س', max: 10000000, dec: 1 },
+    { t: 'num', k: 'delivery_fee', l: 'رسوم التوصيل', hint: 'ر.س', max: 100000, dec: 1 }] },
+  verify: { no: 5, title: 'التوثيق والتحقق', sub: 'اختياري، ما يمنع حفظ المنشأة. تاريخ آخر تحديث يتسجل تلقائيًا.', fields: [
+    { t: 'tog', k: 'phone_ok', l: 'تم التحقق من رقم الجوال' },
+    { t: 'tog', k: 'location_ok', l: 'تم التحقق من الموقع' },
+    { t: 'tog', k: 'cr_seen', l: 'تم الاطلاع على السجل التجاري' },
+    { t: 'seg', k: 'state', l: 'حالة التحقق', opts: [['unverified', 'غير متحقق'], ['review', 'قيد المراجعة'], ['verified', 'موثق']], full: 1 }] },
 };
+const SPECIAL_TYPES = ['hotel', 'furnished_apartments', 'restaurant'];
 const detailFieldHTML = (ty, f) => {
   const n = 'd_' + ty + '_' + f.k, full = f.full ? ' full' : '';
-  if (f.t === 'num') return `<label class="field${full}"><span>${f.l}${f.hint ? ` <span class="field-hint">${f.hint}</span>` : ''}</span><input name="${n}" class="input" dir="ltr" inputmode="numeric" maxlength="7" placeholder="0"></label>`;
+  if (f.t === 'num') return `<label class="field${full}"><span>${f.l}${f.hint ? ` <span class="field-hint">${f.hint}</span>` : ''}</span><input name="${n}" class="input" dir="ltr" inputmode="${f.dec ? 'decimal' : 'numeric'}" maxlength="8" placeholder="0"></label>`;
   if (f.t === 'text') return `<label class="field${full}"><span>${f.l}</span><input name="${n}" class="input" maxlength="80" placeholder="${f.ph || ''}"></label>`;
   if (f.t === 'seg') return `<div class="field${full}"><span>${f.l}</span><div class="seg seg-wrap" role="radiogroup">${f.opts.map(([v, t], i) => `<label class="seg-opt"><input type="radio" name="${n}" value="${v}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>`;
   if (f.t === 'chips') return `<div class="field full"><span>${f.l}</span><div class="chk-chips">${f.opts.map(([v, t]) => `<label class="chk-chip"><input type="checkbox" name="${n}" value="${v}"><span>${t}</span></label>`).join('')}</div></div>`;
@@ -50,7 +76,7 @@ const typeCardHTML = ty => {
   const d = TYPE_DETAILS[ty];
   return `
         <section class="card fac-card" data-tcard="${ty}" hidden>
-          <header class="card-head"><div><h3>3. ${d.title}</h3><p>${d.sub}</p></div></header>
+          <header class="card-head"><div><h3>${d.no || 3}. ${d.title}</h3><p>${d.sub}</p></div></header>
           <div class="card-body"><div class="form-grid">${d.fields.map(f => detailFieldHTML(ty, f)).join('')}</div></div>
         </section>`;
 };
@@ -58,7 +84,7 @@ const readDetails = (form, ty) => {
   const out = {};
   for (const f of TYPE_DETAILS[ty].fields) {
     const n = 'd_' + ty + '_' + f.k;
-    if (f.t === 'num') { const v = normDigits(form.elements[n].value).replace(/\s+/g, ''); out[f.k] = v === '' ? null : /^\d+$/.test(v) ? Number(v) : NaN; }
+    if (f.t === 'num') { const v = normDigits(form.elements[n].value).replace(/\s+/g, ''); out[f.k] = v === '' ? null : (f.dec ? /^\d+(\.\d+)?$/ : /^\d+$/).test(v) ? Number(v) : NaN; }
     else if (f.t === 'text') out[f.k] = form.elements[n].value.trim() || null;
     else if (f.t === 'seg') out[f.k] = form.querySelector('input[name="' + n + '"]:checked').value || null;
     else if (f.t === 'chips') out[f.k] = $$('input[name="' + n + '"]:checked', form).map(x => x.value);
@@ -225,9 +251,9 @@ async function openLead(id) {
       ${dvRow('الرمز البريدي', l.postal_code)}
       ${dvRow('الرقم الإضافي', l.additional_no)}
     </dl></div>
-    <div class="dv-sec"><h4>${icon('washer')}${TYPE_DETAILS[l.facility_type] ? TYPE_DETAILS[l.facility_type].title : 'عن المغسلة'}</h4>
+    <div class="dv-sec"><h4>${icon('washer')}${SPECIAL_TYPES.includes(l.facility_type) ? TYPE_DETAILS[l.facility_type].title : 'عن المغسلة'}</h4>
     <dl class="dv-grid">
-      ${TYPE_DETAILS[l.facility_type] ? detailRowsHTML(l.facility_type, l.details) : `
+      ${SPECIAL_TYPES.includes(l.facility_type) ? detailRowsHTML(l.facility_type, l.details) : `
       ${dvRow('ساعات العمل', esc(l.hours))}
       ${dvRow('مستوى الأسعار', esc(PRICE_LEVEL[l.price_level]))}
       ${dvRow('الماكينات', l.machines)}
@@ -241,6 +267,8 @@ async function openLead(id) {
       ${dvRow('تاريخ الرصد', fmtFull(Date.parse(l.created_at)))}
       ${dvRow('المتابعة القادمة', l.next_followup ? `<span class="${dueLead(l) ? 'due-late' : ''}">${fmtDay(l.next_followup)}</span>` : '')}
     </dl></div>
+    ${(l.facility_type || 'laundry') === 'laundry' ? `<div class="dv-sec"><h4>${icon('coins')}التعامل والأسعار</h4><dl class="dv-grid">${detailRowsHTML('laundry', l.details)}</dl></div>` : ''}
+    <div class="dv-sec"><h4>${icon('shield')}التوثيق والتحقق</h4><dl class="dv-grid">${detailRowsHTML('verify', l.details?.verify)}${dvRow('آخر تحديث للبيانات', l.details?.verify?.at ? fmtFull(Date.parse(l.details.verify.at)) : '')}</dl></div>
     ${l.notes ? `<div class="dv-sec"><h4>${icon('edit')}ملاحظات</h4><p style="margin:0">${esc(l.notes)}</p></div>` : ''}
     <div class="dv-actions" style="margin-top:14px;padding-top:0;border:0">${mapLink(l.lat, l.lng, 'افتح الموقع')}
       <button type="button" class="btn btn-light btn-sm" id="btnEditLead">${icon('edit')}تعديل البيانات</button></div>
@@ -369,7 +397,8 @@ function buildLeadForm(host) {
   const cp = $$('.card-head p', form)[2];
   if (cp) cp.textContent = 'اختر وش تبي تعبّي: المدير المفوض أو الشخص المسؤول.';
   const fcards = $$('.fac-card', form);
-  fcards[3].insertAdjacentHTML('afterend', ['hotel', 'furnished_apartments', 'restaurant'].map(typeCardHTML).join(''));
+  fcards[3].insertAdjacentHTML('afterend', ['laundry', ...SPECIAL_TYPES].map(typeCardHTML).join(''));
+  fcards[4].insertAdjacentHTML('afterend', typeCardHTML('verify'));
   // نوع المنشأة (أول خانة في بيانات المنشأة)
   fcards[1].querySelector('.form-grid').insertAdjacentHTML('afterbegin', `
     <div class="field full"><span>نوع المنشأة *</span>
@@ -394,7 +423,7 @@ function buildLeadForm(host) {
     fsets[0].hidden = !form.elements.who_mgr.checked; fsets[1].hidden = !form.elements.who_ct.checked;
     const ft = form.querySelector('input[name="ftype"]:checked').value;
     fcards[3].hidden = ft !== 'laundry';
-    $$('[data-tcard]', form).forEach(c => { c.hidden = c.dataset.tcard !== ft; });
+    $$('[data-tcard]', form).forEach(c => { c.hidden = c.dataset.tcard !== 'verify' && c.dataset.tcard !== ft; });
     $('#ldOtherType').hidden = ft !== 'other';
   };
   form.addEventListener('change', e => {
@@ -463,7 +492,8 @@ async function setupLeadForm(host, lead) {
     f.ftype_other.value = lead.facility_type_other || '';
     const hasM = ['manager_name', 'manager_phone', 'manager_email'].some(k => lead[k]), hasC = ['contact_name', 'contact_phone', 'contact_email', 'contact_title'].some(k => lead[k]);
     f.who_mgr.checked = hasM || !hasC; f.who_ct.checked = hasC;
-    if (TYPE_DETAILS[lead.facility_type]) fillDetails(form, lead.facility_type, lead.details);
+    if (TYPE_DETAILS[lead.facility_type || 'laundry']) fillDetails(form, lead.facility_type || 'laundry', lead.details);
+    fillDetails(form, 'verify', lead.details?.verify);
     form.querySelector(`input[name="kind"][value="${lead.kind}"]`).checked = true;
     form.querySelector(`input[name="price_level"][value="${lead.price_level || ''}"]`).checked = true;
     $$('input[name="svc"]', form).forEach(x => { x.checked = (lead.services || []).includes(x.value); });
@@ -544,7 +574,7 @@ async function setupLeadForm(host, lead) {
     };
 
     row.facility_type = ftype;
-    row.details = ftype === 'laundry' || ftype === 'other' ? {} : det;
+    row.details = { ...det, verify: { ...readDetails(form, 'verify'), at: new Date().toISOString() } };
     row.facility_type_other = ftype === 'other' ? ftypeOther : null;
     if (ftype !== 'laundry') Object.assign(row, { kind: 'other', services: [], machines: null, capacity_kg: null, employees: null, serves_hotels: false, has_delivery: false, has_license: false, hours: null, price_level: null, rating: null });
     await busy(e.submitter, async () => {
