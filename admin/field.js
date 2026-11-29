@@ -6,6 +6,7 @@
 
 const leadPhoneOk = p => /^(05\d{8}|\+?9665\d{8}|0?1[1-7]\d{7}|\+?9661[1-7]\d{7})$/.test(p);
 const starsHTML = n => `<span class="stars" aria-label="${n || 0} من 5">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= (n || 0) ? 'on' : ''}">${icon('star')}</span>`).join('')}</span>`;
+const leadType = l => (l.facility_type === 'other' && l.facility_type_other ? l.facility_type_other : FACILITY_TYPES[l.facility_type] || 'مغسلة');
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const dueLead = l => l.next_followup && l.next_followup <= todayStr() && !['signed', 'rejected'].includes(l.status);
 
@@ -62,7 +63,7 @@ Pages.leads = {
       <td data-label="الجوال">${telLink(l.phone)}</td>
       <td data-label="الحي">${esc(l.district || '—')}</td>
       <td>${leadBadge(l.status)}</td>
-      <td data-label="النوع"><span class="tag gray">${esc(LEAD_KIND[l.kind] || '')}</span></td>
+      <td data-label="النوع"><span class="tag gray">${esc(leadType(l))}</span>${(l.facility_type || 'laundry') === 'laundry' && LEAD_KIND[l.kind] ? `<span class="sub-cell">${esc(LEAD_KIND[l.kind])}</span>` : ''}</td>
       <td data-label="التقييم">${l.rating ? starsHTML(l.rating) : '—'}</td>
       <td data-label="الطاقة" class="num">${l.machines != null ? `${l.machines} ماكينة` : '—'}${l.capacity_kg ? `<span class="sub-cell">${fmtNum(l.capacity_kg)} كجم/يوم</span>` : ''}</td>
       <td data-label="المتابعة" class="${dueLead(l) ? 'due-late' : ''}">${l.next_followup ? fmtDay(l.next_followup) : '—'}</td>
@@ -120,7 +121,7 @@ async function openLead(id) {
 
   openView(`
     <div class="dv-head">
-      <div><h2>${esc(l.name)}</h2>${leadBadge(l.status)} <span class="tag gray">${esc(LEAD_KIND[l.kind] || '')}</span> ${starsHTML(l.rating)}</div>
+      <div><h2>${esc(l.name)}</h2>${leadBadge(l.status)} <span class="tag gray">${esc(leadType(l))}</span> ${starsHTML(l.rating)}</div>
       <button type="button" class="btn btn-light btn-sm" data-close>إغلاق</button>
     </div>
     <div class="dv-sec" style="margin-top:0"><h4>${icon('building')}بيانات التسجيل</h4>
@@ -209,7 +210,7 @@ function buildLeadForm(host) {
       <form id="formLead" class="lead-page" novalidate>
 
         <section class="card fac-card">
-          <header class="card-head"><div><h3>الحالة</h3><p>هل المغسلة مهتمة بالتعاقد مع لاندريا؟</p></div></header>
+          <header class="card-head"><div><h3>الحالة</h3><p>هل المنشأة مهتمة بالتعاقد مع لاندريا؟</p></div></header>
           <div class="card-body">
             <div class="seg" role="radiogroup" aria-label="الحالة">
               <label class="seg-opt"><input type="radio" name="interest" value="yes" checked><span>مهتم</span></label>
@@ -248,7 +249,7 @@ function buildLeadForm(host) {
           <header class="card-head"><div><h3>4. الموقع والعنوان الوطني</h3><p>الموقع من الخريطة، والحي والشارع والرمز البريدي يتعبّون تلقائيًا. راجعهم وكمّل الناقص.</p></div></header>
           <div class="card-body">
             <div class="field">
-              <span>الموقع على الخريطة * <span class="field-hint">اضغط على المكان، أو استخدم موقعك الحالي وأنت عند المغسلة</span></span>
+              <span>الموقع على الخريطة * <span class="field-hint">اضغط على المكان، أو استخدم موقعك الحالي وأنت عند المنشأة</span></span>
               <div class="map-wrap" id="ldMapWrap">
                 <div id="ldMap" class="map" dir="ltr"></div>
                 <button type="button" class="btn btn-light btn-sm map-locate" id="ldLocate">${icon('pin')}موقعي الحالي</button>
@@ -282,7 +283,20 @@ function buildLeadForm(host) {
   // بيانات التواصل: واحد منهم يكفي (المدير المفوض أو الشخص المسؤول)
   $$('fieldset .field > span', form).forEach(sp => { sp.innerHTML = sp.innerHTML.replace(' *', ''); });
   const cp = $$('.card-head p', form)[2];
-  if (cp) cp.textContent = 'عبّي واحد منهم على الأقل: المدير المفوض أو الشخص المسؤول.';
+  if (cp) cp.textContent = 'اختر وش تبي تعبّي: المدير المفوض أو الشخص المسؤول.';
+  const fcards = $$('.fac-card', form);
+  // نوع المنشأة (أول خانة في بيانات المنشأة)
+  fcards[1].querySelector('.form-grid').insertAdjacentHTML('afterbegin', `
+    <div class="field full"><span>نوع المنشأة *</span>
+      <div class="seg seg-wrap" role="radiogroup" aria-label="نوع المنشأة">${['laundry', 'hotel', 'furnished_apartments', 'restaurant', 'other'].map((k, i) => `<label class="seg-opt"><input type="radio" name="ftype" value="${k}"${i === 0 ? ' checked' : ''}><span>${FACILITY_TYPES[k]}</span></label>`).join('')}</div></div>
+    <label class="field full" id="ldOtherType" hidden><span>وش نوع المنشأة؟ *</span><input name="ftype_other" class="input" maxlength="40" placeholder="مثال: مستشفى، صالون، نادي رياضي"></label>`);
+  // بيانات التواصل: اختيار وش تعبّي
+  fcards[2].querySelector('.card-body').insertAdjacentHTML('afterbegin', `
+    <div class="field" style="margin-bottom:14px"><span>وش تبي تعبّي؟</span>
+      <div class="seg seg-wrap" role="radiogroup" aria-label="بيانات التواصل">
+        <label class="seg-opt"><input type="radio" name="who" value="mgr" checked><span>المدير المفوض</span></label>
+        <label class="seg-opt"><input type="radio" name="who" value="resp"><span>الشخص المسؤول</span></label>
+        <label class="seg-opt"><input type="radio" name="who" value="both"><span>الاثنين</span></label></div></div>`);
   // علامة * تظهر بس لما يكون «مهتم» (غير مهتم يكفي اسم العلامة واسم السجل)
   const starSpans = ['cr_number', 'vat_number', 'district', 'street', 'building_no', 'postal_code']
     .map(n => form.elements[n].closest('.field').firstElementChild);
@@ -292,8 +306,14 @@ function buildLeadForm(host) {
     const ni = form.querySelector('input[name="interest"]:checked').value === 'no';
     $('#ldNiHint').hidden = !ni;
     starSpans.forEach(sp => { sp.innerHTML = ni ? sp.dataset.without : sp.dataset.with; });
+    const who = form.querySelector('input[name="who"]:checked').value;
+    const fsets = fcards[2].querySelectorAll('fieldset');
+    fsets[0].hidden = who === 'resp'; fsets[1].hidden = who === 'mgr';
+    const ft = form.querySelector('input[name="ftype"]:checked').value;
+    fcards[3].hidden = ft !== 'laundry';
+    $('#ldOtherType').hidden = ft !== 'other';
   };
-  form.addEventListener('change', e => { if (e.target.name === 'interest') form._sync(); });
+  form.addEventListener('change', e => { if (['interest', 'who', 'ftype'].includes(e.target.name)) form._sync(); });
 
   form._markErrors = () => { form.querySelector('.invalid')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   ldPicker = createMapPicker($('#ldMap'), $('#ldCoords'), $('#ldLocate'), p => { if (ldAutofill) ldAutofill(p); });
@@ -351,6 +371,10 @@ async function setupLeadForm(host, lead) {
     for (const k of ['cr_name', 'cr_number', 'vat_number', 'manager_name', 'manager_phone', 'manager_email', 'contact_name', 'contact_title', 'contact_phone', 'contact_email',
       'hours', 'machines', 'capacity_kg', 'employees', 'district', 'street', 'building_no', 'postal_code', 'additional_no']) f[k].value = lead[k] ?? '';
     form.querySelector(`input[name="interest"][value="${lead.status === 'rejected' ? 'no' : 'yes'}"]`).checked = true;
+    form.querySelector(`input[name="ftype"][value="${lead.facility_type || 'laundry'}"]`).checked = true;
+    f.ftype_other.value = lead.facility_type_other || '';
+    const hasM = ['manager_name', 'manager_phone', 'manager_email'].some(k => lead[k]), hasC = ['contact_name', 'contact_phone', 'contact_email', 'contact_title'].some(k => lead[k]);
+    form.querySelector(`input[name="who"][value="${hasM && hasC ? 'both' : hasC ? 'resp' : 'mgr'}"]`).checked = true;
     form.querySelector(`input[name="kind"][value="${lead.kind}"]`).checked = true;
     form.querySelector(`input[name="price_level"][value="${lead.price_level || ''}"]`).checked = true;
     $$('input[name="svc"]', form).forEach(x => { x.checked = (lead.services || []).includes(x.value); });
@@ -370,14 +394,19 @@ async function setupLeadForm(host, lead) {
     const num = k => { const v = dig(k); return v === '' ? null : /^\d+$/.test(v) ? Number(v) : NaN; };
     const p = ldPicker.get();
     const errors = [];
+    const ftype = form.querySelector('input[name="ftype"]:checked').value;
+    const ftypeOther = val('ftype_other');
+    if (ftype === 'other' && !ftypeOther) errors.push({ name: 'ftype_other', msg: 'اكتب نوع المنشأة' });
+    const who = form.querySelector('input[name="who"]:checked').value;
+    const useMgr = who !== 'resp', useCt = who !== 'mgr';
     const brand = val('brand_name'), crName = val('cr_name'), crNo = dig('cr_number'), vat = dig('vat_number');
     if (!brand) errors.push({ name: 'brand_name', msg: 'اكتب اسم العلامة التجارية' });
     if (!crName) errors.push({ name: 'cr_name', msg: 'اكتب اسم السجل التجاري' });
     if (crNo ? !/^\d{10}$/.test(crNo) : !ni) errors.push({ name: 'cr_number', msg: crNo ? 'رقم السجل التجاري 10 أرقام' : 'اكتب رقم السجل التجاري' });
     if (vat ? !/^3\d{13}3$/.test(vat) : !ni) errors.push({ name: 'vat_number', msg: vat ? 'الرقم الضريبي 15 رقم، يبدأ وينتهي بـ 3' : 'اكتب الرقم الضريبي' });
     // التواصل: واحد منهم يكفي. اللي ينكتب منه جزء لازم يكتمل
-    const mgr = { name: val('manager_name'), phone: dig('manager_phone'), email: val('manager_email').toLowerCase() };
-    const ct = { name: val('contact_name'), title: val('contact_title'), phone: dig('contact_phone'), email: val('contact_email').toLowerCase() };
+    const mgr = useMgr ? { name: val('manager_name'), phone: dig('manager_phone'), email: val('manager_email').toLowerCase() } : { name: '', phone: '', email: '' };
+    const ct = useCt ? { name: val('contact_name'), title: val('contact_title'), phone: dig('contact_phone'), email: val('contact_email').toLowerCase() } : { name: '', title: '', phone: '', email: '' };
     const any = o => Object.values(o).some(Boolean);
     const block = (pre, o, needTitle) => {
       if (!o.name) errors.push({ name: pre + '_name', msg: 'اكتب الاسم' });
@@ -385,12 +414,8 @@ async function setupLeadForm(host, lead) {
       if (!phoneOk(o.phone)) errors.push({ name: pre + '_phone', msg: o.phone ? 'رقم الجوال مثل 05xxxxxxxx' : 'اكتب رقم الجوال' });
       if (!mailOk(o.email)) errors.push({ name: pre + '_email', msg: o.email ? 'الإيميل غير صحيح' : 'اكتب الإيميل' });
     };
-    if (any(mgr)) block('manager', mgr, false);
-    if (any(ct)) block('contact', ct, true);
-    if (!ni && !any(mgr) && !any(ct)) {
-      errors.push({ name: 'manager_name', msg: 'عبّي بيانات المدير المفوض أو الشخص المسؤول (واحد منهم يكفي)' });
-      errors.push({ name: 'contact_name', msg: 'أو بيانات الشخص المسؤول' });
-    }
+    if (useMgr && (!ni || any(mgr))) block('manager', mgr, false);
+    if (useCt && (!ni || any(ct))) block('contact', ct, true);
     // العنوان: إجباري لـ «مهتم»، واختياري (بس صحيح) لـ «غير مهتم»
     const dd = { district: val('district'), street: val('street'), b: dig('building_no'), pc: dig('postal_code'), add: dig('additional_no') };
     if (!ni) {
@@ -425,6 +450,9 @@ async function setupLeadForm(host, lead) {
       address: dd.district || dd.street ? `${dd.street ? dd.street + '، ' : ''}${dist}${dist ? '، ' : ''}الرياض${dd.pc ? ' ' + dd.pc : ''}${dd.b ? ' · مبنى ' + dd.b : ''}` : null,
     };
 
+    row.facility_type = ftype;
+    row.facility_type_other = ftype === 'other' ? ftypeOther : null;
+    if (ftype !== 'laundry') Object.assign(row, { kind: 'other', services: [], machines: null, capacity_kg: null, employees: null, serves_hotels: false, has_delivery: false, has_license: false, hours: null, price_level: null, rating: null });
     await busy(e.submitter, async () => {
       try {
         const id = Number(form.dataset.id) || null;
