@@ -8,16 +8,15 @@ const leadPhoneOk = p => /^(05\d{8}|\+?9665\d{8}|0?1[1-7]\d{7}|\+?9661[1-7]\d{7}
 const starsHTML = n => `<span class="stars" aria-label="${n || 0} من 5">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= (n || 0) ? 'on' : ''}">${icon('star')}</span>`).join('')}</span>`;
 // بيانات خاصة بكل نوع منشأة (تتخزن في field_leads.details)
 const YN = [['', 'غير محدد'], ['yes', 'نعم'], ['no', 'لا']];
-const FREQ = [['', 'غير محدد'], ['daily', 'يومي'], ['weekly', 'أسبوعي'], ['as_needed', 'حسب الحاجة']];
+const FREQ = [['', 'غير محدد'], ['daily', 'يومي'], ['weekly', 'أسبوعي'], ['as_needed', 'حسب الطلب']];
 const WANT = [['', 'غير محدد'], ['yes', 'نعم'], ['no', 'لا'], ['maybe', 'محتمل']];
 const TYPE_DETAILS = {
   hotel: { title: 'بيانات الفندق', sub: 'حجم الفندق وكيف يغسل حاليًا. كل الخانات اختيارية.', groups: [
-    { title: 'حجم الفندق', sub: 'التصنيف وعدد الغرف والموظفين.', keys: ['stars', 'rooms', 'suites', 'floors', 'staff', 'occupancy'] },
-    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'inhouse_note', 'external', 'provider', 'freq'] },
+    { title: 'حجم الفندق', sub: 'التصنيف وعدد الغرف والموظفين.', keys: ['stars', 'rooms', 'suites', 'floors', 'staff'] }, // نسبة الإشغال مخفية حاليًا
+    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'inhouse_note', 'external', 'freq'] },
     { title: 'نوع المفروشات', sub: 'اختر كل اللي عندهم.', half: 1, keys: ['linen'] },
-    { title: 'التعاقد', sub: 'رغبتهم ومن المسؤول عن القرار.', keys: ['wants_new', 'contract_person'] },
   ], fields: [
-    { t: 'seg', k: 'stars', l: 'تصنيف الفندق', opts: [['none', 'غير مصنف'], ['1', 'نجمة'], ['2', 'نجمتين'], ['3', '3 نجوم'], ['4', '4 نجوم'], ['5', '5 نجوم']] },
+    { t: 'seg', k: 'stars', l: 'تصنيف الفندق', opts: [['1', 'نجمة'], ['2', 'نجمتين'], ['3', '3 نجوم'], ['4', '4 نجوم'], ['5', '5 نجوم']] },
     { t: 'num', k: 'rooms', l: 'عدد الغرف', max: 5000 }, { t: 'num', k: 'suites', l: 'عدد الأجنحة', max: 2000 },
     { t: 'num', k: 'floors', l: 'عدد الأدوار', max: 200 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', hint: 'تقريبي', max: 20000 },
     { t: 'num', k: 'occupancy', l: 'نسبة الإشغال', hint: '% إذا توفرت', max: 100 },
@@ -287,7 +286,7 @@ async function openLead(id) {
     const urlOf = p => (su || []).find(x => x.path === p)?.signedUrl;
     filesHTML = `<div class="dv-sec"><h4>${icon('upload')}المرفقات (${fl.length})</h4><div class="file-grid">${fl.map(x => {
       const u = urlOf(x.path);
-      if (!u) return `<span class="file-tile">${esc(x.name)}</span>`;
+      if (!u) return `<span class="file-tile">${esc(x.doc ? docLabel(x.doc) : x.name)}</span>`;
       return (x.type || '').startsWith('image/')
         ? `<a class="file-tile img" href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="${esc(x.name)}" loading="lazy"></a>`
         : `<a class="file-tile" href="${u}" target="_blank" rel="noopener">${icon('clipboard')}${esc(x.name)}</a>`;
@@ -321,7 +320,8 @@ async function openLead(id) {
       ${SPECIAL_TYPES.includes(l.facility_type) ? detailRowsHTML(l.facility_type, l.details) : `
       ${dvRow('ساعات العمل', esc(l.hours))}
       ${dvRow('مستوى الأسعار', esc(PRICE_LEVEL[l.price_level]))}
-      ${dvRow('الماكينات', l.machines)}
+      ${dvRow('عدد المغاسل', l.machines)}
+      ${dvRow('عدد النشافات', l.details?.dryers)}
       ${dvRow('الطاقة اليومية', l.capacity_kg ? `${fmtNum(l.capacity_kg)} كجم` : '')}
       ${dvRow('عدد العمال', l.employees)}
       ${dvRow('تخدم الفنادق', yn(l.serves_hotels))}
@@ -382,11 +382,24 @@ async function openLead(id) {
 let ldPicker = null;
 let ldFiles = [], ldRemoved = [];
 const fmtSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' ميغا' : Math.max(1, Math.round(n / 1024)) + ' كيلو');
+const LEAD_DOCS = [['cr', 'السجل التجاري'], ['address', 'شهادة العنوان الوطني'], ['vat', 'شهادة الضريبة']];
+const docLabel = k => (LEAD_DOCS.find(d => d[0] === k) || [0, 'مرفق'])[1];
 function renderFiles() {
-  const ul = $('#ldFileList');
-  if (!ul) return;
-  ul.innerHTML = ldFiles.map((x, i) => `<li><span class="fl-ic">${icon((x.type || '').startsWith('image/') ? 'eye' : 'clipboard')}</span><span class="fl-name">${esc(x.name)}<small>${fmtSize(x.size || 0)}</small></span><button type="button" class="link-btn" data-rmf="${i}" aria-label="حذف ${esc(x.name)}">${icon('x')}</button></li>`).join('');
-  $$('[data-rmf]', ul).forEach(b => {
+  const box = $('#ldDocs');
+  if (!box) return;
+  box.innerHTML = LEAD_DOCS.map(([k, t]) => {
+    const i = ldFiles.findIndex(x => x.doc === k), x = ldFiles[i];
+    return `<div class="doc-slot${x ? ' has' : ''}">
+      <span class="doc-ic">${icon(x ? 'check' : 'upload')}</span>
+      <span class="doc-t"><b>${t}</b><small>${x ? `${esc(x.name)} · ${fmtSize(x.size || 0)}` : 'صورة أو PDF، الحد 10 ميغا'}</small></span>
+      ${x ? `<button type="button" class="btn btn-light btn-sm" data-rmf="${i}">${icon('trash')}حذف</button>`
+        : `<label class="btn btn-light btn-sm" for="ldDoc_${k}">${icon('upload')}رفع</label>`}
+      <input id="ldDoc_${k}" type="file" accept="image/*,.pdf" data-doc="${k}" hidden></div>`;
+  }).join('');
+  // مرفقات قديمة بدون نوع (من قبل) تبقى وتنعرض تحت
+  const old = ldFiles.map((x, i) => [x, i]).filter(([x]) => !LEAD_DOCS.some(d => d[0] === x.doc));
+  if (old.length) box.insertAdjacentHTML('beforeend', old.map(([x, i]) => `<div class="doc-slot has"><span class="doc-ic">${icon('clipboard')}</span><span class="doc-t"><b>مرفق</b><small>${esc(x.name)}</small></span><button type="button" class="btn btn-light btn-sm" data-rmf="${i}">${icon('trash')}حذف</button></div>`).join(''));
+  $$('[data-rmf]', box).forEach(b => {
     b.onclick = () => {
       const x = ldFiles.splice(Number(b.dataset.rmf), 1)[0];
       if (x.fresh) db.storage.from('lead-files').remove([x.path]); else ldRemoved.push(x.path);
@@ -430,7 +443,8 @@ function buildLeadForm(host) {
             <div class="field full"><span>الخدمات</span>
               <div class="chk-chips">${Object.entries(LEAD_SERVICES).map(([k, t]) => `<label class="chk-chip"><input type="checkbox" name="svc" value="${k}"><span>${t}</span></label>`).join('')}</div></div>
             ${facField('hours', 'ساعات العمل', { full: true, max: 100, ph: 'مثال: 8 ص – 11 م، كل الأسبوع' })}
-            ${facField('machines', 'عدد الماكينات', { ltr: true, mode: 'numeric', max: 4, ph: '0' })}
+            ${facField('machines', 'عدد المغاسل', { ltr: true, mode: 'numeric', max: 4, ph: '0' })}
+            ${facField('dryers', 'عدد النشافات', { ltr: true, mode: 'numeric', max: 4, ph: '0' })}
             ${facField('capacity_kg', 'الطاقة اليومية', { ltr: true, mode: 'numeric', max: 7, hint: 'كجم في اليوم', ph: '0' })}
             ${facField('employees', 'عدد العمال', { ltr: true, mode: 'numeric', max: 4, ph: '0' })}
             <div class="field"><span>مستوى الأسعار</span>
@@ -494,12 +508,10 @@ function buildLeadForm(host) {
   fcards[3].insertAdjacentHTML('afterend', ['laundry', ...SPECIAL_TYPES].map(typeCardHTML).join(''));
   fcards[4].insertAdjacentHTML('afterend', `
         <section class="card fac-card" id="ldFilesCard">
-          <header class="card-head"><div><h3>المرفقات</h3><p>صور المنشأة أو مستندات مثل السجل التجاري أو العقد. اختياري، والحد 10 ميغا للملف.</p></div></header>
+          <header class="card-head"><div><h3>المرفقات</h3><p>السجل التجاري وشهادة العنوان الوطني وشهادة الضريبة. صورة أو PDF، اختيارية.</p></div></header>
           <div class="card-body">
-            <label class="file-drop" for="ldFileIn">${icon('upload')}<b>اختر صور أو ملفات</b><small>صور، PDF، Word</small></label>
-            <input id="ldFileIn" type="file" multiple accept="image/*,.pdf,.doc,.docx" hidden>
+            <div class="doc-list" id="ldDocs"></div>
             <p class="field-hint" id="ldFileMsg" style="margin:8px 0 0"></p>
-            <ul class="file-list" id="ldFileList"></ul>
           </div>
         </section>`);
   // نوع المنشأة + الحالة: أول بطاقة (أول قرار)
@@ -513,9 +525,9 @@ function buildLeadForm(host) {
   // بيانات التواصل: اختيار وش تعبّي
   fcards[2].querySelector('.card-body').insertAdjacentHTML('afterbegin', `
     <div class="field" style="margin-bottom:14px"><span>وش تبي تعبّي؟</span>
-      <div class="seg seg-wrap" role="group" aria-label="بيانات التواصل">
-        <label class="seg-opt"><input type="checkbox" name="who_mgr" checked><span>المدير المفوض</span></label>
-        <label class="seg-opt"><input type="checkbox" name="who_ct"><span>الشخص المسؤول</span></label></div></div>`);
+      <div class="who-pick" role="group" aria-label="بيانات التواصل">
+        <label class="who-opt"><input type="checkbox" name="who_mgr" checked><span>المدير المفوض</span></label>
+        <label class="who-opt"><input type="checkbox" name="who_ct"><span>الشخص المسؤول</span></label></div></div>`);
   // علامة * تظهر بس لما يكون «مهتم» (غير مهتم يكفي اسم العلامة واسم السجل)
   const starSpans = ['cr_number', 'vat_number', 'district', 'street', 'building_no', 'postal_code']
     .map(n => form.elements[n].closest('.field').firstElementChild);
@@ -706,25 +718,30 @@ function buildLeadForm(host) {
   form.addEventListener('change', queueAuto);
 
   // ---------- المرفقات ----------
-  const fileIn = $('#ldFileIn');
-  fileIn.onchange = async () => {
+  $('#ldDocs').addEventListener('change', async e => {
+    const fileIn = e.target.closest('input[data-doc]');
+    if (!fileIn) return;
+    e.stopPropagation();
+    const doc = fileIn.dataset.doc;
     const msg = $('#ldFileMsg');
     msg.textContent = '';
-    const files = [...fileIn.files];
+    const files = [...fileIn.files].slice(0, 1);
     fileIn.value = '';
     for (const file of files) {
-      if (ldFiles.length >= 12) { msg.textContent = 'الحد 12 ملف'; break; }
       if (file.size > 10 * 1024 * 1024) { msg.textContent = `«${file.name}» أكبر من 10 ميغا`; continue; }
       const ext = (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
       const path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
       msg.textContent = `جاري رفع «${file.name}»…`;
       const { error } = await db.storage.from('lead-files').upload(path, file, { contentType: file.type || undefined });
-      if (error) { msg.textContent = `ما انرفع «${file.name}»: ${/mime|type/i.test(error.message) ? 'نوع الملف غير مدعوم (صور، PDF، Word)' : errText(error)}`; continue; }
-      ldFiles.push({ path, name: file.name, size: file.size, type: file.type || '', fresh: true });
+      if (error) { msg.textContent = `ما انرفع «${file.name}»: ${/mime|type/i.test(error.message) ? 'نوع الملف غير مدعوم (صورة أو PDF)' : errText(error)}`; continue; }
+      // مستند واحد لكل نوع: الجديد يحل محل القديم
+      const prev = ldFiles.findIndex(x => x.doc === doc);
+      if (prev >= 0) { const x = ldFiles.splice(prev, 1)[0]; if (x.fresh) db.storage.from('lead-files').remove([x.path]); else ldRemoved.push(x.path); }
+      ldFiles.push({ path, name: file.name, size: file.size, type: file.type || '', doc, fresh: true });
       msg.textContent = '';
       renderFiles();
     }
-  };
+  });
 
   form._markErrors = () => {
     const bad = form.querySelector('.invalid');
@@ -802,6 +819,7 @@ async function setupLeadForm(host, lead) {
     form.querySelector(`input[name="kind"][value="${lead.kind}"]`).checked = true;
     form.querySelector(`input[name="price_level"][value="${lead.price_level || ''}"]`).checked = true;
     $$('input[name="svc"]', form).forEach(x => { x.checked = (lead.services || []).includes(x.value); });
+    f.dryers.value = lead.details?.dryers ?? '';
     f.serves_hotels.checked = lead.serves_hotels; f.has_delivery.checked = lead.has_delivery; f.has_license.checked = lead.has_license;
     ['district', 'street', 'postal_code', 'building_no'].forEach(n => { if (f[n].value) form._typed.add(n); });
   }
@@ -872,6 +890,8 @@ async function setupLeadForm(host, lead) {
     if (dd.pc ? !/^\d{5}$/.test(dd.pc) : !ni) errors.push({ name: 'postal_code', msg: dd.pc ? 'الرمز البريدي 5 أرقام' : 'اكتب الرمز البريدي' });
     if (dd.add && !/^\d{4}$/.test(dd.add)) errors.push({ name: 'additional_no', msg: 'الرقم الإضافي 4 أرقام' });
     const nums = { machines: num('machines'), capacity_kg: num('capacity_kg'), employees: num('employees') };
+    const dryers = num('dryers');
+    if (dryers !== null && !(dryers >= 0 && dryers <= 1000) && !draft) errors.push({ name: 'dryers', msg: 'رقم من 0 إلى 1,000' });
     for (const [k, max] of [['machines', 1000], ['capacity_kg', 1000000], ['employees', 5000]]) {
       if (nums[k] !== null && !(nums[k] >= 0 && nums[k] <= max)) errors.push({ name: k, msg: `رقم من 0 إلى ${fmtNum(max)}` });
     }
@@ -907,7 +927,7 @@ async function setupLeadForm(host, lead) {
     };
 
     row.facility_type = ftype;
-    row.details = { ...det, files: ldFiles.map(({ fresh, ...x }) => x) };
+    row.details = { ...det, dryers: ftype === 'laundry' && Number.isFinite(dryers) ? dryers : null, files: ldFiles.map(({ fresh, ...x }) => x) };
     row.facility_type_other = ftype === 'other' ? ftypeOther : null;
     if (ftype !== 'laundry') Object.assign(row, { kind: 'other', services: [], machines: null, capacity_kg: null, employees: null, serves_hotels: false, has_delivery: false, has_license: false, hours: null, price_level: null, rating: null });
     row.is_draft = draft;

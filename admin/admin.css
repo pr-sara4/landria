@@ -626,3 +626,26 @@ tr.sel-row td { background: var(--blue-50); }
 .sb-opt small { flex: none; color: var(--ink-3); font-size: 12px; }
 .q-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: -4px 0 12px; padding: 9px 12px; border-radius: 12px; background: #eef4fd; color: var(--ink-2); font-size: 13.5px; }
 .q-bar .link-btn .i { width: 14px; height: 14px; }
+
+/* ---------- المدير/المسؤول: اختيار ناعم ---------- */
+.who-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.who-opt { position: relative; cursor: pointer; }
+.who-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.who-opt span { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 99px; background: #fff; color: var(--ink-2); font-size: 14px; font-weight: 500; transition: background .15s, border-color .15s, color .15s; }
+.who-opt span::before { content: ''; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #b7c3d4; background: #fff; box-sizing: border-box; }
+.who-opt:hover span { border-color: #b9cbe6; }
+.who-opt input:checked + span { background: #eef4fd; border-color: var(--blue-700); color: var(--blue-700); font-weight: 600; }
+.who-opt input:checked + span::before { border-color: var(--blue-700); background: var(--blue-700) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center / 10px no-repeat; }
+.who-opt input:focus-visible + span { outline: 2px solid var(--blue-700); outline-offset: 2px; }
+/* ---------- المرفقات: ثلاث مستندات ---------- */
+.doc-list { display: flex; flex-direction: column; gap: 10px; }
+.doc-slot { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px dashed #c9d5e6; border-radius: 14px; background: #fafcff; }
+.doc-slot.has { border-style: solid; border-color: #bfe5d3; background: #f3fbf7; }
+.doc-ic { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: #eef4fd; color: var(--blue-700); }
+.doc-slot.has .doc-ic { background: #e2f6ec; color: #13895f; }
+.doc-ic .i { width: 18px; height: 18px; }
+.doc-t { flex: 1; min-width: 0; }
+.doc-t b { display: block; font-size: 14.5px; }
+.doc-t small { display: block; color: var(--ink-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-slot .btn { flex: none; cursor: pointer; }
+.doc-slot .btn .i { width: 15px; height: 15px; }
