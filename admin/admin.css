@@ -367,3 +367,17 @@ tr.sel-row td { background: var(--blue-50); }
 .lead-page .lead-actions { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding: 12px 0; background: linear-gradient(180deg, rgba(242, 246, 252, 0), var(--bg) 30%); border-top: 0; }
 .lead-page .lead-actions .btn { flex: 0 1 220px; }
 @media (max-width: 640px) { .lead-page .card-head { padding: 14px 16px 0; } .lead-page .card-body { padding: 12px 16px 18px; } .card-ic { width: 40px; height: 40px; } .lead-page .lead-actions .btn { flex: 1 1 140px; } }
+
+/* ---------- صفحة التسجيل: كل شي يبدأ من اليمين ---------- */
+.lead-page { text-align: start; direction: rtl; }
+.lead-page .card-head { display: block; padding: 18px 22px 0; }
+.lead-page .card-head > div { text-align: start; }
+.lead-page .card-head h3 { display: block; margin: 0; }
+.lead-page .card-head p { margin: 4px 0 0; }
+.lead-page .field { align-items: stretch; text-align: start; }
+.lead-page .field > span { text-align: start; }
+.lead-page .input, .lead-page input[dir="ltr"], .lead-page textarea { text-align: right; }
+.lead-page .input::placeholder { text-align: right; }
+.lead-page .field-hint { text-align: start; }
+.lead-page fieldset { text-align: start; }
+@media (max-width: 640px) { .lead-page .card-head { padding: 14px 16px 0; } }
