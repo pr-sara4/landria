@@ -330,14 +330,6 @@ tr.sel-row td { background: var(--blue-50); }
 }
 @media (max-width: 760px) { .perm-secs { grid-template-columns: minmax(0, 1fr); } }
 
-/* ---------- الحضور ---------- */
-.hr-me { display: grid; grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr); gap: 16px; align-items: center; }
-.hr-me-st { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.hr-me-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.hr-me-bal { display: flex; flex-direction: column; gap: 2px; padding-inline-start: 16px; border-inline-start: 1px solid var(--line); }
-.hr-me-bal b { font-size: 18px; color: var(--blue-800); }
-@media (max-width: 900px) { .hr-me { grid-template-columns: minmax(0, 1fr); } .hr-me-bal { padding-inline-start: 0; border-inline-start: 0; padding-top: 12px; border-top: 1px solid var(--line); } }
-
 /* ---------- القائمة الجانبية: تتمرر داخل الشريط الأزرق، وزر الخروج ثابت تحت ---------- */
 .sidebar { overflow: hidden; }
 .a-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; padding-inline-end: 2px; }
