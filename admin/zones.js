@@ -8,6 +8,41 @@
 
 const MAP_STATUS_COLOR = s => (s === 'signed' ? '#1baf7a' : s === 'rejected' ? '#e34948' : s === 'new' ? '#898781' : '#eb6834');
 const TYPE_COLOR = { laundry: '#2a78d6', hotel: '#7c3aed', furnished_apartments: '#0e9aa7', restaurant: '#eb6834', other: '#898781' };
+const MAP_TYPES = ['laundry', 'hotel', 'furnished_apartments', 'restaurant'];
+// OpenStreetMap (مجاني، بدون مفتاح): كل الأماكن من الأنواع المطلوبة داخل مربع الخريطة
+const OSM_Q = {
+  laundry: ['["shop"~"^(laundry|dry_cleaning)$"]', t => /^(laundry|dry_cleaning)$/.test(t.shop || '')],
+  hotel: ['["tourism"="hotel"]', t => t.tourism === 'hotel'],
+  furnished_apartments: ['["tourism"~"^(apartment|guest_house|hostel|motel)$"]', t => /^(apartment|guest_house|hostel|motel)$/.test(t.tourism || '')],
+  restaurant: ['["amenity"~"^(restaurant|fast_food)$"]', t => /^(restaurant|fast_food)$/.test(t.amenity || '')],
+};
+async function osmPlaces(types, bbox) {
+  const bb = `(${bbox.map(x => x.toFixed(5)).join(',')})`;
+  const q = `[out:json][timeout:25];(${types.map(t => `nwr${OSM_Q[t][0]}${bb};`).join('')});out tags center 800;`;
+  for (const url of ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter']) {
+    try {
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(25000) });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const out = {};
+      for (const el of j.elements || []) {
+        const tg = el.tags || {};
+        const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
+        if (lat == null) continue;
+        const t = types.find(k => OSM_Q[k][1](tg));
+        if (!t) continue;
+        (out[t] = out[t] || []).push({
+          id: `osm-${el.type}-${el.id}`, name: tg['name:ar'] || tg.name || tg['name:en'] || '', lat, lng,
+          address: [tg['addr:street'], tg['addr:suburb'] || tg['addr:district']].filter(Boolean).join('، ') || null,
+          rating: null, reviews: null, phone: tg.phone || tg['contact:phone'] || null, url: null,
+        });
+      }
+      return out;
+    } catch { /* الخادم اللي بعده */ }
+  }
+  throw new Error('MAP_SOURCE_BUSY');
+}
+
 const zCode = z => `Z-${String(z.id).padStart(2, '0')}`;
 const normD = s => String(s || '').replace(/^حي\s+/, '').trim();
 
@@ -31,7 +66,7 @@ Pages.zones = {
     $('#pageTools').innerHTML = has('zones.create') ? `<button type="button" class="btn btn-primary" id="btnNewZone">${icon('plus')}منطقة جديدة</button>` : '';
     if (has('zones.create')) $('#btnNewZone').onclick = () => this.newZone();
     el.innerHTML = `
-      <section class="card a-card"><header class="card-head"><div><h3>${icon('pin')}كل المواقع</h3><p>كل المغاسل والمنشآت المسجلة، اختر النوع أو الحي وتطلع لك على الخريطة وتحتها.</p></div></header>
+      <section class="card a-card"><header class="card-head"><div><h3>${icon('pin')}كل المواقع</h3><p>المسجلة عندنا وكل الموجود على الخريطة (زرناه أو لا). اختر النوع والحي وتطلع لك على الخريطة وتحتها.</p></div></header>
         <div class="card-body" id="finder"></div></section>
       <div id="bigMap" class="a-map" dir="ltr" style="margin-top:14px"></div>
       <div class="map-legend" id="mapLegend"></div>
@@ -212,7 +247,27 @@ Pages.zones = {
   },
 
   // ---------- باحث المواقع: حي + نوع المنشأة → خريطة وقائمة تحتها ----------
-  f: { district: '', types: new Set(Object.keys(TYPE_COLOR)), src: { active: true, lead: true } },
+  f: { district: '', types: new Set(Object.keys(TYPE_COLOR)), src: { active: true, lead: true, map: true } },
+  mapCache: new Map(),   // `${type}|${scope}` → أماكن من الخريطة
+  mapMsg: '',
+  areaScope: '',
+
+  // الأماكن من الخريطة (كل الموجود، زرناه أو لا) للنطاق الحالي (حي أو الجزء الظاهر)
+  mapItems(known) {
+    const f = this.f, scopes = [f.district, this.areaScope].filter(Boolean);
+    if (!f.src.map || !scopes.length) return [];
+    const near = (a, b) => Math.abs(a.lat - b.lat) < 0.0007 && Math.abs(a.lng - b.lng) < 0.0007;
+    const out = [], seen = new Set();
+    for (const t of MAP_TYPES) {
+      for (const p of scopes.flatMap(sc => this.mapCache.get(`${t}|${sc}`) || [])) {
+        if (seen.has(p.id)) continue;
+        seen.add(p.id);
+        if (known.some(k => k.lat != null && k.type === t && near(k, p))) continue; // مسجلة عندنا
+        out.push({ src: 'map', type: t, typeText: FACILITY_TYPES[t], name: p.name || 'بدون اسم', sub: [p.rating ? `⭐ ${p.rating}${p.reviews ? ` (${fmtNum(p.reviews)})` : ''}` : '', p.phone || ''].filter(Boolean).join(' · '), district: '', address: p.address, lat: p.lat, lng: p.lng, url: p.url, phone: p.phone });
+      }
+    }
+    return out;
+  },
 
   items() {
     const out = [];
@@ -228,64 +283,132 @@ Pages.zones = {
     return out;
   },
 
+  async fetchMap(area) {
+    const f = this.f;
+    let scope = f.district, bbox = null;
+    if (area) {
+      const b = this.map.getBounds();
+      bbox = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+      if ((bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) > 0.06) { this.mapMsg = 'قرّب الخريطة أكثر (حي أو حيين) وبعدين اضغط البحث.'; this.renderLayers(false); return; }
+      scope = this.areaScope = 'area:' + bbox.map(x => x.toFixed(3)).join(',');
+    }
+    if (!f.src.map || !scope) return;
+    const AREA_MSG = 'قرّب الخريطة على الحي واضغط «ابحث في الجزء الظاهر من الخريطة» عشان يطلع لك كل الموجود فيه.';
+    if (!area && this.noGoogle) { this.mapMsg = AREA_MSG; this.renderLayers(false); return; }
+    const need = MAP_TYPES.filter(t => f.types.has(t) && !this.mapCache.has(`${t}|${scope}`));
+    if (!need.length) return;
+    this.mapMsg = 'جاري جلب الأماكن من الخريطة…';
+    this.renderLayers(false);
+    let fail = '';
+    // 1) خرائط قوقل (عن طريق الدالة، لو المفتاح مركّب)
+    if (!this.noGoogle) {
+      await Promise.all(need.map(async t => {
+        const { data, error } = await db.functions.invoke('places-search', { body: { type: t, district: area ? null : f.district, bbox } });
+        if (error) {
+          let code = '';
+          try { code = (await error.context.json()).error; } catch { /* */ }
+          if (code === 'NO_GOOGLE') { this.noGoogle = true; return; }
+          fail = code === 'ZOOM_IN' ? 'قرّب الخريطة أكثر (حي أو حيين) وبعدين ابحث.' : 'تعذّر جلب الأماكن من الخريطة، حاول بعد شوي.';
+          return;
+        }
+        this.mapCache.set(`${t}|${scope}`, data.places || []);
+      }));
+    }
+    // 2) بدون قوقل: OpenStreetMap مباشرة من المتصفح (للجزء الظاهر من الخريطة)
+    if (this.noGoogle) {
+      if (!area) fail = AREA_MSG;
+      else {
+        try {
+          const got = await osmPlaces(need, bbox);
+          for (const t of need) this.mapCache.set(`${t}|${scope}`, got[t] || []);
+        } catch { fail = 'خادم الخريطة مشغول، حاول بعد دقيقة.'; }
+      }
+    }
+    this.mapMsg = fail;
+    this.renderLayers(true);
+  },
+
   renderLayers(fit) {
     const L = window.L, map = this.map, f = this.f;
     if (!L || !map) return;
-    const all = this.items();
-    const withPlaces = [...new Set(all.map(i => i.district).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+    const known = this.items();
+    const all = known.concat(this.mapItems(known));
+    const withPlaces = [...new Set(known.map(i => i.district).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
     const restD = RIYADH_DISTRICTS.filter(d => !withPlaces.includes(d));
-    const base = all.filter(i => (!f.district || i.district === f.district) && f.src[i.src]);
-    const hasActive = all.some(i => i.src === 'active'), hasLead = all.some(i => i.src === 'lead');
-    const typeKeys = Object.keys(TYPE_COLOR).filter(t => all.some(i => i.type === t));
+    const base = all.filter(i => (!f.district || i.district === f.district || i.src === 'map') && f.src[i.src]);
+    const hasActive = known.some(i => i.src === 'active'), hasLead = known.some(i => i.src === 'lead');
+    const srcChip = (k, t) => `<label class="chk-chip"><input type="checkbox" data-src="${k}"${f.src[k] ? ' checked' : ''}><span>${t}</span></label>`;
     $('#finder').innerHTML = `
       <div class="form-grid" style="align-items:end">
-        <label class="field"><span>الحي</span><select id="fDist" class="input"><option value="">كل الأحياء (${fmtNum(all.length)})</option>${withPlaces.length ? `<optgroup label="أحياء فيها مواقع">${withPlaces.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)} (${fmtNum(all.filter(i => i.district === d).length)})</option>`).join('')}</optgroup>` : ''}<optgroup label="كل أحياء الرياض">${restD.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)}</option>`).join('')}</optgroup></select></label>
-        ${hasActive && hasLead ? `<div class="field"><span>المصدر</span><div class="chk-chips">
-          <label class="chk-chip"><input type="checkbox" data-src="active"${f.src.active ? ' checked' : ''}><span>حسابات لاندريا</span></label>
-          <label class="chk-chip"><input type="checkbox" data-src="lead"${f.src.lead ? ' checked' : ''}><span>زيارات ميدانية</span></label></div></div>` : ''}
-        <div class="field full"><span>نوع المنشأة</span><div class="chk-chips">${typeKeys.map(t => `<label class="chk-chip"><input type="checkbox" data-type="${t}"${f.types.has(t) ? ' checked' : ''}><span><i class="dot" style="background:${TYPE_COLOR[t]};display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px"></i>${esc(FACILITY_TYPES[t] || 'أخرى')} (${fmtNum(base.filter(i => i.type === t).length)})</span></label>`).join('')}</div></div>
-      </div>`;
+        <label class="field"><span>الحي</span><select id="fDist" class="input"><option value="">كل الأحياء</option>${withPlaces.length ? `<optgroup label="أحياء فيها مواقع مسجلة">${withPlaces.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)} (${fmtNum(known.filter(i => i.district === d).length)})</option>`).join('')}</optgroup>` : ''}<optgroup label="كل أحياء الرياض">${restD.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)}</option>`).join('')}</optgroup></select></label>
+        <div class="field"><span>المصدر</span><div class="chk-chips">
+          ${srcChip('map', 'كل الموجود على الخريطة')}${hasActive ? srcChip('active', 'حسابات لاندريا') : ''}${hasLead ? srcChip('lead', 'زيارات ميدانية') : ''}</div></div>
+        <div class="field full"><span>نوع المنشأة</span><div class="chk-chips">${Object.keys(TYPE_COLOR).map(t => `<label class="chk-chip"><input type="checkbox" data-type="${t}"${f.types.has(t) ? ' checked' : ''}><span><i class="dot" style="background:${TYPE_COLOR[t]};display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px"></i>${esc(FACILITY_TYPES[t] || 'أخرى')} (${fmtNum(base.filter(i => i.type === t).length)})</span></label>`).join('')}</div></div>
+      </div>
+      ${f.src.map ? `<div class="input-row" style="margin-top:12px;align-items:center;flex-wrap:wrap;gap:10px">
+        <button type="button" class="btn btn-light btn-sm" id="fArea">${icon('search')}ابحث في الجزء الظاهر من الخريطة</button>
+        <span class="field-hint">${esc(this.mapMsg || (this.noGoogle ? (this.areaScope ? 'هذي الأماكن من خريطة OpenStreetMap المجانية، وممكن ما فيها كل شي. حرّك الخريطة واضغط البحث مرة ثانية لمكان ثاني.' : 'قرّب الخريطة على المكان واضغط «ابحث في الجزء الظاهر من الخريطة».') : f.district ? `يطلع لك كل الموجود في حي ${f.district} من خرائط قوقل، زرته أو لا.` : 'اختر حي، أو قرّب الخريطة على المكان واضغط البحث.'))}</span></div>` : ''}`;
     const list = base.filter(i => f.types.has(i.type));
 
     // الخريطة
     if (this.mg) this.mg.remove();
     this.mg = L.layerGroup();
-    this.markers = list.map(i => i.lat == null ? null : L.circleMarker([i.lat, i.lng], { radius: 8, color: TYPE_COLOR[i.type], weight: i.src === 'lead' ? 2.5 : 2, fillColor: i.src === 'lead' ? '#fff' : TYPE_COLOR[i.type], fillOpacity: .95 })
-      .bindPopup(`<div class="pop"><b>${esc(i.name)}</b><small>${esc(i.typeText)}${i.district ? ` · حي ${esc(i.district)}` : ''}</small>${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.address ? `<small>${esc(i.address)}</small>` : ''}${mapLink(i.lat, i.lng, 'فتح في خرائط قوقل')}</div>`).addTo(this.mg));
+    const gLink = i => (i.url ? `<a class="link-btn" target="_blank" rel="noopener" href="${esc(i.url)}">${icon('pin')}خرائط قوقل</a>` : mapLink(i.lat, i.lng, 'خرائط قوقل'));
+    this.markers = list.map((i, n) => {
+      if (i.lat == null) return null;
+      const st = i.src === 'map' ? { radius: 6, color: TYPE_COLOR[i.type], weight: 2, fillColor: TYPE_COLOR[i.type], fillOpacity: .35, dashArray: '3 2' }
+        : { radius: 8, color: i.src === 'lead' ? TYPE_COLOR[i.type] : '#fff', weight: i.src === 'lead' ? 2.5 : 2, fillColor: i.src === 'lead' ? '#fff' : TYPE_COLOR[i.type], fillOpacity: .95 };
+      return L.circleMarker([i.lat, i.lng], st)
+        .bindPopup(`<div class="pop"><b>${esc(i.name)}</b><small>${esc(i.typeText)}${i.district ? ` · حي ${esc(i.district)}` : ''}</small>${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.address ? `<small>${esc(i.address)}</small>` : ''}${gLink(i)}${i.src === 'map' && hasAny('field', 'research') ? ` <button type="button" class="link-btn" data-reg="${n}">${icon('plus')}سجّلها</button>` : ''}</div>`).addTo(this.mg);
+    });
     this.mg.addTo(map);
     const pts = list.filter(i => i.lat != null).map(i => [i.lat, i.lng]);
     if (fit && pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
-    $('#mapLegend').innerHTML = '<span><i style="background:#2a78d6"></i>دائرة ممتلئة: حساب مسجّل في لاندريا</span><span><i style="background:#fff;border:2px solid #2a78d6"></i>دائرة فاضية: منشأة سجّلها باحث في زيارة</span><span class="muted">· اللون حسب نوع المنشأة</span>';
+    $('#mapLegend').innerHTML = '<span><i style="background:#2a78d6"></i>ممتلئة: حساب في لاندريا</span><span><i style="background:#fff;border:2px solid #2a78d6"></i>فاضية: سجّلها باحث</span><span><i style="background:rgba(42,120,214,.35);border:2px dashed #2a78d6"></i>باهتة: موجودة على الخريطة وما سجّلناها</span><span class="muted">· اللون حسب نوع المنشأة</span>';
 
     // القائمة تحت الخريطة
-    const MAX = 200;
+    const MAX = 300;
+    const SRC_TAG = { active: '<span class="tag green">حساب لاندريا</span>', lead: '<span class="tag gray">زيارة ميدانية</span>', map: '<span class="tag" style="background:#fff4e5;color:#b45309">ما سجّلناها</span>' };
     $('#locList').innerHTML = `
       <section class="card a-card" style="margin-top:14px"><header class="card-head"><div><h3>${icon('pin')}المواقع (${fmtNum(list.length)})</h3><p>اضغط «على الخريطة» أو افتح الموقع في خرائط قوقل</p></div></header>
-        <div class="card-body">${list.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>الاسم</th><th>النوع</th><th>المصدر</th><th>الحي</th><th>العنوان</th><th></th></tr></thead><tbody>
+        <div class="card-body">${list.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>الاسم</th><th>النوع</th><th>الحالة</th><th>الحي</th><th>العنوان</th><th></th></tr></thead><tbody>
           ${list.slice(0, MAX).map((i, n) => `<tr><td><span class="cell-name">${esc(i.name)}</span>${i.sub ? `<span class="sub-cell">${esc(i.sub)}</span>` : ''}</td>
             <td data-label="النوع"><span class="tag" style="border-inline-start:3px solid ${TYPE_COLOR[i.type]}">${esc(i.typeText)}</span></td>
-            <td data-label="المصدر">${i.src === 'active' ? '<span class="tag green">حساب لاندريا</span>' : '<span class="tag gray">زيارة ميدانية</span>'}</td>
+            <td data-label="الحالة">${SRC_TAG[i.src]}</td>
             <td data-label="الحي">${esc(i.district || '—')}</td>
             <td data-label="العنوان">${esc(i.address || '—')}</td>
-            <td style="white-space:nowrap">${i.lat == null ? '<span class="muted">ما تحدد موقعها</span>' : `<button type="button" class="link-btn" data-pin="${n}">على الخريطة</button> ${mapLink(i.lat, i.lng, 'خرائط قوقل')}`}</td></tr>`).join('')}</tbody></table></div>
+            <td style="white-space:nowrap">${i.lat == null ? '<span class="muted">ما تحدد موقعها</span>' : `<button type="button" class="link-btn" data-pin="${n}">على الخريطة</button> ${gLink(i)}${i.src === 'map' && hasAny('field', 'research') ? ` <button type="button" class="link-btn" data-reg="${n}">${icon('plus')}سجّلها</button>` : ''}`}</td></tr>`).join('')}</tbody></table></div>
           ${list.length > MAX ? `<p class="muted-note">يعرض أول ${MAX} موقع، ضيّق الحي أو النوع لباقي المواقع.</p>` : ''}`
-          : emptyHTML('map', 'ما فيه مواقع بهذا الاختيار', 'غيّر الحي أو النوع')}</div></section>`;
+          : emptyHTML('map', 'ما فيه مواقع بهذا الاختيار', f.src.map && !f.district && !this.areaScope ? 'اختر حي عشان يطلع لك كل الموجود فيه' : 'غيّر الحي أو النوع')}</div></section>`;
     $$('[data-pin]', $('#locList')).forEach(b => {
       b.onclick = () => {
         const n = Number(b.dataset.pin), i = list[n];
         $('#bigMap').scrollIntoView({ behavior: 'smooth', block: 'center' });
-        map.setView([i.lat, i.lng], 16);
+        map.setView([i.lat, i.lng], 17);
         this.markers[n].openPopup();
       };
     });
+    // سجّلها: يفتح صفحة التسجيل معبّاة بالاسم والنوع والموقع
+    const reg = n => {
+      const i = list[n];
+      window._ldPrefill = { name: i.name === 'بدون اسم' ? '' : i.name, type: i.type, lat: i.lat, lng: i.lng };
+      location.hash = '#newlead';
+    };
+    this.el.onclick = e => { const b = e.target.closest('[data-reg]'); if (b) reg(Number(b.dataset.reg)); };
+    map.off('popupopen').on('popupopen', ev => {
+      const b = ev.popup.getElement()?.querySelector('[data-reg]');
+      if (b) b.onclick = () => reg(Number(b.dataset.reg));
+    });
+    if ($('#fArea')) $('#fArea').onclick = () => this.fetchMap(true);
     const fe = $('#finder');
     fe.onchange = e => {
       const t = e.target;
-      if (t.id === 'fDist') f.district = t.value;
+      if (t.id === 'fDist') { f.district = t.value; this.areaScope = ''; this.mapMsg = ''; }
       else if (t.dataset.type) t.checked ? f.types.add(t.dataset.type) : f.types.delete(t.dataset.type);
       else if (t.dataset.src) f.src[t.dataset.src] = t.checked;
       else return;
       this.renderLayers(true);
+      this.fetchMap(false);
     };
   },
 

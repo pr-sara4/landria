@@ -676,8 +676,17 @@ async function setupLeadForm(host, lead) {
     ['district', 'street', 'postal_code', 'building_no'].forEach(n => { if (f[n].value) form._typed.add(n); });
   }
   form._sync();
-  ldPicker.show(lead && lead.lat != null ? { lat: lead.lat, lng: lead.lng } : null);
-  if (!lead) setTimeout(() => ldPicker.locate(true), 300);
+  const pre = !lead && window._ldPrefill;
+  window._ldPrefill = null;
+  if (pre) {
+    f.brand_name.value = pre.name || '';
+    const r = form.querySelector(`input[name="ftype"][value="${pre.type}"]`);
+    if (r) { r.checked = true; form._sync(); }
+  }
+  const startPt = lead && lead.lat != null ? { lat: lead.lat, lng: lead.lng } : pre && pre.lat != null ? { lat: pre.lat, lng: pre.lng } : null;
+  ldPicker.show(startPt);
+  if (pre && startPt) setTimeout(() => ldAutofill && ldAutofill(startPt), 400);
+  else if (!lead) setTimeout(() => ldPicker.locate(true), 300);
   if (!lead) f.brand_name.focus();
 
   form.onsubmit = async e => {
