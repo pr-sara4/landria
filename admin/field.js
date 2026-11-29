@@ -474,6 +474,31 @@ function buildLeadForm(host) {
     if (['interest', 'who_mgr', 'who_ct', 'ftype'].includes(e.target.name)) form._sync();
   });
 
+  // ---------- خانات الأعداد: أزرار + و − ----------
+  const NO_STEP = new Set(['cr_number', 'vat_number', 'building_no', 'postal_code', 'additional_no']);
+  $$('input[inputmode="numeric"], input[inputmode="decimal"]', form).forEach(inp => {
+    if (NO_STEP.has(inp.name) || /phone/.test(inp.name)) return;
+    inp.dataset.step = /capacity|volume|price_monthly/.test(inp.name) ? 10 : /occupancy/.test(inp.name) ? 5 : 1;
+    if (!inp.id) inp.id = 'n_' + inp.name;
+    const lab = inp.closest('label');
+    if (lab) lab.htmlFor = inp.id;
+    const w = document.createElement('div');
+    w.className = 'num-step';
+    inp.parentNode.insertBefore(w, inp);
+    w.insertAdjacentHTML('beforeend', `<button type="button" class="ns-btn" data-d="1" aria-label="زيادة">${icon('plus')}</button>`);
+    w.appendChild(inp);
+    w.insertAdjacentHTML('beforeend', `<button type="button" class="ns-btn" data-d="-1" aria-label="نقص">${icon('minus')}</button>`);
+  });
+  form.addEventListener('click', e => {
+    const b = e.target.closest('.ns-btn');
+    if (!b) return;
+    e.preventDefault();
+    const inp = b.parentNode.querySelector('input');
+    const cur = Number(normDigits(inp.value).replace(/\s+/g, '')) || 0;
+    inp.value = Math.max(0, +(cur + Number(inp.dataset.step) * Number(b.dataset.d)).toFixed(2));
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
   // ---------- الشريط الجانبي: الخطوات (تتعلّم ✓ لما تنزل عنها أو تعبّيها) ----------
   const STEP_IC = [['الحالة', 'checkCircle'], ['بيانات المنشأة', 'building'], ['بيانات التواصل', 'users'], ['بيانات المغسلة', 'washer'], ['التعامل والأسعار', 'coins'], ['الموقع', 'pin'], ['المرفقات', 'upload']];
   $$('.fac-card', form).forEach(c => {

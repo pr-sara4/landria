@@ -436,3 +436,13 @@ tr.sel-row td { background: var(--blue-50); }
   .lead-head h2 { font-size: 18px; }
   .lh-ic { width: 44px; height: 44px; }
 }
+
+/* ---------- خانات الأعداد: − الرقم + ---------- */
+.num-step { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+.num-step:focus-within { border-color: var(--blue-700); box-shadow: 0 0 0 3px rgba(42, 120, 214, .15); }
+.num-step:has(.invalid) { border-color: #e34948; }
+.num-step .input, .lead-page .num-step .input { flex: 1; min-width: 0; border: 0; border-radius: 0; box-shadow: none; text-align: center; font-weight: 600; }
+.ns-btn { flex: none; width: 44px; border: 0; background: #fff; color: var(--blue-700); display: grid; place-items: center; cursor: pointer; }
+.ns-btn:hover { background: var(--blue-50); }
+.ns-btn .i { width: 18px; height: 18px; }
+.lead-page .num-step .input::placeholder { text-align: center; }
