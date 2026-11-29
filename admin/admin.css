@@ -586,3 +586,11 @@ tr.sel-row td { background: var(--blue-50); }
 .sw:checked::after { inset-inline-start: auto; left: 23px; }
 .lead-page .wiz-bar { z-index: 1100; }
 .lead-wizard .ld-side { z-index: 1050; }
+
+/* ترقيم الأسعار تلقائي (يتجاهل الصفوف المخفية) + الأسئلة المرتبطة داخل القائمة */
+.price-list { counter-reset: pr; }
+.price-row { counter-increment: pr; }
+.pr-n::before { content: counter(pr); }
+.price-list > .cond { padding: 0; margin: 0; border: 0; background: none; }
+.price-list > .cond > .price-row { border-top: 1px solid #eef1f5; padding-top: 12px; }
+.sub-body .cond .field { margin: 0; }

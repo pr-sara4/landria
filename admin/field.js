@@ -13,7 +13,7 @@ const WANT = [['', 'غير محدد'], ['yes', 'نعم'], ['no', 'لا'], ['mayb
 const TYPE_DETAILS = {
   hotel: { title: 'بيانات الفندق', sub: 'حجم الفندق وكيف يغسل حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'حجم الفندق', sub: 'التصنيف وعدد الغرف والموظفين.', keys: ['stars', 'rooms', 'suites', 'floors', 'staff', 'occupancy'] },
-    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'provider', 'freq'] },
+    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'inhouse_note', 'external', 'provider', 'freq'] },
     { title: 'نوع المفروشات', sub: 'اختر كل اللي عندهم.', half: 1, keys: ['linen'] },
     { title: 'التعاقد', sub: 'رغبتهم ومن المسؤول عن القرار.', keys: ['wants_new', 'contract_person'] },
   ], fields: [
@@ -22,6 +22,7 @@ const TYPE_DETAILS = {
     { t: 'num', k: 'floors', l: 'عدد الأدوار', max: 200 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', hint: 'تقريبي', max: 20000 },
     { t: 'num', k: 'occupancy', l: 'نسبة الإشغال', hint: '% إذا توفرت', max: 100 },
     { t: 'switch', k: 'inhouse', l: 'يوجد قسم غسيل داخلي' },
+    { t: 'text', k: 'inhouse_note', l: 'وش يغسلون داخليًا؟', ph: 'مثال: المناشف بس، أو كل شي', showIf: 'inhouse', full: 1 },
     { t: 'switch', k: 'external', l: 'يتعامل مع مغسلة خارجية' },
     { t: 'text', k: 'provider', showIf: 'external', l: 'اسم المغسلة المتعاقد معها', ph: 'إن وجدت', full: 1 },
     { t: 'seg', k: 'freq', l: 'عدد مرات طلب الغسيل', opts: FREQ },
@@ -30,13 +31,14 @@ const TYPE_DETAILS = {
     { t: 'text', k: 'contract_person', l: 'الشخص المسؤول عن التعاقد', ph: 'الاسم والمسمى', full: 1 }] },
   furnished_apartments: { title: 'بيانات الشقق المفروشة', sub: 'عدد الوحدات وكيف يغسلون حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'الوحدات', sub: 'عدد الوحدات والمباني ونوعها.', keys: ['units', 'buildings', 'unit_types'] },
-    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'guest_service', 'external', 'provider', 'freq'] },
+    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'guest_service', 'guest_service_by', 'external', 'provider', 'freq'] },
     { title: 'العقد والتعاقد', sub: 'وضع العقد ورغبتهم.', half: 1, keys: ['linen_service', 'contract', 'contract_len', 'interest'] },
   ], fields: [
     { t: 'num', k: 'units', l: 'عدد الوحدات', max: 5000 }, { t: 'num', k: 'buildings', l: 'عدد المباني', max: 500 },
     { t: 'tiles', k: 'unit_types', l: 'نوع الوحدات', opts: [['studio', 'استوديو'], ['one', 'شقق غرفة'], ['two', 'غرفتين'], ['multi', 'متعددة']] },
     { t: 'switch', k: 'inhouse', l: 'يوجد غسيل داخلي' },
     { t: 'switch', k: 'guest_service', l: 'يوفرون خدمة غسيل للنزلاء' },
+    { t: 'text', k: 'guest_service_by', l: 'مين يغسل للنزلاء؟', ph: 'داخلي أو اسم المغسلة', showIf: 'guest_service', full: 1 },
     { t: 'switch', k: 'external', l: 'يتعاملون مع مغسلة خارجية' },
     { t: 'text', k: 'provider', showIf: 'external', l: 'اسم المغسلة الحالية', ph: 'إن وجدت', full: 1 },
     { t: 'seg', k: 'freq', l: 'عدد مرات الغسيل', opts: FREQ },
@@ -47,7 +49,7 @@ const TYPE_DETAILS = {
   restaurant: { title: 'بيانات المطعم', sub: 'حجم المطعم وكيف يغسل حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'حجم المطعم', sub: 'الفروع والموظفين والمقاعد.', keys: ['branches', 'staff', 'seats'] },
     { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'provider', 'volume', 'freq'] },
-    { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'wants_new'] },
+    { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'contract_len', 'wants_new'] },
   ], fields: [
     { t: 'num', k: 'branches', l: 'عدد الفروع', max: 500 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', max: 5000 },
     { t: 'num', k: 'seats', l: 'عدد المقاعد', max: 5000 },
@@ -58,11 +60,12 @@ const TYPE_DETAILS = {
     { t: 'seg', k: 'freq', l: 'عدد مرات الغسيل', opts: FREQ },
     { t: 'tiles', k: 'needs', l: 'وش يحتاجون', opts: [['uniforms', 'ملابس الموظفين'], ['tablecloths', 'مفارش الطاولات'], ['napkins', 'المناديل'], ['kitchen', 'مناشف المطبخ'], ['aprons', 'المرايل']] },
     { t: 'switch', k: 'contract', l: 'يوجد عقد حالي' },
+    { t: 'text', k: 'contract_len', l: 'مدة العقد ومع مين', ph: 'مثال: سنة مع مغسلة النخبة', showIf: 'contract', full: 1 },
     { t: 'seg', k: 'wants_new', l: 'هل يرغب بالتعامل مع مغسلة جديدة؟', opts: WANT }] },
   laundry: { title: 'التعامل والأسعار', sub: 'شروط التعامل وأسعار الخدمات إن وُجدت. كل الخانات اختيارية.', groups: [
     { title: 'شروط التعامل', sub: 'متى يُسلَّم الطلب، وأقل طلب تقبله المغسلة.', keys: ['turnaround', 'min_order'] },
     { title: 'قائمة الأسعار', sub: 'اكتب السعر مباشرة، واترك الخانة فاضية إذا الخدمة غير متوفرة.', badge: 'الأسعار بالريال السعودي', list: 1, keys: ['price_piece', 'price_kg', 'price_bedding', 'delivery_fee', 'price_monthly'] },
-    { title: 'العقود والمنشآت', keys: ['corp_contracts', 'special_prices'], half: 1 },
+    { title: 'العقود والمنشآت', keys: ['corp_contracts', 'corp_clients', 'special_prices', 'special_prices_note'], half: 1 },
     { title: 'طرق الدفع', sub: 'اختر كل الطرق المقبولة.', keys: ['payment'], half: 1 },
   ], fields: [
     { t: 'numu', k: 'turnaround', l: 'متوسط مدة تنفيذ الطلب', units: [['hour', 'ساعة'], ['day', 'يوم']], max: 1000, ph: '24' },
@@ -70,20 +73,23 @@ const TYPE_DETAILS = {
     { t: 'price', k: 'price_piece', l: 'غسيل وكوي', sub: 'لكل قطعة', max: 100000 },
     { t: 'price', k: 'price_kg', l: 'الغسيل بالكيلو', sub: 'لكل كيلوغرام', max: 100000 },
     { t: 'price', k: 'price_bedding', l: 'المفروشات', sub: 'لكل قطعة (بطانيات، ستائر، سجاد…)', max: 100000 },
-    { t: 'price', k: 'delivery_fee', l: 'رسوم التوصيل', sub: 'لكل طلب', max: 100000 },
-    { t: 'price', k: 'price_monthly', l: 'العقود الشهرية', sub: 'اشتراك شهري للمنشأة', max: 10000000 },
+    { t: 'price', k: 'delivery_fee', l: 'رسوم التوصيل', sub: 'لكل طلب (لأن عندها توصيل)', max: 100000, showIf: '@has_delivery' },
+    { t: 'price', k: 'price_monthly', l: 'العقود الشهرية', sub: 'اشتراك شهري للمنشأة', max: 10000000, showIf: 'corp_contracts' },
     { t: 'switch', k: 'corp_contracts', l: 'تستقبل عقود شركات وفنادق' },
+    { t: 'text', k: 'corp_clients', l: 'مين تخدم حاليًا من الشركات والفنادق؟', ph: 'مثال: فندق النخيل، شركة…', showIf: 'corp_contracts' },
     { t: 'switch', k: 'special_prices', l: 'لديها أسعار خاصة للمنشآت' },
+    { t: 'text', k: 'special_prices_note', l: 'وش الأسعار الخاصة؟', ph: 'مثال: خصم 15% للعقود الشهرية', showIf: 'special_prices' },
     { t: 'tiles', k: 'payment', l: 'طرق الدفع', opts: [['cash', 'نقدي'], ['transfer', 'تحويل بنكي'], ['credit', 'آجل'], ['online', 'دفع إلكتروني']] }] },
 };
 const SPECIAL_TYPES = ['hotel', 'furnished_apartments', 'restaurant'];
+const condName = (ty, x) => (x.startsWith('@') ? x.slice(1) : 'd_' + ty + '_' + x);
 const NUMERIC_T = ['num', 'numu', 'price'];
 const detailFieldHTML = (ty, f, idx) => {
-  if (f.showIf) return `<div class="cond" data-if="d_${ty}_${f.showIf}" hidden>${detailFieldHTML(ty, { ...f, showIf: null }, idx)}</div>`;
+  if (f.showIf) return `<div class="cond" data-if="${condName(ty, f.showIf)}" hidden>${detailFieldHTML(ty, { ...f, showIf: null }, idx)}</div>`;
   const n = 'd_' + ty + '_' + f.k, full = f.full ? ' full' : '';
   if (f.t === 'num') return `<label class="field${full}"><span>${f.l}${f.hint ? ` <span class="field-hint">${f.hint}</span>` : ''}</span><input name="${n}" class="input" dir="ltr" inputmode="${f.dec ? 'decimal' : 'numeric'}" maxlength="8" placeholder="0"></label>`;
   if (f.t === 'numu') return `<div class="field"><span>${f.l}</span><div class="unit-input"><input name="${n}" class="input" dir="ltr" inputmode="decimal" maxlength="8" placeholder="${f.ph || '0'}" data-nostep aria-label="${f.l}"><div class="unit-seg" role="radiogroup">${f.units.map(([v, t], i) => `<label><input type="radio" name="${n}_unit" value="${v}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div></div>`;
-  if (f.t === 'price') return `<div class="price-row"><span class="pr-n">${idx || ''}</span><div class="pr-t"><b>${f.l}</b><small>${f.sub || ''}</small></div><label class="pr-in"><input name="${n}" class="input" dir="ltr" inputmode="decimal" maxlength="9" placeholder="0.00" data-nostep aria-label="${f.l}"><span>ر.س</span></label></div>`;
+  if (f.t === 'price') return `<div class="price-row"><span class="pr-n"></span><div class="pr-t"><b>${f.l}</b><small>${f.sub || ''}</small></div><label class="pr-in"><input name="${n}" class="input" dir="ltr" inputmode="decimal" maxlength="9" placeholder="0.00" data-nostep aria-label="${f.l}"><span>ر.س</span></label></div>`;
   if (f.t === 'switch') return `<label class="sw-row"><span class="sw-t"><b>${f.l}</b><small data-swtxt>لا</small></span><input type="checkbox" name="${n}" class="sw"></label>`;
   if (f.t === 'tiles') return `<div class="tiles">${f.opts.map(([v, t]) => `<label class="tile"><input type="checkbox" name="${n}" value="${v}"><span>${t}</span></label>`).join('')}</div>`;
   if (f.t === 'text') return `<label class="field${full}"><span>${f.l}</span><input name="${n}" class="input" maxlength="80" placeholder="${f.ph || ''}"></label>`;
@@ -114,7 +120,7 @@ const readDetails = (form, ty) => {
   const out = {};
   for (const f of TYPE_DETAILS[ty].fields) {
     const n = 'd_' + ty + '_' + f.k;
-    if (f.showIf && !form.elements['d_' + ty + '_' + f.showIf]?.checked) { out[f.k] = null; continue; }
+    if (f.showIf && !form.elements[condName(ty, f.showIf)]?.checked) { out[f.k] = null; continue; }
     if (f.t === 'num') out[f.k] = readNum(form.elements[n].value, f.dec);
     else if (f.t === 'numu') { out[f.k] = readNum(form.elements[n].value, true); out[f.k + '_unit'] = form.querySelector(`input[name="${n}_unit"]:checked`)?.value || null; }
     else if (f.t === 'price') out[f.k] = readNum(form.elements[n].value, true);
@@ -525,6 +531,7 @@ function buildLeadForm(host) {
     fcards[3].hidden = ft !== 'laundry';
     $$('[data-tcard]', form).forEach(c => { c.hidden = c.dataset.tcard !== ft; });
     $('#ldOtherType').hidden = ft !== 'other';
+    syncConds(form);
     if (form._steps) form._steps();
   };
   form.addEventListener('change', e => {
@@ -655,7 +662,8 @@ function buildLeadForm(host) {
   let stT = null;
   form.addEventListener('input', () => { clearTimeout(stT); stT = setTimeout(form._steps, 250); });
   form.addEventListener('change', e => {
-    if (e.target.classList.contains('sw')) { syncSwitch(e.target); syncConds(form); }
+    if (e.target.classList.contains('sw')) syncSwitch(e.target);
+    syncConds(form);
     clearTimeout(stT); stT = setTimeout(form._steps, 100);
   });
 
