@@ -661,3 +661,11 @@ tr.sel-row td { background: var(--blue-50); }
 .sort-pick { position: relative; display: inline-flex; align-items: center; }
 .sort-pick .i { position: absolute; inset-inline-start: 10px; width: 15px; height: 15px; color: var(--ink-3); pointer-events: none; }
 .sort-pick .input { padding: 8px 12px; padding-inline-start: 32px; font-size: 13.5px; width: auto; }
+
+/* ---------- بطاقات الرئيسية: كل بطاقة توديك لتفاصيلها ---------- */
+a.kpi-go { color: inherit; text-decoration: none; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+a.kpi-go:hover { border-color: #b9cbe6; box-shadow: 0 8px 22px rgba(20, 40, 80, .09); transform: translateY(-1px); }
+a.kpi-go:focus-visible { outline: 2px solid var(--blue-700); outline-offset: 2px; }
+.kpi-arrow { margin-inline-start: auto; display: flex; color: var(--ink-3); opacity: .55; transition: opacity .15s, color .15s; }
+.kpi-arrow .i { width: 15px !important; height: 15px !important; color: inherit !important; }
+a.kpi-go:hover .kpi-arrow { opacity: 1; color: var(--blue-700); }

@@ -63,17 +63,17 @@ Pages.overview = {
     const net = rev - exp;
 
     const kpis = [
-      kpi({ ic: 'wallet', label: `إجمالي الإيرادات (${cur})`, value: fmtNum(rev), unit: 'ر.س',
+      kpi({ ic: 'wallet', label: `إجمالي الإيرادات (${cur})`, value: fmtNum(rev), unit: 'ر.س', go: { page: 'finance', p: { tab: 'ov' } },
         foot: nz(S.unpriced) ? `${fmtNum(S.unpriced)} طلب بانتظار التسعير` : monthDelta(rev, S.revenue_prev, prv), footTone: nz(S.unpriced) ? 'warn' : '' }),
-      hasFin ? kpi({ ic: 'trendUp', label: 'صافي الأرباح', value: fmtNum(Math.round(net * 100) / 100), unit: 'ر.س',
+      hasFin ? kpi({ ic: 'trendUp', label: 'صافي الأرباح', value: fmtNum(Math.round(net * 100) / 100), unit: 'ر.س', go: { page: 'finance', p: { tab: 'ov' } },
         foot: rev > 0 ? `<bdi dir="ltr">${Math.round((net / rev) * 1000) / 10}%</bdi> هامش` : 'ما فيه إيرادات هذا الشهر', footTone: net < 0 ? 'down' : rev > 0 ? 'up' : '' }) : '',
-      hasFin ? kpi({ ic: 'receipt', label: `إجمالي المصروفات (${cur})`, value: fmtNum(exp), unit: 'ر.س',
+      hasFin ? kpi({ ic: 'receipt', label: `إجمالي المصروفات (${cur})`, value: fmtNum(exp), unit: 'ر.س', go: { page: 'expenses' },
         foot: exp || nz(S.expenses_prev) ? monthDelta(exp, S.expenses_prev, prv, true) : 'ما فيه مصروفات مسجلة' }) : '',
-      kpi({ ic: 'users', label: 'عدد العملاء', value: fmtNum(S.customers), foot: `<bdi dir="ltr">+${fmtNum(S.customers_new)}</bdi> هذا الشهر`, footTone: nz(S.customers_new) ? 'up' : '' }),
-      kpi({ ic: 'cart', label: `عدد الطلبات (${cur})`, value: fmtNum(S.orders), foot: monthDelta(S.orders, S.orders_prev, prv) }),
-      kpi({ ic: 'clock', label: 'الطلبات قيد التنفيذ', value: fmtNum(S.in_progress) }),
-      kpi({ ic: 'alert', label: 'الطلبات المتأخرة', value: fmtNum(S.late), foot: nz(S.late) ? 'تحتاج متابعة' : 'ما فيه متأخر', footTone: nz(S.late) ? 'down' : 'up' }),
-      kpi({ ic: 'washer', label: 'المغاسل النشطة', value: fmtNum(S.laundries), foot: `${fmtNum(l.branches)} فرع · ${fmtNum(l.drivers)} مندوب` }),
+      kpi({ ic: 'users', label: 'عدد العملاء', value: fmtNum(S.customers), go: { page: 'facilities' }, foot: `<bdi dir="ltr">+${fmtNum(S.customers_new)}</bdi> هذا الشهر`, footTone: nz(S.customers_new) ? 'up' : '' }),
+      kpi({ ic: 'cart', label: `عدد الطلبات (${cur})`, value: fmtNum(S.orders), go: { page: 'orders', f: { q: '', laundry: '', urgent: false, limit: 50, status: 'valid', days: 'month' } }, foot: monthDelta(S.orders, S.orders_prev, prv) }),
+      kpi({ ic: 'clock', label: 'الطلبات قيد التنفيذ', value: fmtNum(S.in_progress), go: { page: 'orders', f: { q: '', laundry: '', urgent: false, limit: 50, status: 'active', days: 0 } } }),
+      kpi({ ic: 'alert', label: 'الطلبات المتأخرة', value: fmtNum(S.late), go: { page: 'orders', f: { q: '', laundry: '', urgent: false, limit: 50, status: 'late', days: 0 } }, foot: nz(S.late) ? 'تحتاج متابعة' : 'ما فيه متأخر', footTone: nz(S.late) ? 'down' : 'up' }),
+      kpi({ ic: 'washer', label: 'المغاسل النشطة', value: fmtNum(S.laundries), go: { page: 'laundries' }, foot: `${fmtNum(l.branches)} فرع · ${fmtNum(l.drivers)} مندوب` }),
     ].join('');
 
     const statusItems = STATUS_ORDER.filter(s => nz(d.status[s]) > 0)
@@ -169,10 +169,10 @@ Pages.overview = {
     return `
       <div class="a-row">
         <div class="kpi-grid">
-          ${kpi({ ic: 'target', label: 'المنشآت المسجلة', value: fmtNum(L.total), foot: `${fmtNum(L.new_in_period)} جديدة (${period})`, tone: ['#e0f2fe', '#0369a1'] })}
-          ${kpi({ ic: 'pin', label: `الزيارات (${period})`, value: fmtNum(L.visits_in_period), foot: 'زيارات ميدانية مسجلة', tone: ['#e0f2fe', '#0369a1'] })}
-          ${kpi({ ic: 'calendar', label: 'متابعات مستحقة', value: fmtNum(L.followups_due), foot: L.followups_due ? 'موعدها اليوم أو فات' : 'ما فيه متأخر', tone: L.followups_due ? ['#fdeceb', '#b42318'] : ['#e6f6e6', '#1d7a3a'] })}
-          ${kpi({ ic: 'checkCircle', label: 'تم تسجيلها في لاندريا', value: fmtNum(nz(L.by_status.signed)), foot: `تحويل ${pct(nz(L.by_status.signed), total)} من المرصودة`, tone: ['#e6f6e6', '#1d7a3a'] })}
+          ${kpi({ ic: 'target', label: 'المنشآت المسجلة', value: fmtNum(L.total), go: { page: 'leads', f: { q: '', status: '', type: '', by: '', draft: false } }, foot: `${fmtNum(L.new_in_period)} جديدة (${period})`, tone: ['#e0f2fe', '#0369a1'] })}
+          ${kpi({ ic: 'pin', label: `الزيارات (${period})`, value: fmtNum(L.visits_in_period), go: { page: 'leads', f: { q: '', status: '', type: '', by: '', draft: false } }, foot: 'زيارات ميدانية مسجلة', tone: ['#e0f2fe', '#0369a1'] })}
+          ${kpi({ ic: 'x', label: 'غير مهتمة', value: fmtNum(nz(L.by_status.rejected)), foot: `${pct(nz(L.by_status.rejected), total)} من المسجلة`, go: { page: 'leads', f: { q: '', status: 'no', type: '', by: '', draft: false } } })}
+          ${kpi({ ic: 'checkCircle', label: 'تم تسجيلها في لاندريا', value: fmtNum(nz(L.by_status.signed)), go: { page: 'leads', f: { q: '', status: '', type: '', by: '', draft: false } }, foot: `تحويل ${pct(nz(L.by_status.signed), total)} من المرصودة`, tone: ['#e6f6e6', '#1d7a3a'] })}
         </div>
       </div>
       <div class="a-row r-2">

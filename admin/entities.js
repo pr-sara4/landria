@@ -202,18 +202,27 @@ Pages.orders = {
   },
   async refresh() { await this.load(); this.draw(); },
   async load() {
-    const [o, l] = await Promise.all([
+    const [o, l, st] = await Promise.all([
       db.from('orders').select('*').eq('source', 'hotel').order('id', { ascending: false }).limit(1500),
       db.from('profiles').select('id,name').eq('role', 'admin').limit(2000),
+      db.from('app_settings').select('urgent_hours').eq('id', 1).maybeSingle(),
     ]);
     if (o.error) throw o.error;
+    this.urgentHours = Number(st?.data?.urgent_hours) || 6;
     this.laundries = new Map((l.data || []).map(x => [x.id, x.name]));
     this.rows = o.data.map(r => { const x = rowToOrder(r); x.status = tripStatus(x); return x; });
   },
+  // متأخر: مستعجل فات وقته، أو عادي مفتوح أكثر من 72 ساعة (نفس حساب الرئيسية)
+  isLate(o) {
+    if (o.deliveredAt || o.cancelledAt) return false;
+    return o.urgent ? Date.now() > (o.collectedAt || o.requestedAt) + (this.urgentHours || 6) * 3600e3 : Date.now() > o.requestedAt + 72 * 3600e3;
+  },
   filtered() {
     const f = this.f, q = norm(f.q);
-    const since = f.days ? Date.now() - f.days * DAY : 0;
-    return this.rows.filter(o => (!f.status || o.status === f.status) && (!f.laundry || o.laundryId === f.laundry)
+    const m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
+    const since = f.days === 'month' ? m0.getTime() : f.days ? Date.now() - f.days * DAY : 0;
+    const st = o => !f.status || (f.status === 'valid' ? !o.cancelledAt : f.status === 'active' ? !o.deliveredAt && !o.cancelledAt : f.status === 'late' ? this.isLate(o) : o.status === f.status);
+    return this.rows.filter(o => st(o) && (!f.laundry || o.laundryId === f.laundry)
       && (!f.urgent || o.urgent) && (!since || o.requestedAt >= since)
       && (!q || norm(`${o.id} ${o.customer} ${o.branchName}`).includes(q)));
   },
@@ -222,7 +231,8 @@ Pages.orders = {
     const shown = all.slice(0, f.limit);
     const sum = all.filter(o => o.status !== 'cancelled');
     const laundryOpts = [...this.laundries].map(([id, n]) => `<option value="${id}"${f.laundry === id ? ' selected' : ''}>${esc(n)}</option>`).join('');
-    const statusOpts = STATUS_ORDER.map(s => `<option value="${s}"${f.status === s ? ' selected' : ''}>${ORDER_STATUS[s][0]}</option>`).join('');
+    const statusOpts = [['valid', 'كل الطلبات بدون الملغية'], ['active', 'قيد التنفيذ (كلها)'], ['late', 'المتأخرة']].map(([s, t]) => `<option value="${s}"${f.status === s ? ' selected' : ''}>${t}</option>`).join('')
+      + STATUS_ORDER.map(s => `<option value="${s}"${f.status === s ? ' selected' : ''}>${ORDER_STATUS[s][0]}</option>`).join('');
     const body = shown.map(o => `<tr>
       <td class="h-id">#${o.id}${o.urgent ? ` <span class="chip urgent">${icon('bolt')}مستعجل</span>` : ''}</td>
       <td><span class="cell-name">${esc(o.customer)}</span><span class="sub-cell">${esc(o.branchName)}</span></td>
@@ -244,7 +254,7 @@ Pages.orders = {
           <div class="search-box">${icon('search')}<input class="input" id="oQ" type="search" placeholder="رقم الطلب أو اسم المنشأة أو الفرع" value="${esc(f.q)}"></div>
           <select class="input" id="oStatus"><option value="">كل الحالات</option>${statusOpts}</select>
           <select class="input" id="oLaundry"><option value="">كل المغاسل</option>${laundryOpts}</select>
-          <select class="input" id="oDays">${[[7, 'آخر 7 أيام'], [30, 'آخر 30 يوم'], [90, 'آخر 90 يوم'], [0, 'كل الفترات']].map(([d, t]) => `<option value="${d}"${f.days === d ? ' selected' : ''}>${t}</option>`).join('')}</select>
+          <select class="input" id="oDays">${[['month', 'هذا الشهر'], [7, 'آخر 7 أيام'], [30, 'آخر 30 يوم'], [90, 'آخر 90 يوم'], [0, 'كل الفترات']].map(([d, t]) => `<option value="${d}"${f.days === d ? ' selected' : ''}>${t}</option>`).join('')}</select>
           <label class="layer-opt"><input type="checkbox" id="oUrgent"${f.urgent ? ' checked' : ''}>مستعجل فقط</label>
           <span class="grow"></span>
           <button type="button" class="btn btn-light btn-sm" id="oCsv">${icon('download')}تصدير CSV</button>
@@ -258,7 +268,7 @@ Pages.orders = {
     q$.oninput = () => { f.q = q$.value; f.limit = 50; this.draw(); const n = $('#oQ', this.el); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
     $('#oStatus', this.el).onchange = e => { f.status = e.target.value; f.limit = 50; this.draw(); };
     $('#oLaundry', this.el).onchange = e => { f.laundry = e.target.value; f.limit = 50; this.draw(); };
-    $('#oDays', this.el).onchange = e => { f.days = Number(e.target.value); f.limit = 50; this.draw(); };
+    $('#oDays', this.el).onchange = e => { f.days = e.target.value === 'month' ? 'month' : Number(e.target.value); f.limit = 50; this.draw(); };
     $('#oUrgent', this.el).onchange = e => { f.urgent = e.target.checked; f.limit = 50; this.draw(); };
     $('#oMore', this.el)?.addEventListener('click', () => { f.limit += 100; this.draw(); });
     $('#oCsv', this.el).onclick = () => downloadCSV(`landria-orders-${new Date().toISOString().slice(0, 10)}.csv`,

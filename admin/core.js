@@ -134,12 +134,26 @@ function spark(values) {
 }
 
 // مؤشر: أيقونة + عنوان، رقم كبير، وسطر تحته (foot) ممكن يتلوّن: up أخضر، down أحمر
-function kpi({ ic, label, value, unit, delta, foot, footTone }) {
-  return `<div class="kpi">
-    <div class="kpi-top">${icon(ic)}<span>${esc(label)}</span></div>
+function kpi({ ic, label, value, unit, delta, foot, footTone, go }) {
+  const ok = go && Pages[go.page] && Pages[go.page].allowed();
+  const tag = ok ? 'a' : 'div';
+  const attrs = ok ? ` href="#${go.page}" data-kgo="${esc(JSON.stringify({ page: go.page, f: go.f || null, p: go.p || null }))}" title="اضغط للتفاصيل"` : '';
+  return `<${tag} class="kpi${ok ? ' kpi-go' : ''}"${attrs}>
+    <div class="kpi-top">${icon(ic)}<span>${esc(label)}</span>${ok ? `<span class="kpi-arrow">${icon('chevron')}</span>` : ''}</div>
     <b class="kpi-val">${value}${unit ? `<small>${esc(unit)}</small>` : ''}</b>
-    <div class="kpi-foot">${delta || ''}${foot ? `<span class="${footTone ? 'f-' + footTone : ''}">${foot}</span>` : ''}</div></div>`;
+    <div class="kpi-foot">${delta || ''}${foot ? `<span class="${footTone ? 'f-' + footTone : ''}">${foot}</span>` : ''}</div></${tag}>`;
 }
+// الضغط على بطاقة: نجهّز فلتر الصفحة قبل ما نروح لها
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-kgo]');
+  if (!a) return;
+  try {
+    const g = JSON.parse(a.dataset.kgo), P = Pages[g.page];
+    if (P && g.f && P.f) Object.assign(P.f, g.f);
+    if (P && g.p) Object.assign(P, g.p);
+    if (location.hash === '#' + g.page) { e.preventDefault(); P?.show?.($('#page-' + g.page)); }
+  } catch { /* */ }
+});
 
 // مقارنة بالشهر اللي قبله: «+5.1% عن أكتوبر». inverse = الزيادة سيئة (مثل المصروفات)
 function monthDelta(cur, prev, prevName, inverse = false) {
