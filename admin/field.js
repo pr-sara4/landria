@@ -12,7 +12,7 @@ const dueLead = l => l.next_followup && l.next_followup <= todayStr() && !['sign
 Pages.leads = {
   icon: 'target',
   group: 'النمو',
-  title: () => (has('research') ? 'الرصد الميداني' : 'رصداتي'),
+  title: () => 'جميع المنشآت',
   sub: () => (has('research') ? 'المغاسل اللي رصدها الباحثون الميدانيون وحالة كل واحدة' : 'المغاسل اللي رصدتها، ومتابعاتك'),
   allowed: () => hasAny('field', 'research'),
   rows: [],
@@ -204,13 +204,9 @@ async function openLead(id) {
 let ldPicker = null;
 let ldAutofill = null;
 
-function ensureLeadDialog() {
-  if ($('#dlgLead')) return;
-  document.body.insertAdjacentHTML('beforeend', `
-    <dialog id="dlgLead" class="dialog dialog-lg">
-      <form id="formLead" method="dialog" novalidate>
-        <header class="dlg-head"><h2 id="ldTitle">رصد مغسلة جديدة</h2>
-          <p>نفس بيانات تسجيل المنشأة في لاندريا.</p></header>
+function buildLeadForm(host) {
+  host.innerHTML = `
+      <form id="formLead" class="lead-page" novalidate>
 
         <section class="card fac-card">
           <header class="card-head"><div><h3>الحالة</h3><p>هل المغسلة مهتمة بالتعاقد مع لاندريا؟</p></div></header>
@@ -271,18 +267,18 @@ function ensureLeadDialog() {
 
         <div class="dup-warn" id="ldDup" hidden></div>
         <p class="form-error" id="ldErr" hidden></p>
-        <div class="dlg-actions lead-actions">
-          <button class="btn btn-primary btn-lg" type="button" id="ldNext">التالي</button>
+        <div class="lead-actions">
           <button class="btn btn-primary btn-lg" type="submit" id="ldSave">${icon('check')}حفظ</button>
-          <button class="btn btn-light btn-lg" type="button" id="ldPrev">السابق</button>
           <button class="btn btn-light btn-lg" type="button" id="ldCancel">إلغاء</button>
         </div>
-      </form>
-    </dialog>`);
-  initIcons($('#dlgLead'));
+      </form>`;
+  initIcons(host);
 
-  const dlg = $('#dlgLead');
   const form = $('#formLead');
+  // أيقونة لكل بطاقة (مثل التصميم)
+  ['star', 'building', 'users', 'washer', 'pin'].forEach((ic, i) => {
+    $$('.fac-card .card-head', form)[i]?.insertAdjacentHTML('afterbegin', `<span class="card-ic">${icon(ic)}</span>`);
+  });
   // بيانات التواصل: واحد منهم يكفي (المدير المفوض أو الشخص المسؤول)
   $$('fieldset .field > span', form).forEach(sp => { sp.innerHTML = sp.innerHTML.replace(' *', ''); });
   const cp = $$('.card-head p', form)[2];
@@ -296,38 +292,10 @@ function ensureLeadDialog() {
     const ni = form.querySelector('input[name="interest"]:checked').value === 'no';
     $('#ldNiHint').hidden = !ni;
     starSpans.forEach(sp => { sp.innerHTML = ni ? sp.dataset.without : sp.dataset.with; });
-    form._go?.(form._step || 0);
   };
   form.addEventListener('change', e => { if (e.target.name === 'interest') form._sync(); });
 
-  // خطوات: كل خطوة صفحة قصيرة، والتنقل بالأزرار أو بالأرقام فوق
-  const cards = $$('.fac-card', form);
-  const STEPS = [['الأساسيات', [0, 1]], ['التواصل', [2]], ['المغسلة', [3]], ['الموقع', [4]]];
-  cards[0].insertAdjacentHTML('beforebegin', `<ol class="lead-steps" id="ldSteps">${STEPS.map(([t], i) => `<li><button type="button" data-step="${i}"><b>${i + 1}</b><span>${t}</span></button></li>`).join('')}</ol>`);
-  form._step = 0;
-  form._go = i => {
-    const ni = form.querySelector('input[name="interest"]:checked').value === 'no';
-    const max = ni ? 0 : STEPS.length - 1;
-    i = Math.min(Math.max(i, 0), max);
-    form._step = i;
-    cards.forEach((c, k) => { c.hidden = !STEPS[i][1].includes(k); });
-    $$('#ldSteps button', form).forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('done', k < i); b.parentElement.hidden = ni && k > 0; });
-    $('#ldPrev').hidden = i === 0; $('#ldNext').hidden = i === max; $('#ldSave').hidden = i !== max;
-    dlg.scrollTo(0, 0);
-  };
-  // بعد الحفظ لو فيه أخطاء: نعلّم الخطوات ونروح لأول خطوة فيها خطأ
-  form._markErrors = () => {
-    let first = -1;
-    STEPS.forEach(([, idx], k) => {
-      const bad = idx.some(c => cards[c].querySelector('.invalid'));
-      $$('#ldSteps button', form)[k].classList.toggle('err', bad);
-      if (bad && first < 0) first = k;
-    });
-    if (first >= 0) { form._go(first); form.querySelector('.invalid')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-  };
-  $('#ldSteps', form).addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) form._go(Number(b.dataset.step)); });
-  $('#ldPrev').onclick = () => form._go(form._step - 1);
-  $('#ldNext').onclick = () => form._go(form._step + 1);
+  form._markErrors = () => { form.querySelector('.invalid')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   ldPicker = createMapPicker($('#ldMap'), $('#ldCoords'), $('#ldLocate'), p => { if (ldAutofill) ldAutofill(p); });
   const typed = new Set();
   const auto = ['district', 'street', 'postal_code', 'building_no'];
@@ -359,12 +327,15 @@ function ensureLeadDialog() {
     const n = Number(b.dataset.s);
     setStars(Number(form.rating.value) === n ? 0 : n);
   });
-  $('#ldCancel').onclick = () => dlg.close();
+  $('#ldCancel').onclick = () => { location.hash = '#leads'; };
 }
 
-async function openLeadForm(lead) {
-  ensureLeadDialog();
-  const dlg = $('#dlgLead'), form = $('#formLead');
+// يفتح صفحة التسجيل (جديد) أو التعديل
+function openLeadForm(lead) { location.hash = '#newlead' + (lead ? `/${lead.id}` : ''); }
+
+async function setupLeadForm(host, lead) {
+  buildLeadForm(host);
+  const form = $('#formLead');
   form.reset();
   clearFieldErrors(form);
   form._typed.clear();
@@ -372,7 +343,6 @@ async function openLeadForm(lead) {
   $('#ldErr').hidden = true;
   $('#ldDup').hidden = true;
   form.dataset.dupAck = '';
-  $('#ldTitle').textContent = lead ? `تعديل: ${lead.name}` : 'رصد مغسلة جديدة';
   $('#ldSave').lastChild.textContent = lead ? 'حفظ التعديلات' : 'حفظ الرصد';
   form.dataset.id = lead ? lead.id : '';
   const f = form.elements;
@@ -387,10 +357,7 @@ async function openLeadForm(lead) {
     f.serves_hotels.checked = lead.serves_hotels; f.has_delivery.checked = lead.has_delivery; f.has_license.checked = lead.has_license;
     ['district', 'street', 'postal_code', 'building_no'].forEach(n => { if (f[n].value) form._typed.add(n); });
   }
-  form._step = 0;
-  $$('#ldSteps button', form).forEach(b => b.classList.remove('err'));
   form._sync();
-  dlg.showModal();
   ldPicker.show(lead && lead.lat != null ? { lat: lead.lat, lng: lead.lng } : null);
   if (!lead) f.brand_name.focus();
 
@@ -439,7 +406,7 @@ async function openLeadForm(lead) {
       if (nums[k] !== null && !(nums[k] >= 0 && nums[k] <= max)) errors.push({ name: k, msg: `رقم من 0 إلى ${fmtNum(max)}` });
     }
     if (showFieldErrors(form, errors, err)) { form._markErrors(); return; }
-    const old = Pages.leads.rows.find(x => x.id === (Number(form.dataset.id) || 0));
+    const old = lead;
     const dist = dd.district ? (/^حي\s/.test(dd.district) ? dd.district : `حي ${dd.district}`) : '';
     const row = {
       name: brand, cr_name: crName, cr_number: crNo || null, vat_number: vat || null,
@@ -490,9 +457,7 @@ async function openLeadForm(lead) {
           await db.from('lead_events').insert({ lead_id: data.id, by_user: me.id, kind: 'visit', note: 'رصد أولي', status_after: row.status });
           toast(`تم رصد «${row.name}» ✓`);
         }
-        dlg.close();
-        if (current === 'leads') await Pages.leads.refresh();
-        else if (current === 'zones') Pages.zones.show($('#page-zones'));
+        location.hash = '#leads';
       } catch (ex) {
         if (/field_leads_cr_unique|duplicate key/i.test(String(ex?.message))) showFieldErrors(form, [{ name: 'cr_number', msg: 'السجل التجاري هذا مرصود قبل' }], err);
         else { err.textContent = errText(ex); err.hidden = false; }
@@ -500,3 +465,22 @@ async function openLeadForm(lead) {
     });
   };
 }
+
+/* ============ صفحة: تسجيل منشأة جديدة (وتعديل) ============ */
+Pages.newlead = {
+  icon: 'plusCircle',
+  group: 'النمو',
+  title: () => (location.hash.includes('/') ? 'تعديل منشأة' : 'تسجيل منشأة جديدة'),
+  sub: () => 'نفس بيانات تسجيل المنشأة في لاندريا',
+  allowed: () => hasAny('field', 'research'),
+  async show(el) {
+    const id = Number(location.hash.split('/')[1]) || null;
+    let lead = null;
+    if (id) {
+      const { data } = await db.from('field_leads').select('*').eq('id', id).maybeSingle();
+      lead = data;
+      if (!lead) { el.innerHTML = `<div class="card">${emptyHTML('target', 'ما لقينا هذي المنشأة')}</div>`; return; }
+    }
+    await setupLeadForm(el, lead);
+  },
+};

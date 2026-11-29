@@ -355,3 +355,15 @@ tr.sel-row td { background: var(--blue-50); }
 .lead-actions { position: sticky; bottom: -22px; z-index: 3; background: #fff; padding: 12px 0 4px; margin-top: 14px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 10px; }
 .lead-actions .btn { flex: 1 1 140px; }
 @media (max-width: 640px) { .lead-steps span { display: none; } .lead-steps .on span { display: inline; } }
+
+/* ---------- صفحة تسجيل منشأة (بطاقات بأيقونات) ---------- */
+.lead-page .fac-card { border-radius: 18px; }
+.lead-page .fac-card + .fac-card { margin-top: 16px; }
+.lead-page .card-head { align-items: center; gap: 14px; padding: 18px 22px 0; }
+.lead-page .card-head h3 { font-size: 18px; }
+.lead-page .card-body { padding: 14px 22px 22px; }
+.card-ic { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--blue-50); color: var(--blue-700); }
+.card-ic .i { width: 24px; height: 24px; }
+.lead-page .lead-actions { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding: 12px 0; background: linear-gradient(180deg, rgba(242, 246, 252, 0), var(--bg) 30%); border-top: 0; }
+.lead-page .lead-actions .btn { flex: 0 1 220px; }
+@media (max-width: 640px) { .lead-page .card-head { padding: 14px 16px 0; } .lead-page .card-body { padding: 12px 16px 18px; } .card-ic { width: 40px; height: 40px; } .lead-page .lead-actions .btn { flex: 1 1 140px; } }

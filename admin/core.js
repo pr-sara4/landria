@@ -35,7 +35,7 @@ const viewPermOf = s => s[3].v || null;
 
 /* ============ الصفحات ============ */
 const Pages = {};                 // name → { icon, group, title(), sub(), allowed(), tools?(), show(el), refresh?() }
-const NAV_ORDER = ['overview', 'zones', 'laundries', 'facilities', 'orders', 'finance', 'expenses', 'prices', 'leads', 'team', 'roles', 'departments', 'branches', 'reports'];
+const NAV_ORDER = ['overview', 'zones', 'laundries', 'facilities', 'orders', 'finance', 'expenses', 'prices', 'newlead', 'leads', 'team', 'roles', 'departments', 'branches', 'reports'];
 let current = null;
 
 function buildNav() {
@@ -52,7 +52,7 @@ function buildNav() {
 }
 
 // أول صفحة تفتح: النظرة العامة، وللباحث الميداني صفحة رصداته
-const firstPage = () => (has('overview') ? 'overview' : hasAny('field', 'research') ? 'leads' : NAV_ORDER.find(n => Pages[n]?.allowed()));
+const firstPage = () => (has('overview') ? 'overview' : hasAny('field', 'research') ? 'newlead' : NAV_ORDER.find(n => Pages[n]?.allowed()));
 
 async function route() {
   let name = location.hash.slice(1).split('/')[0];
