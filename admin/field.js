@@ -57,11 +57,6 @@ const TYPE_DETAILS = {
     { t: 'num', k: 'price_bedding', l: 'سعر المفروشات', hint: 'ر.س', max: 100000, dec: 1 },
     { t: 'num', k: 'price_monthly', l: 'أسعار العقود الشهرية', hint: 'ر.س', max: 10000000, dec: 1 },
     { t: 'num', k: 'delivery_fee', l: 'رسوم التوصيل', hint: 'ر.س', max: 100000, dec: 1 }] },
-  verify: { no: 5, title: 'التوثيق والتحقق', sub: 'اختياري، ما يمنع حفظ المنشأة. تاريخ آخر تحديث يتسجل تلقائيًا.', fields: [
-    { t: 'tog', k: 'phone_ok', l: 'تم التحقق من رقم الجوال' },
-    { t: 'tog', k: 'location_ok', l: 'تم التحقق من الموقع' },
-    { t: 'tog', k: 'cr_seen', l: 'تم الاطلاع على السجل التجاري' },
-    { t: 'seg', k: 'state', l: 'حالة التحقق', opts: [['unverified', 'غير متحقق'], ['review', 'قيد المراجعة'], ['verified', 'موثق']], full: 1 }] },
 };
 const SPECIAL_TYPES = ['hotel', 'furnished_apartments', 'restaurant'];
 const detailFieldHTML = (ty, f) => {
@@ -228,6 +223,19 @@ async function openLead(id) {
   const yn = v => (v ? '<span class="tag green">نعم</span>' : '<span class="tag gray">لا</span>');
   const statusOpts = Object.entries(LEAD_STATUS).map(([k, [t]]) => `<option value="${k}"${l.status === k ? ' selected' : ''}>${t}</option>`).join('');
 
+  let filesHTML = '';
+  const fl = l.details?.files || [];
+  if (fl.length) {
+    const { data: su } = await db.storage.from('lead-files').createSignedUrls(fl.map(x => x.path), 3600);
+    const urlOf = p => (su || []).find(x => x.path === p)?.signedUrl;
+    filesHTML = `<div class="dv-sec"><h4>${icon('upload')}المرفقات (${fl.length})</h4><div class="file-grid">${fl.map(x => {
+      const u = urlOf(x.path);
+      if (!u) return `<span class="file-tile">${esc(x.name)}</span>`;
+      return (x.type || '').startsWith('image/')
+        ? `<a class="file-tile img" href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="${esc(x.name)}" loading="lazy"></a>`
+        : `<a class="file-tile" href="${u}" target="_blank" rel="noopener">${icon('clipboard')}${esc(x.name)}</a>`;
+    }).join('')}</div></div>`;
+  }
   openView(`
     <div class="dv-head">
       <div><h2>${esc(l.name)}</h2>${leadBadge(l.status)} <span class="tag gray">${esc(leadType(l))}</span> ${starsHTML(l.rating)}</div>
@@ -268,7 +276,7 @@ async function openLead(id) {
       ${dvRow('المتابعة القادمة', l.next_followup ? `<span class="${dueLead(l) ? 'due-late' : ''}">${fmtDay(l.next_followup)}</span>` : '')}
     </dl></div>
     ${(l.facility_type || 'laundry') === 'laundry' ? `<div class="dv-sec"><h4>${icon('coins')}التعامل والأسعار</h4><dl class="dv-grid">${detailRowsHTML('laundry', l.details)}</dl></div>` : ''}
-    <div class="dv-sec"><h4>${icon('shield')}التوثيق والتحقق</h4><dl class="dv-grid">${detailRowsHTML('verify', l.details?.verify)}${dvRow('آخر تحديث للبيانات', l.details?.verify?.at ? fmtFull(Date.parse(l.details.verify.at)) : '')}</dl></div>
+    ${filesHTML}
     ${l.notes ? `<div class="dv-sec"><h4>${icon('edit')}ملاحظات</h4><p style="margin:0">${esc(l.notes)}</p></div>` : ''}
     <div class="dv-actions" style="margin-top:14px;padding-top:0;border:0">${mapLink(l.lat, l.lng, 'افتح الموقع')}
       <button type="button" class="btn btn-light btn-sm" id="btnEditLead">${icon('edit')}تعديل البيانات</button></div>
@@ -315,11 +323,33 @@ async function openLead(id) {
 /* ============ نموذج رصد مغسلة (جديد / تعديل) ============ */
 // نفس بيانات تسجيل المنشأة (أقسام التسجيل نفسها)، وكلها إجبارية
 let ldPicker = null;
+let ldFiles = [], ldRemoved = [];
+const fmtSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' ميغا' : Math.max(1, Math.round(n / 1024)) + ' كيلو');
+function renderFiles() {
+  const ul = $('#ldFileList');
+  if (!ul) return;
+  ul.innerHTML = ldFiles.map((x, i) => `<li><span class="fl-ic">${icon((x.type || '').startsWith('image/') ? 'eye' : 'clipboard')}</span><span class="fl-name">${esc(x.name)}<small>${fmtSize(x.size || 0)}</small></span><button type="button" class="link-btn" data-rmf="${i}" aria-label="حذف ${esc(x.name)}">${icon('x')}</button></li>`).join('');
+  $$('[data-rmf]', ul).forEach(b => {
+    b.onclick = () => {
+      const x = ldFiles.splice(Number(b.dataset.rmf), 1)[0];
+      if (x.fresh) db.storage.from('lead-files').remove([x.path]); else ldRemoved.push(x.path);
+      renderFiles();
+    };
+  });
+  const f = $('#formLead');
+  if (f && f._steps) f._steps();
+}
 let ldAutofill = null;
 
 function buildLeadForm(host) {
   host.innerHTML = `
       <form id="formLead" class="lead-page" novalidate>
+        <div class="card lead-head">
+          <button type="button" class="btn btn-light btn-sm" id="ldBack">رجوع</button>
+          <span class="lh-ic">${icon('building')}</span>
+          <div><h2 id="ldHeadTitle">تسجيل منشأة جديدة</h2><p id="ldHeadType"></p></div>
+        </div>
+        <div class="lead-layout"><nav class="ld-steps" id="ldSteps" aria-label="خطوات التسجيل"></nav><div class="lead-main">
 
         <section class="card fac-card">
           <header class="card-head"><div><h3>الحالة</h3><p>هل المنشأة مهتمة بالتعاقد مع لاندريا؟</p></div></header>
@@ -384,6 +414,7 @@ function buildLeadForm(host) {
           <button class="btn btn-primary btn-lg" type="submit" id="ldSave">${icon('check')}حفظ</button>
           <button class="btn btn-light btn-lg" type="button" id="ldCancel">إلغاء</button>
         </div>
+        </div></div>
       </form>`;
   initIcons(host);
 
@@ -398,7 +429,16 @@ function buildLeadForm(host) {
   if (cp) cp.textContent = 'اختر وش تبي تعبّي: المدير المفوض أو الشخص المسؤول.';
   const fcards = $$('.fac-card', form);
   fcards[3].insertAdjacentHTML('afterend', ['laundry', ...SPECIAL_TYPES].map(typeCardHTML).join(''));
-  fcards[4].insertAdjacentHTML('afterend', typeCardHTML('verify'));
+  fcards[4].insertAdjacentHTML('afterend', `
+        <section class="card fac-card" id="ldFilesCard">
+          <header class="card-head"><div><h3>المرفقات</h3><p>صور المنشأة أو مستندات مثل السجل التجاري أو العقد. اختياري، والحد 10 ميغا للملف.</p></div></header>
+          <div class="card-body">
+            <label class="file-drop" for="ldFileIn">${icon('upload')}<b>اختر صور أو ملفات</b><small>صور، PDF، Word</small></label>
+            <input id="ldFileIn" type="file" multiple accept="image/*,.pdf,.doc,.docx" hidden>
+            <p class="field-hint" id="ldFileMsg" style="margin:8px 0 0"></p>
+            <ul class="file-list" id="ldFileList"></ul>
+          </div>
+        </section>`);
   // نوع المنشأة (أول خانة في بيانات المنشأة)
   fcards[1].querySelector('.form-grid').insertAdjacentHTML('afterbegin', `
     <div class="field full"><span>نوع المنشأة *</span>
@@ -423,14 +463,87 @@ function buildLeadForm(host) {
     fsets[0].hidden = !form.elements.who_mgr.checked; fsets[1].hidden = !form.elements.who_ct.checked;
     const ft = form.querySelector('input[name="ftype"]:checked').value;
     fcards[3].hidden = ft !== 'laundry';
-    $$('[data-tcard]', form).forEach(c => { c.hidden = c.dataset.tcard !== 'verify' && c.dataset.tcard !== ft; });
+    $$('[data-tcard]', form).forEach(c => { c.hidden = c.dataset.tcard !== ft; });
     $('#ldOtherType').hidden = ft !== 'other';
+    $('#ldHeadType').textContent = 'نوع المنشأة: ' + (ft === 'other' ? (form.elements.ftype_other.value.trim() || 'أخرى') : FACILITY_TYPES[ft]);
+    if (form._steps) form._steps();
   };
   form.addEventListener('change', e => {
     // لازم يبقى واحد منهم على الأقل
     if (['who_mgr', 'who_ct'].includes(e.target.name) && !form.elements.who_mgr.checked && !form.elements.who_ct.checked) e.target.checked = true;
     if (['interest', 'who_mgr', 'who_ct', 'ftype'].includes(e.target.name)) form._sync();
   });
+
+  // ---------- الشريط الجانبي: الخطوات (تتعلّم ✓ لما تنزل عنها أو تعبّيها) ----------
+  const STEP_IC = [['الحالة', 'checkCircle'], ['بيانات المنشأة', 'building'], ['بيانات التواصل', 'users'], ['بيانات المغسلة', 'washer'], ['التعامل والأسعار', 'coins'], ['الموقع', 'pin'], ['المرفقات', 'upload']];
+  $$('.fac-card', form).forEach(c => {
+    const h = c.querySelector('h3');
+    h.textContent = h.textContent.replace(/^\d+\.\s*/, '');
+    c.dataset.title = h.textContent;
+    c.querySelector('.card-head').insertAdjacentHTML('afterbegin', '<span class="step-badge"></span>');
+  });
+  const nav = $('#ldSteps');
+  let active = 0;
+  const filled = c => {
+    if (c.id === 'ldFilesCard') return ldFiles.length > 0;
+    if (c.contains($('#ldMap')) && ldPicker && ldPicker.get()) return true;
+    return [...c.querySelectorAll('input.input, textarea')].some(i => !i.closest('[hidden]') && i.value.trim());
+  };
+  form._steps = () => {
+    const vis = $$('.fac-card', form).filter(c => !c.hidden);
+    const n = vis.length;
+    if (active >= n) active = n - 1;
+    nav.innerHTML = vis.map((c, i) => {
+      const done = i !== active && (i < active || filled(c));
+      const ic = (STEP_IC.find(([t]) => c.dataset.title.startsWith(t)) || [0, 'building'])[1];
+      c.querySelector('.step-badge').textContent = `الخطوة ${i + 1} من ${n}`;
+      return `<button type="button" class="ld-step${i === active ? ' on' : ''}${done ? ' done' : ''}" data-i="${i}">
+        <span class="ld-n">${done ? icon('check') : i + 1}</span><span class="ld-t">${esc(c.dataset.title)}${done ? '<small>مكتملة ✓</small>' : ''}</span><span class="ld-ic">${icon(ic)}</span></button>`;
+    }).join('') + `<div class="ld-info"><b>${icon('bulb')}معلومة مهمة</b><p>تقدر تحفظ المنشأة وترجع تكمّل بياناتها لاحقًا من «جميع المنشآت».</p></div>`;
+    nav.onclick = e => {
+      const b = e.target.closest('[data-i]');
+      if (!b) return;
+      active = Number(b.dataset.i);
+      vis[active].scrollIntoView({ behavior: 'smooth', block: 'start' });
+      form._steps();
+    };
+  };
+  const onScroll = () => {
+    if (!document.body.contains(form)) { document.removeEventListener('scroll', onScroll, true); return; }
+    const vis = $$('.fac-card', form).filter(c => !c.hidden);
+    const se = document.scrollingElement;
+    let a = 0;
+    vis.forEach((c, i) => { if (c.getBoundingClientRect().top <= 170) a = i; });
+    const atEnd = vis.length && vis[vis.length - 1].getBoundingClientRect().bottom <= window.innerHeight + 4 && se.scrollTop + window.innerHeight >= se.scrollHeight - 8;
+    if (atEnd) a = vis.length - 1;
+    if (a !== active) { active = a; form._steps(); }
+  };
+  if (window._ldScroll) document.removeEventListener('scroll', window._ldScroll, true);
+  window._ldScroll = onScroll;
+  document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  let stT = null;
+  form.addEventListener('input', () => { clearTimeout(stT); stT = setTimeout(form._steps, 250); });
+
+  // ---------- المرفقات ----------
+  const fileIn = $('#ldFileIn');
+  fileIn.onchange = async () => {
+    const msg = $('#ldFileMsg');
+    msg.textContent = '';
+    const files = [...fileIn.files];
+    fileIn.value = '';
+    for (const file of files) {
+      if (ldFiles.length >= 12) { msg.textContent = 'الحد 12 ملف'; break; }
+      if (file.size > 10 * 1024 * 1024) { msg.textContent = `«${file.name}» أكبر من 10 ميغا`; continue; }
+      const ext = (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
+      const path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      msg.textContent = `جاري رفع «${file.name}»…`;
+      const { error } = await db.storage.from('lead-files').upload(path, file, { contentType: file.type || undefined });
+      if (error) { msg.textContent = `ما انرفع «${file.name}»: ${/mime|type/i.test(error.message) ? 'نوع الملف غير مدعوم (صور، PDF، Word)' : errText(error)}`; continue; }
+      ldFiles.push({ path, name: file.name, size: file.size, type: file.type || '', fresh: true });
+      msg.textContent = '';
+      renderFiles();
+    }
+  };
 
   form._markErrors = () => { form.querySelector('.invalid')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   ldPicker = createMapPicker($('#ldMap'), $('#ldCoords'), $('#ldLocate'), p => { if (ldAutofill) ldAutofill(p); });
@@ -464,7 +577,11 @@ function buildLeadForm(host) {
     const n = Number(b.dataset.s);
     setStars(Number(form.rating.value) === n ? 0 : n);
   });
-  $('#ldCancel').onclick = () => { location.hash = '#leads'; };
+  $('#ldCancel').onclick = $('#ldBack').onclick = () => {
+    const fresh = ldFiles.filter(x => x.fresh).map(x => x.path);
+    if (fresh.length) db.storage.from('lead-files').remove(fresh);
+    location.hash = '#leads';
+  };
 }
 
 // يفتح صفحة التسجيل (جديد) أو التعديل
@@ -477,10 +594,14 @@ async function setupLeadForm(host, lead) {
   clearFieldErrors(form);
   form._typed.clear();
   form._setStars(lead?.rating || 0);
+  ldFiles = (lead?.details?.files || []).map(x => ({ ...x }));
+  ldRemoved = [];
+  renderFiles();
+  $('#ldHeadTitle').textContent = lead ? 'تعديل منشأة' : 'تسجيل منشأة جديدة';
   $('#ldErr').hidden = true;
   $('#ldDup').hidden = true;
   form.dataset.dupAck = '';
-  $('#ldSave').lastChild.textContent = lead ? 'حفظ التعديلات' : 'حفظ الرصد';
+  $('#ldSave').lastChild.textContent = lead ? 'حفظ التعديلات' : 'حفظ المنشأة';
   form.dataset.id = lead ? lead.id : '';
   const f = form.elements;
   if (lead) {
@@ -493,7 +614,6 @@ async function setupLeadForm(host, lead) {
     const hasM = ['manager_name', 'manager_phone', 'manager_email'].some(k => lead[k]), hasC = ['contact_name', 'contact_phone', 'contact_email', 'contact_title'].some(k => lead[k]);
     f.who_mgr.checked = hasM || !hasC; f.who_ct.checked = hasC;
     if (TYPE_DETAILS[lead.facility_type || 'laundry']) fillDetails(form, lead.facility_type || 'laundry', lead.details);
-    fillDetails(form, 'verify', lead.details?.verify);
     form.querySelector(`input[name="kind"][value="${lead.kind}"]`).checked = true;
     form.querySelector(`input[name="price_level"][value="${lead.price_level || ''}"]`).checked = true;
     $$('input[name="svc"]', form).forEach(x => { x.checked = (lead.services || []).includes(x.value); });
@@ -574,7 +694,7 @@ async function setupLeadForm(host, lead) {
     };
 
     row.facility_type = ftype;
-    row.details = { ...det, verify: { ...readDetails(form, 'verify'), at: new Date().toISOString() } };
+    row.details = { ...det, files: ldFiles.map(({ fresh, ...x }) => x) };
     row.facility_type_other = ftype === 'other' ? ftypeOther : null;
     if (ftype !== 'laundry') Object.assign(row, { kind: 'other', services: [], machines: null, capacity_kg: null, employees: null, serves_hotels: false, has_delivery: false, has_license: false, hours: null, price_level: null, rating: null });
     await busy(e.submitter, async () => {
@@ -609,6 +729,8 @@ async function setupLeadForm(host, lead) {
           await db.from('lead_events').insert({ lead_id: data.id, by_user: me.id, kind: 'visit', note: 'رصد أولي', status_after: row.status });
           toast(`تم رصد «${row.name}» ✓`);
         }
+        if (ldRemoved.length) db.storage.from('lead-files').remove(ldRemoved);
+        ldFiles = [];
         location.hash = '#leads';
       } catch (ex) {
         if (/field_leads_cr_unique|duplicate key/i.test(String(ex?.message))) showFieldErrors(form, [{ name: 'cr_number', msg: 'السجل التجاري هذا مسجّل قبل' }], err);
