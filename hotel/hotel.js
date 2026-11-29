@@ -721,12 +721,6 @@ function ensureBranchUsersDialog() {
             ${facField('email', 'الإيميل', { req: true, ltr: true, mode: 'email', max: 150, hint: 'لاستعادة كلمة المرور', ph: 'name@company.com' })}
             ${facField('username', 'اسم المستخدم', { req: true, ltr: true, max: 32, hint: 'إنجليزي صغير وأرقام' })}
             ${facField('phone', 'الجوال', { ltr: true, mode: 'tel', max: 20, ph: '05xxxxxxxx' })}
-            <div class="field full">
-              <span>الصلاحيات * <span class="field-hint">وش يقدر يشوف ويسوي هذا الحساب</span></span>
-              <div class="perm-opts">${Object.entries(PERMS).map(([k, [t, d]]) => `
-                <label class="perm-opt"><input type="checkbox" name="perm" value="${k}" checked><span><b>${t}</b><small>${d}</small></span></label>`).join('')}
-              </div>
-            </div>
             <label class="field full">
               <span>كلمة المرور * <span class="field-hint">8 أحرف على الأقل</span></span>
               <span class="input-row">
@@ -734,6 +728,12 @@ function ensureBranchUsersDialog() {
                 <button type="button" class="btn btn-light btn-sm" data-gen>توليد</button>
               </span>
             </label>
+            <div class="field full">
+              <span>الصلاحيات * <span class="field-hint">وش يقدر يشوف ويسوي هذا الحساب</span></span>
+              <div class="perm-opts">${Object.entries(PERMS).map(([k, [t, d]]) => `
+                <label class="perm-opt"><input type="checkbox" name="perm" value="${k}" checked><span><b>${t}</b><small>${d}</small></span></label>`).join('')}
+              </div>
+            </div>
           </div>
           <p class="form-error" hidden></p>
           <footer class="dlg-foot">
