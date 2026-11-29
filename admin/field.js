@@ -293,10 +293,9 @@ function buildLeadForm(host) {
   // بيانات التواصل: اختيار وش تعبّي
   fcards[2].querySelector('.card-body').insertAdjacentHTML('afterbegin', `
     <div class="field" style="margin-bottom:14px"><span>وش تبي تعبّي؟</span>
-      <div class="seg seg-wrap" role="radiogroup" aria-label="بيانات التواصل">
-        <label class="seg-opt"><input type="radio" name="who" value="mgr" checked><span>المدير المفوض</span></label>
-        <label class="seg-opt"><input type="radio" name="who" value="resp"><span>الشخص المسؤول</span></label>
-        <label class="seg-opt"><input type="radio" name="who" value="both"><span>الاثنين</span></label></div></div>`);
+      <div class="seg seg-wrap" role="group" aria-label="بيانات التواصل">
+        <label class="seg-opt"><input type="checkbox" name="who_mgr" checked><span>المدير المفوض</span></label>
+        <label class="seg-opt"><input type="checkbox" name="who_ct"><span>الشخص المسؤول</span></label></div></div>`);
   // علامة * تظهر بس لما يكون «مهتم» (غير مهتم يكفي اسم العلامة واسم السجل)
   const starSpans = ['cr_number', 'vat_number', 'district', 'street', 'building_no', 'postal_code']
     .map(n => form.elements[n].closest('.field').firstElementChild);
@@ -306,14 +305,17 @@ function buildLeadForm(host) {
     const ni = form.querySelector('input[name="interest"]:checked').value === 'no';
     $('#ldNiHint').hidden = !ni;
     starSpans.forEach(sp => { sp.innerHTML = ni ? sp.dataset.without : sp.dataset.with; });
-    const who = form.querySelector('input[name="who"]:checked').value;
     const fsets = fcards[2].querySelectorAll('fieldset');
-    fsets[0].hidden = who === 'resp'; fsets[1].hidden = who === 'mgr';
+    fsets[0].hidden = !form.elements.who_mgr.checked; fsets[1].hidden = !form.elements.who_ct.checked;
     const ft = form.querySelector('input[name="ftype"]:checked').value;
     fcards[3].hidden = ft !== 'laundry';
     $('#ldOtherType').hidden = ft !== 'other';
   };
-  form.addEventListener('change', e => { if (['interest', 'who', 'ftype'].includes(e.target.name)) form._sync(); });
+  form.addEventListener('change', e => {
+    // لازم يبقى واحد منهم على الأقل
+    if (['who_mgr', 'who_ct'].includes(e.target.name) && !form.elements.who_mgr.checked && !form.elements.who_ct.checked) e.target.checked = true;
+    if (['interest', 'who_mgr', 'who_ct', 'ftype'].includes(e.target.name)) form._sync();
+  });
 
   form._markErrors = () => { form.querySelector('.invalid')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   ldPicker = createMapPicker($('#ldMap'), $('#ldCoords'), $('#ldLocate'), p => { if (ldAutofill) ldAutofill(p); });
@@ -374,7 +376,7 @@ async function setupLeadForm(host, lead) {
     form.querySelector(`input[name="ftype"][value="${lead.facility_type || 'laundry'}"]`).checked = true;
     f.ftype_other.value = lead.facility_type_other || '';
     const hasM = ['manager_name', 'manager_phone', 'manager_email'].some(k => lead[k]), hasC = ['contact_name', 'contact_phone', 'contact_email', 'contact_title'].some(k => lead[k]);
-    form.querySelector(`input[name="who"][value="${hasM && hasC ? 'both' : hasC ? 'resp' : 'mgr'}"]`).checked = true;
+    f.who_mgr.checked = hasM || !hasC; f.who_ct.checked = hasC;
     form.querySelector(`input[name="kind"][value="${lead.kind}"]`).checked = true;
     form.querySelector(`input[name="price_level"][value="${lead.price_level || ''}"]`).checked = true;
     $$('input[name="svc"]', form).forEach(x => { x.checked = (lead.services || []).includes(x.value); });
@@ -397,8 +399,7 @@ async function setupLeadForm(host, lead) {
     const ftype = form.querySelector('input[name="ftype"]:checked').value;
     const ftypeOther = val('ftype_other');
     if (ftype === 'other' && !ftypeOther) errors.push({ name: 'ftype_other', msg: 'اكتب نوع المنشأة' });
-    const who = form.querySelector('input[name="who"]:checked').value;
-    const useMgr = who !== 'resp', useCt = who !== 'mgr';
+    const useMgr = f.who_mgr.checked, useCt = f.who_ct.checked;
     const brand = val('brand_name'), crName = val('cr_name'), crNo = dig('cr_number'), vat = dig('vat_number');
     if (!brand) errors.push({ name: 'brand_name', msg: 'اكتب اسم العلامة التجارية' });
     if (!crName) errors.push({ name: 'cr_name', msg: 'اكتب اسم السجل التجاري' });
