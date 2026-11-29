@@ -46,22 +46,32 @@ const TYPE_DETAILS = {
     { t: 'chips', k: 'needs', l: 'وش يحتاجون', opts: [['uniforms', 'ملابس الموظفين'], ['tablecloths', 'مفارش الطاولات'], ['napkins', 'المناديل'], ['kitchen', 'مناشف المطبخ'], ['aprons', 'المرايل']] },
     { t: 'seg', k: 'contract', l: 'هل يوجد عقد حالي؟', opts: YN, full: 1 },
     { t: 'seg', k: 'wants_new', l: 'هل يرغب بالتعامل مع مغسلة جديدة؟', opts: WANT, full: 1 }] },
-  laundry: { title: 'التعامل والأسعار', sub: 'شروط التعامل وأسعار الخدمات إذا كانت متاحة. كل الخانات اختيارية.', fields: [
-    { t: 'seg', k: 'corp_contracts', l: 'هل تستقبل عقود شركات وفنادق؟', opts: YN, full: 1 },
-    { t: 'seg', k: 'special_prices', l: 'هل لديها أسعار خاصة للمنشآت؟', opts: YN, full: 1 },
-    { t: 'text', k: 'turnaround', l: 'متوسط مدة تنفيذ الطلب', ph: 'مثال: 24 ساعة أو يومين' },
-    { t: 'text', k: 'min_order', l: 'الحد الأدنى للطلب', ph: 'كمية أو مبلغ، مثال: 50 كجم' },
-    { t: 'chips', k: 'payment', l: 'طريقة الدفع', opts: [['cash', 'نقدي'], ['transfer', 'تحويل'], ['credit', 'آجل'], ['online', 'إلكتروني']] },
-    { t: 'num', k: 'price_piece', l: 'سعر غسل وكوي القطعة', hint: 'ر.س', max: 100000, dec: 1 },
-    { t: 'num', k: 'price_kg', l: 'سعر الكيلو', hint: 'ر.س', max: 100000, dec: 1 },
-    { t: 'num', k: 'price_bedding', l: 'سعر المفروشات', hint: 'ر.س', max: 100000, dec: 1 },
-    { t: 'num', k: 'price_monthly', l: 'أسعار العقود الشهرية', hint: 'ر.س', max: 10000000, dec: 1 },
-    { t: 'num', k: 'delivery_fee', l: 'رسوم التوصيل', hint: 'ر.س', max: 100000, dec: 1 }] },
+  laundry: { title: 'التعامل والأسعار', sub: 'شروط التعامل وأسعار الخدمات إن وُجدت. كل الخانات اختيارية.', groups: [
+    { title: 'شروط التعامل', sub: 'متى يُسلَّم الطلب، وأقل طلب تقبله المغسلة.', keys: ['turnaround', 'min_order'] },
+    { title: 'قائمة الأسعار', sub: 'اكتب السعر مباشرة، واترك الخانة فاضية إذا الخدمة غير متوفرة.', badge: 'الأسعار بالريال السعودي', list: 1, keys: ['price_piece', 'price_kg', 'price_bedding', 'delivery_fee', 'price_monthly'] },
+    { title: 'العقود والمنشآت', keys: ['corp_contracts', 'special_prices'], half: 1 },
+    { title: 'طرق الدفع', sub: 'اختر كل الطرق المقبولة.', keys: ['payment'], half: 1 },
+  ], fields: [
+    { t: 'numu', k: 'turnaround', l: 'متوسط مدة تنفيذ الطلب', units: [['hour', 'ساعة'], ['day', 'يوم']], max: 1000, ph: '24' },
+    { t: 'numu', k: 'min_order', l: 'الحد الأدنى للطلب', units: [['kg', 'كجم'], ['sar', 'ر.س']], max: 1000000, ph: '50' },
+    { t: 'price', k: 'price_piece', l: 'غسيل وكوي', sub: 'لكل قطعة', max: 100000 },
+    { t: 'price', k: 'price_kg', l: 'الغسيل بالكيلو', sub: 'لكل كيلوغرام', max: 100000 },
+    { t: 'price', k: 'price_bedding', l: 'المفروشات', sub: 'لكل قطعة (بطانيات، ستائر، سجاد…)', max: 100000 },
+    { t: 'price', k: 'delivery_fee', l: 'رسوم التوصيل', sub: 'لكل طلب', max: 100000 },
+    { t: 'price', k: 'price_monthly', l: 'العقود الشهرية', sub: 'اشتراك شهري للمنشأة', max: 10000000 },
+    { t: 'switch', k: 'corp_contracts', l: 'تستقبل عقود شركات وفنادق' },
+    { t: 'switch', k: 'special_prices', l: 'لديها أسعار خاصة للمنشآت' },
+    { t: 'tiles', k: 'payment', l: 'طرق الدفع', opts: [['cash', 'نقدي'], ['transfer', 'تحويل بنكي'], ['credit', 'آجل'], ['online', 'دفع إلكتروني']] }] },
 };
 const SPECIAL_TYPES = ['hotel', 'furnished_apartments', 'restaurant'];
-const detailFieldHTML = (ty, f) => {
+const NUMERIC_T = ['num', 'numu', 'price'];
+const detailFieldHTML = (ty, f, idx) => {
   const n = 'd_' + ty + '_' + f.k, full = f.full ? ' full' : '';
   if (f.t === 'num') return `<label class="field${full}"><span>${f.l}${f.hint ? ` <span class="field-hint">${f.hint}</span>` : ''}</span><input name="${n}" class="input" dir="ltr" inputmode="${f.dec ? 'decimal' : 'numeric'}" maxlength="8" placeholder="0"></label>`;
+  if (f.t === 'numu') return `<div class="field"><span>${f.l}</span><div class="unit-input"><input name="${n}" class="input" dir="ltr" inputmode="decimal" maxlength="8" placeholder="${f.ph || '0'}" data-nostep aria-label="${f.l}"><div class="unit-seg" role="radiogroup">${f.units.map(([v, t], i) => `<label><input type="radio" name="${n}_unit" value="${v}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div></div>`;
+  if (f.t === 'price') return `<div class="price-row"><span class="pr-n">${idx || ''}</span><div class="pr-t"><b>${f.l}</b><small>${f.sub || ''}</small></div><label class="pr-in"><input name="${n}" class="input" dir="ltr" inputmode="decimal" maxlength="9" placeholder="0.00" data-nostep aria-label="${f.l}"><span>ر.س</span></label></div>`;
+  if (f.t === 'switch') return `<label class="sw-row"><span class="sw-t"><b>${f.l}</b><small data-swtxt>لا</small></span><input type="checkbox" name="${n}" class="sw"></label>`;
+  if (f.t === 'tiles') return `<div class="tiles">${f.opts.map(([v, t]) => `<label class="tile"><input type="checkbox" name="${n}" value="${v}"><span>${t}</span></label>`).join('')}</div>`;
   if (f.t === 'text') return `<label class="field${full}"><span>${f.l}</span><input name="${n}" class="input" maxlength="80" placeholder="${f.ph || ''}"></label>`;
   if (f.t === 'seg') {
     const opts = f.opts.filter(([v]) => v !== '');
@@ -72,24 +82,31 @@ const detailFieldHTML = (ty, f) => {
 };
 const typeCardHTML = ty => {
   const d = TYPE_DETAILS[ty];
-  return `
-        <section class="card fac-card" data-tcard="${ty}" hidden>
-          <header class="card-head"><div><h3>${d.no || 3}. ${d.title}</h3><p>${d.sub}</p></div></header>
-          <div class="card-body">
-            <div class="form-grid">${d.fields.filter(f => f.t === 'num' || f.t === 'text').map(f => detailFieldHTML(ty, f)).join('')}</div>
+  const byK = k => d.fields.find(f => f.k === k);
+  const body = d.groups
+    ? `<div class="sub-stack">${d.groups.map(g => `<section class="sub-card${g.half ? ' half' : ''}"><header><div><h4>${g.title}</h4>${g.sub ? `<p>${g.sub}</p>` : ''}</div>${g.badge ? `<span class="sub-badge">${g.badge}</span>` : ''}</header>
+        <div class="${g.list ? 'price-list' : g.half ? 'sub-body' : 'form-grid'}">${g.keys.map((k, i) => detailFieldHTML(ty, byK(k), i + 1)).join('')}</div></section>`).join('')}</div>`
+    : `<div class="form-grid">${d.fields.filter(f => f.t === 'num' || f.t === 'text').map(f => detailFieldHTML(ty, f)).join('')}</div>
             <div class="qa-grid">${d.fields.filter(f => f.t === 'seg').map(f => detailFieldHTML(ty, f)).join('')}</div>
-            <div class="form-grid" style="margin-top:14px">${d.fields.filter(f => f.t === 'chips' || f.t === 'tog').map(f => detailFieldHTML(ty, f)).join('')}</div>
-          </div>
+            <div class="form-grid" style="margin-top:14px">${d.fields.filter(f => f.t === 'chips' || f.t === 'tog').map(f => detailFieldHTML(ty, f)).join('')}</div>`;
+  return `
+        <section class="card fac-card${d.groups ? ' plain-card' : ''}" data-tcard="${ty}" hidden>
+          <header class="card-head"><div><h3>${d.title}</h3><p>${d.sub}</p></div></header>
+          <div class="card-body">${body}</div>
         </section>`;
 };
+const readNum = (raw, dec) => { const v = normDigits(raw).replace(/\s+/g, ''); return v === '' ? null : (dec ? /^\d+(\.\d+)?$/ : /^\d+$/).test(v) ? Number(v) : NaN; };
 const readDetails = (form, ty) => {
   const out = {};
   for (const f of TYPE_DETAILS[ty].fields) {
     const n = 'd_' + ty + '_' + f.k;
-    if (f.t === 'num') { const v = normDigits(form.elements[n].value).replace(/\s+/g, ''); out[f.k] = v === '' ? null : (f.dec ? /^\d+(\.\d+)?$/ : /^\d+$/).test(v) ? Number(v) : NaN; }
+    if (f.t === 'num') out[f.k] = readNum(form.elements[n].value, f.dec);
+    else if (f.t === 'numu') { out[f.k] = readNum(form.elements[n].value, true); out[f.k + '_unit'] = form.querySelector(`input[name="${n}_unit"]:checked`)?.value || null; }
+    else if (f.t === 'price') out[f.k] = readNum(form.elements[n].value, true);
+    else if (f.t === 'switch') out[f.k] = form.elements[n].checked ? 'yes' : 'no';
     else if (f.t === 'text') out[f.k] = form.elements[n].value.trim() || null;
     else if (f.t === 'seg') out[f.k] = form.querySelector('input[name="' + n + '"]:checked')?.value || null;
-    else if (f.t === 'chips') out[f.k] = $$('input[name="' + n + '"]:checked', form).map(x => x.value);
+    else if (f.t === 'chips' || f.t === 'tiles') out[f.k] = $$('input[name="' + n + '"]:checked', form).map(x => x.value);
     else out[f.k] = form.elements[n].checked;
   }
   return out;
@@ -98,21 +115,31 @@ const fillDetails = (form, ty, d) => {
   d = d || {};
   for (const f of TYPE_DETAILS[ty].fields) {
     const n = 'd_' + ty + '_' + f.k, v = d[f.k];
-    if (f.t === 'num' || f.t === 'text') form.elements[n].value = v ?? '';
+    if (f.t === 'num' || f.t === 'text' || f.t === 'price') form.elements[n].value = v ?? '';
+    else if (f.t === 'numu') {
+      form.elements[n].value = typeof v === 'number' ? v : '';
+      const u = form.querySelector(`input[name="${n}_unit"][value="${d[f.k + '_unit'] || f.units[0][0]}"]`);
+      if (u) u.checked = true;
+    } else if (f.t === 'switch') form.elements[n].checked = v === 'yes' || v === true;
     else if (f.t === 'seg') $$('input[name="' + n + '"]', form).forEach(x => { x.checked = v != null && x.value === String(v); });
-    else if (f.t === 'chips') $$('input[name="' + n + '"]', form).forEach(x => { x.checked = (v || []).includes(x.value); });
+    else if (f.t === 'chips' || f.t === 'tiles') $$('input[name="' + n + '"]', form).forEach(x => { x.checked = (v || []).includes(x.value); });
     else form.elements[n].checked = !!v;
   }
+  $$('.sw', form).forEach(syncSwitch);
 };
+const syncSwitch = sw => { const t = sw.closest('.sw-row')?.querySelector('[data-swtxt]'); if (t) t.textContent = sw.checked ? 'نعم' : 'لا'; };
 const detailRowsHTML = (ty, d) => {
   d = d || {};
   return TYPE_DETAILS[ty].fields.map(f => {
     const v = d[f.k], opt = x => (f.opts || []).find(o => o[0] === String(x));
     let out = '';
     if (f.t === 'num') out = v == null ? '' : fmtNum(v) + (f.hint ? ' ' + f.hint : '');
+    else if (f.t === 'numu') out = typeof v === 'number' ? `${fmtNum(v)} ${(f.units.find(u => u[0] === d[f.k + '_unit']) || f.units[0])[1]}` : esc(typeof v === 'string' ? v : '');
+    else if (f.t === 'price') out = v == null ? '' : `${fmtNum(v)} ر.س`;
+    else if (f.t === 'switch') out = v === 'yes' || v === true ? '<span class="tag green">نعم</span>' : v === 'no' || v === false ? '<span class="tag gray">لا</span>' : '';
     else if (f.t === 'text') out = esc(v || '');
     else if (f.t === 'seg') out = v && opt(v) ? esc(opt(v)[1]) : '';
-    else if (f.t === 'chips') out = (v || []).map(x => '<span class="tag">' + esc(opt(x) ? opt(x)[1] : x) + '</span>').join(' ');
+    else if (f.t === 'chips' || f.t === 'tiles') out = (v || []).map(x => '<span class="tag">' + esc(opt(x) ? opt(x)[1] : x) + '</span>').join(' ');
     else out = v ? '<span class="tag green">نعم</span>' : '<span class="tag gray">لا</span>';
     return dvRow(f.l, out);
   }).join('');
@@ -170,7 +197,7 @@ Pages.leads = {
     const byOpts = [...this.names].filter(([id]) => rows.some(l => l.created_by === id)).map(([id, n]) => `<option value="${id}"${f.by === id ? ' selected' : ''}>${esc(n)}</option>`).join('');
 
     const body = shown.map(l => `<tr>
-      <td><span class="cell-name">${esc(l.name)}</span><span class="sub-cell">${l.cr_number ? `س.ت <span dir="ltr">${esc(l.cr_number)}</span>` : esc(l.owner_name || '')}</span></td>
+      <td><span class="cell-name">${esc(l.name)}${l.is_draft ? ' <span class="tag amber">مسودة</span>' : ''}</span><span class="sub-cell">${l.cr_number ? `س.ت <span dir="ltr">${esc(l.cr_number)}</span>` : esc(l.owner_name || '')}</span></td>
       <td data-label="الجوال">${telLink(l.phone)}</td>
       <td data-label="الحي">${esc(l.district || '—')}</td>
       <td>${leadBadge(l.status)}</td>
@@ -245,7 +272,7 @@ async function openLead(id) {
   }
   openView(`
     <div class="dv-head">
-      <div><h2>${esc(l.name)}</h2>${leadBadge(l.status)} <span class="tag gray">${esc(leadType(l))}</span> ${starsHTML(l.rating)}</div>
+      <div><h2>${esc(l.name)}</h2>${l.is_draft ? '<span class="tag amber">مسودة</span> ' : ''}${leadBadge(l.status)} <span class="tag gray">${esc(leadType(l))}</span> ${starsHTML(l.rating)}</div>
       <button type="button" class="btn btn-light btn-sm" data-close>إغلاق</button>
     </div>
     <div class="dv-sec" style="margin-top:0"><h4>${icon('building')}بيانات التسجيل</h4>
@@ -351,12 +378,14 @@ let ldAutofill = null;
 function buildLeadForm(host) {
   host.innerHTML = `
       <form id="formLead" class="lead-page" novalidate>
-        <div class="card lead-head">
-          <button type="button" class="btn btn-light btn-sm" id="ldBack">رجوع</button>
-          <span class="lh-ic">${icon('building')}</span>
-          <div><h2 id="ldHeadTitle">تسجيل منشأة جديدة</h2><p id="ldHeadType"></p></div>
-        </div>
-        <div class="lead-layout"><nav class="ld-steps" id="ldSteps" aria-label="خطوات التسجيل"></nav><div class="lead-main">
+        <div class="lead-layout lead-wizard">
+          <aside class="ld-side">
+            <nav class="ld-steps" id="ldSteps" aria-label="خطوات التسجيل"></nav>
+            <div class="ld-info">${icon('bulb')}<p>تقدر تحفظ المنشأة كمسودة وترجع تكمّلها لاحقًا من «جميع المنشآت».</p></div>
+          </aside>
+          <div class="lead-main">
+          <div class="auto-banner" id="ldAutoBanner" hidden></div>
+          <div class="ld-step-head"><span id="ldStepNo"></span><h2 id="ldStepTitle"></h2><p id="ldStepSub"></p></div>
 
         <section class="card fac-card">
           <header class="card-head"><div><h3>الحالة</h3><p>هل المنشأة مهتمة بالتعاقد مع لاندريا؟</p></div></header>
@@ -417,11 +446,16 @@ function buildLeadForm(host) {
 
         <div class="dup-warn" id="ldDup" hidden></div>
         <p class="form-error" id="ldErr" hidden></p>
-        <div class="lead-actions">
-          <button class="btn btn-primary btn-lg" type="submit" id="ldSave">${icon('check')}حفظ</button>
-          <button class="btn btn-light btn-lg" type="button" id="ldCancel">إلغاء</button>
-        </div>
         </div></div>
+        <div class="wiz-bar">
+          <button class="btn btn-light" type="button" id="ldCancel">إلغاء</button>
+          <span class="wiz-status" id="ldStatus"></span>
+          <div class="wiz-btns">
+            <button class="btn btn-light" type="submit" id="ldDraft">حفظ كمسودة</button>
+            <button class="btn btn-light" type="button" id="ldPrev">${icon('chevron')}السابق</button>
+            <button class="btn btn-primary" type="submit" id="ldNext">التالي</button>
+          </div>
+        </div>
       </form>`;
   initIcons(host);
 
@@ -475,7 +509,6 @@ function buildLeadForm(host) {
     fcards[3].hidden = ft !== 'laundry';
     $$('[data-tcard]', form).forEach(c => { c.hidden = c.dataset.tcard !== ft; });
     $('#ldOtherType').hidden = ft !== 'other';
-    $('#ldHeadType').textContent = 'نوع المنشأة: ' + (ft === 'other' ? (form.elements.ftype_other.value.trim() || 'أخرى') : FACILITY_TYPES[ft]);
     if (form._steps) form._steps();
   };
   form.addEventListener('change', e => {
@@ -501,13 +534,13 @@ function buildLeadForm(host) {
     e.preventDefault();
     const all = $$('input.input, textarea', form).filter(x => !x.closest('[hidden]') && x.offsetParent);
     const nx = all[all.indexOf(e.target) + 1];
-    if (nx) nx.focus(); else $('#ldSave').focus();
+    if (nx) nx.focus(); else $('#ldNext').focus();
   });
 
   // ---------- خانات الأعداد: أزرار + و − ----------
   const NO_STEP = new Set(['cr_number', 'vat_number', 'building_no', 'postal_code', 'additional_no']);
   $$('input[inputmode="numeric"], input[inputmode="decimal"]', form).forEach(inp => {
-    if (NO_STEP.has(inp.name) || /phone/.test(inp.name)) return;
+    if (NO_STEP.has(inp.name) || /phone/.test(inp.name) || inp.hasAttribute('data-nostep')) return;
     inp.dataset.step = /capacity|volume|price_monthly/.test(inp.name) ? 10 : /occupancy/.test(inp.name) ? 5 : 1;
     if (!inp.id) inp.id = 'n_' + inp.name;
     const lab = inp.closest('label');
@@ -529,55 +562,115 @@ function buildLeadForm(host) {
     inp.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-  // ---------- الشريط الجانبي: الخطوات (تتعلّم ✓ لما تنزل عنها أو تعبّيها) ----------
-  const STEP_IC = [['نوع المنشأة', 'checkCircle'], ['بيانات المنشأة', 'building'], ['بيانات التواصل', 'users'], ['بيانات المغسلة', 'washer'], ['التعامل والأسعار', 'coins'], ['الموقع', 'pin'], ['المرفقات', 'upload']];
+  // ---------- خطوات: خطوة وحدة في كل مرة ----------
   $$('.fac-card', form).forEach(c => {
     const h = c.querySelector('h3');
     h.textContent = h.textContent.replace(/^\d+\.\s*/, '');
     c.dataset.title = h.textContent;
-    c.querySelector('.card-head').insertAdjacentHTML('afterbegin', '<span class="step-badge"></span>');
   });
   const nav = $('#ldSteps');
   let active = 0;
-  const filled = c => {
-    if (c.id === 'ldFilesCard') return ldFiles.length > 0;
-    if (c.contains($('#ldMap')) && ldPicker && ldPicker.get()) return true;
-    return [...c.querySelectorAll('input.input, textarea')].some(i => !i.closest('[hidden]') && i.value.trim());
+  const visCards = () => $$('.fac-card', form).filter(c => !c.hidden);
+  // الخانات الإجبارية في الخطوة (حسب الحالة الحالية): [] = الخطوة اختيارية
+  const reqItems = c => {
+    const ni = form.querySelector('input[name="interest"]:checked')?.value === 'no';
+    const items = [];
+    for (const fld of c.querySelectorAll('.field')) {
+      if (fld.closest('[hidden]')) continue;
+      const sp = fld.querySelector(':scope > span');
+      if (!sp || !sp.textContent.includes('*')) continue;
+      if (fld.querySelector('#ldMapWrap')) { items.push(!!(ldPicker && ldPicker.get())); continue; }
+      const radios = fld.querySelectorAll('input[type=radio]');
+      if (radios.length) { items.push([...radios].some(r => r.checked)); continue; }
+      const inp = fld.querySelector('input.input, textarea');
+      if (inp) items.push(!!inp.value.trim());
+    }
+    if (!ni) for (const inp of c.querySelectorAll('fieldset:not([hidden]) input.input')) items.push(!!inp.value.trim());
+    return items;
   };
   form._steps = () => {
-    const vis = $$('.fac-card', form).filter(c => !c.hidden);
-    const n = vis.length;
+    const vis = visCards(), n = vis.length;
     if (active >= n) active = n - 1;
-    nav.innerHTML = vis.map((c, i) => {
-      const done = i !== active && (i < active || filled(c));
-      const ic = (STEP_IC.find(([t]) => c.dataset.title.startsWith(t)) || [0, 'building'])[1];
-      c.querySelector('.step-badge').textContent = `الخطوة ${i + 1} من ${n}`;
-      return `<button type="button" class="ld-step${i === active ? ' on' : ''}${done ? ' done' : ''}" data-i="${i}">
-        <span class="ld-n">${done ? icon('check') : i + 1}</span><span class="ld-t">${esc(c.dataset.title)}${done ? '<small>مكتملة ✓</small>' : ''}</span><span class="ld-ic">${icon(ic)}</span></button>`;
-    }).join('') + `<div class="ld-info"><b>${icon('bulb')}معلومة مهمة</b><p>تقدر تحفظ المنشأة وترجع تكمّل بياناتها لاحقًا من «جميع المنشآت».</p></div>`;
-    nav.onclick = e => {
-      const b = e.target.closest('[data-i]');
-      if (!b) return;
-      active = Number(b.dataset.i);
-      vis[active].scrollIntoView({ behavior: 'smooth', block: 'start' });
-      form._steps();
-    };
+    const ft = form.querySelector('input[name="ftype"]:checked')?.value;
+    const typeTxt = ft === 'other' ? (form.elements.ftype_other.value.trim() || 'أخرى') : FACILITY_TYPES[ft];
+    nav.innerHTML = `
+      <div class="ld-side-head"><b>${form.dataset.id && form.dataset.draft !== '1' ? 'تعديل منشأة' : 'إضافة منشأة'}</b><span dir="ltr">${active + 1} / ${n}</span></div>
+      <div class="ld-bar"><i style="width:${((active + 1) / n) * 100}%"></i></div>
+      <small class="ld-type">نوع المنشأة: ${esc(typeTxt || '')}${form.dataset.draft === '1' ? ' · <span class="tag amber">مسودة</span>' : ''}</small>
+      ${vis.map((c, i) => {
+        const req = reqItems(c), optional = !req.length, done = !optional && req.every(Boolean);
+        return `<button type="button" class="ld-step${i === active ? ' on' : ''}${done ? ' done' : ''}" data-i="${i}">
+          <span class="ld-n">${done && i !== active ? icon('check') : i + 1}</span><span class="ld-t">${esc(c.dataset.title)}</span>
+          ${optional ? '<span class="st-badge opt">اختيارية</span>' : done ? '<span class="st-badge ok">مكتملة</span>' : ''}</button>`;
+      }).join('')}`;
+    vis.forEach((c, i) => c.classList.toggle('wiz-off', i !== active));
+    $$('.fac-card', form).filter(c => c.hidden).forEach(c => c.classList.remove('wiz-off'));
+    const cur = vis[active];
+    $('#ldStepNo').textContent = `الخطوة ${active + 1} من ${n}`;
+    $('#ldStepTitle').textContent = cur.dataset.title;
+    $('#ldStepSub').textContent = cur.querySelector('.card-head p')?.textContent || '';
+    // شريط الأزرار
+    const last = active === n - 1;
+    $('#ldPrev').hidden = active === 0;
+    $('#ldNext').innerHTML = last ? `${icon('check')}${form.dataset.id && form.dataset.draft !== '1' ? 'حفظ التعديلات' : 'إرسال المنشأة'}` : `التالي${icon('chevron')}`;
+    const req = reqItems(cur), miss = req.filter(x => !x).length;
+    const extra = [];
+    const tiles = cur.querySelectorAll('.tile input:checked').length;
+    if (tiles) extra.push(`${tiles} ${tiles > 2 ? 'طرق دفع محددة' : tiles === 2 ? 'طريقتين دفع' : 'طريقة دفع'}`);
+    if (form._autoAt) extra.push(`محفوظ على الجهاز ${new Date(form._autoAt).toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}`);
+    $('#ldStatus').textContent = [!req.length ? 'كل الخانات اختيارية' : miss ? `باقي ${miss} ${miss > 2 ? 'خانات إجبارية' : miss === 2 ? 'خانتين إجبارية' : 'خانة إجبارية'}` : 'الخانات الإجبارية مكتملة ✓', ...extra].join(' · ');
+    nav.onclick = e => { const b = e.target.closest('[data-i]'); if (b) form._go(Number(b.dataset.i)); };
   };
-  const onScroll = () => {
-    if (!document.body.contains(form)) { document.removeEventListener('scroll', onScroll, true); return; }
-    const vis = $$('.fac-card', form).filter(c => !c.hidden);
-    const se = document.scrollingElement;
-    let a = 0;
-    vis.forEach((c, i) => { if (c.getBoundingClientRect().top <= 170) a = i; });
-    const atEnd = vis.length && vis[vis.length - 1].getBoundingClientRect().bottom <= window.innerHeight + 4 && se.scrollTop + window.innerHeight >= se.scrollHeight - 8;
-    if (atEnd) a = vis.length - 1;
-    if (a !== active) { active = a; form._steps(); }
+  form._go = i => {
+    const n = visCards().length;
+    active = Math.max(0, Math.min(n - 1, i));
+    form._steps();
+    $('#ldErr').hidden = true;
+    form.querySelector('.lead-main').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (ldPicker && visCards()[active].contains($('#ldMap'))) ldPicker.refresh?.();
   };
-  if (window._ldScroll) document.removeEventListener('scroll', window._ldScroll, true);
-  window._ldScroll = onScroll;
-  document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  form._next = () => form._go(active + 1);
+  form._isLast = () => active === visCards().length - 1;
+  form._stepOf = el => visCards().indexOf(el.closest('.fac-card'));
+  $('#ldPrev').onclick = () => form._go(active - 1);
   let stT = null;
   form.addEventListener('input', () => { clearTimeout(stT); stT = setTimeout(form._steps, 250); });
+  form.addEventListener('change', e => {
+    if (e.target.classList.contains('sw')) syncSwitch(e.target);
+    clearTimeout(stT); stT = setTimeout(form._steps, 100);
+  });
+
+  // ---------- حفظ تلقائي على الجهاز (لو النت ضعيف ما تضيع البيانات) ----------
+  const autoKey = () => 'ld-auto-' + (form.dataset.id || 'new');
+  let autoT = null;
+  form._autoSave = () => {
+    try {
+      const vals = [...form.elements].filter(el => el.name && el.type !== 'file').map(el => [el.name, el.type, el.value, el.checked]);
+      const at = Date.now();
+      localStorage.setItem(autoKey(), JSON.stringify({ at, vals, pt: ldPicker?.get() || null, files: ldFiles, rating: form.rating.value }));
+      form._autoAt = at;
+      form._steps();
+    } catch { /* التخزين مقفل: عادي */ }
+  };
+  form._autoClear = () => { try { localStorage.removeItem('ld-auto-new'); if (form.dataset.id) localStorage.removeItem('ld-auto-' + form.dataset.id); } catch { /* */ } };
+  form._autoRead = () => { try { return JSON.parse(localStorage.getItem(autoKey()) || 'null'); } catch { return null; } };
+  form._autoRestore = s => {
+    for (const [name, type, value, checked] of s.vals) {
+      if (type === 'radio' || type === 'checkbox') {
+        const el = [...form.querySelectorAll(`[name="${name}"]`)].find(x => x.value === value);
+        if (el) el.checked = checked;
+      } else if (form.elements[name] && form.elements[name].tagName) form.elements[name].value = value;
+    }
+    form._setStars(Number(s.rating) || 0);
+    ldFiles = s.files || [];
+    renderFiles();
+    $$('.sw', form).forEach(syncSwitch);
+    form._sync();
+    if (s.pt) ldPicker.show(s.pt);
+  };
+  const queueAuto = () => { clearTimeout(autoT); autoT = setTimeout(form._autoSave, 1200); };
+  form.addEventListener('input', queueAuto);
+  form.addEventListener('change', queueAuto);
 
   // ---------- المرفقات ----------
   const fileIn = $('#ldFileIn');
@@ -600,7 +693,13 @@ function buildLeadForm(host) {
     }
   };
 
-  form._markErrors = () => { form.querySelector('.invalid')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  form._markErrors = () => {
+    const bad = form.querySelector('.invalid');
+    if (!bad) return;
+    const i = form._stepOf(bad);
+    if (i >= 0) form._go(i);
+    setTimeout(() => bad.scrollIntoView({ block: 'center', behavior: 'smooth' }), 120);
+  };
   ldPicker = createMapPicker($('#ldMap'), $('#ldCoords'), $('#ldLocate'), p => { if (ldAutofill) ldAutofill(p); });
   const typed = new Set();
   const auto = ['district', 'street', 'postal_code', 'building_no'];
@@ -632,7 +731,8 @@ function buildLeadForm(host) {
     const n = Number(b.dataset.s);
     setStars(Number(form.rating.value) === n ? 0 : n);
   });
-  $('#ldCancel').onclick = $('#ldBack').onclick = () => {
+  $('#ldCancel').onclick = () => {
+    form._autoClear();
     const fresh = ldFiles.filter(x => x.fresh).map(x => x.path);
     if (fresh.length) db.storage.from('lead-files').remove(fresh);
     location.hash = '#leads';
@@ -652,12 +752,11 @@ async function setupLeadForm(host, lead) {
   ldFiles = (lead?.details?.files || []).map(x => ({ ...x }));
   ldRemoved = [];
   renderFiles();
-  $('#ldHeadTitle').textContent = lead ? 'تعديل منشأة' : 'تسجيل منشأة جديدة';
   $('#ldErr').hidden = true;
   $('#ldDup').hidden = true;
   form.dataset.dupAck = '';
-  $('#ldSave').lastChild.textContent = lead ? 'حفظ التعديلات' : 'حفظ المنشأة';
   form.dataset.id = lead ? lead.id : '';
+  form.dataset.draft = lead?.is_draft ? '1' : '';
   const f = form.elements;
   if (lead) {
     f.brand_name.value = lead.name || '';
@@ -688,9 +787,22 @@ async function setupLeadForm(host, lead) {
   if (pre && startPt) setTimeout(() => ldAutofill && ldAutofill(startPt), 400);
   else if (!lead) setTimeout(() => ldPicker.locate(true), 300);
   if (!lead) f.brand_name.focus();
+  // بيانات محفوظة على الجهاز وما انرسلت؟
+  const saved = form._autoRead();
+  if (saved && saved.vals?.length) {
+    const b = $('#ldAutoBanner');
+    b.innerHTML = `${icon('bell')}<span>فيه بيانات محفوظة على الجهاز من ${esc(new Date(saved.at).toLocaleString('ar-SA-u-nu-latn', { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} ما انحفظت في النظام.</span>
+      <button type="button" class="btn btn-primary btn-sm" id="ldAutoYes">استرجاعها</button><button type="button" class="btn btn-light btn-sm" id="ldAutoNo">تجاهل</button>`;
+    b.hidden = false;
+    $('#ldAutoYes').onclick = () => { form._autoRestore(saved); b.hidden = true; toast('رجعت البيانات ✓'); };
+    $('#ldAutoNo').onclick = () => { form._autoClear(); b.hidden = true; };
+  }
+  form._steps();
 
   form.onsubmit = async e => {
     e.preventDefault();
+    const draft = e.submitter?.id === 'ldDraft';
+    if (!draft && !form._isLast()) { form._next(); return; }
     const err = $('#ldErr');
     const ni = form.querySelector('input[name="interest"]:checked').value === 'no';
     const val = k => f[k].value.trim();
@@ -734,9 +846,15 @@ async function setupLeadForm(host, lead) {
       if (nums[k] !== null && !(nums[k] >= 0 && nums[k] <= max)) errors.push({ name: k, msg: `رقم من 0 إلى ${fmtNum(max)}` });
     }
     const det = TYPE_DETAILS[ftype] ? readDetails(form, ftype) : {};
-    for (const f of (TYPE_DETAILS[ftype]?.fields || []).filter(x => x.t === 'num')) {
+    for (const f of (TYPE_DETAILS[ftype]?.fields || []).filter(x => NUMERIC_T.includes(x.t))) {
       const v = det[f.k];
       if (v !== null && !(Number.isFinite(v) && v >= 0 && v <= f.max)) errors.push({ name: 'd_' + ftype + '_' + f.k, msg: 'رقم من 0 إلى ' + fmtNum(f.max) });
+    }
+    if (draft) {
+      errors.length = 0;
+      if (!brand) errors.push({ name: 'brand_name', msg: 'اكتب اسم العلامة التجارية عشان تحفظ المسودة' });
+      for (const k of Object.keys(nums)) if (Number.isNaN(nums[k])) nums[k] = null;
+      for (const k of Object.keys(det)) if (Number.isNaN(det[k])) det[k] = null;
     }
     if (showFieldErrors(form, errors, err)) { form._markErrors(); return; }
     const old = lead;
@@ -762,21 +880,28 @@ async function setupLeadForm(host, lead) {
     row.details = { ...det, files: ldFiles.map(({ fresh, ...x }) => x) };
     row.facility_type_other = ftype === 'other' ? ftypeOther : null;
     if (ftype !== 'laundry') Object.assign(row, { kind: 'other', services: [], machines: null, capacity_kg: null, employees: null, serves_hotels: false, has_delivery: false, has_license: false, hours: null, price_level: null, rating: null });
+    row.is_draft = draft;
+    if (draft) {
+      if (!/^\d{10}$/.test(row.cr_number || '')) row.cr_number = null;
+      if (!/^3\d{13}3$/.test(row.vat_number || '')) row.vat_number = null;
+    }
+    const wasDraft = form.dataset.draft === '1';
     await busy(e.submitter, async () => {
       try {
-        const id = Number(form.dataset.id) || null;
-        if (!id) {
+        let id = Number(form.dataset.id) || null;
+        if (!id && !draft) {
           const chk = await rpc(db, 'lead_check', { p_cr: row.cr_number, p_vat: row.vat_number, p_phone: row.phone, p_lat: row.lat, p_lng: row.lng });
           if (chk && (chk.match === 'cr' || chk.match === 'vat')) {
             const what = chk.match === 'cr' ? 'السجل التجاري' : 'الرقم الضريبي';
             const msg = chk.where === 'registered' ? `${what} هذا مسجّل فعلًا في لاندريا باسم «${chk.name}».`
               : `${what} هذا مسجّل قبل: «${chk.name}» (${LEAD_STATUS[chk.status]?.[0] || ''}) سجّلها ${chk.by}.`;
             showFieldErrors(form, [{ name: chk.match === 'cr' ? 'cr_number' : 'vat_number', msg }], err);
+            form._markErrors();
             return;
           }
           if (chk && !form.dataset.dupAck) {
             const w = $('#ldDup');
-            w.innerHTML = `${icon('bell')} فيه منشأة مسجلة بنفس ${chk.match === 'phone' ? 'الجوال' : 'الموقع'}: <b>${esc(chk.name)}</b> (${esc(LEAD_STATUS[chk.status]?.[0] || '')}) سجّلها ${esc(chk.by)}. إذا هي مغسلة ثانية اضغط «حفظ» مرة ثانية.`;
+            w.innerHTML = `${icon('bell')} فيه منشأة مسجلة بنفس ${chk.match === 'phone' ? 'الجوال' : 'الموقع'}: <b>${esc(chk.name)}</b> (${esc(LEAD_STATUS[chk.status]?.[0] || '')}) سجّلها ${esc(chk.by)}. إذا هي منشأة ثانية اضغط «إرسال المنشأة» مرة ثانية.`;
             w.hidden = false;
             form.dataset.dupAck = '1';
             w.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -786,19 +911,33 @@ async function setupLeadForm(host, lead) {
         if (id) {
           const { error } = await db.from('field_leads').update(row).eq('id', id);
           if (error) throw error;
-          if (old && old.status !== row.status) await rpc(db, 'lead_log', { p_lead: id, p_kind: 'status', p_note: null, p_status: row.status, p_followup: null });
-          toast('تم حفظ التعديلات ✓');
+          if (!draft && wasDraft) await db.from('lead_events').insert({ lead_id: id, by_user: me.id, kind: 'visit', note: 'رصد أولي', status_after: row.status });
+          else if (old && old.status !== row.status) await rpc(db, 'lead_log', { p_lead: id, p_kind: 'status', p_note: null, p_status: row.status, p_followup: null });
         } else {
           const { data, error } = await db.from('field_leads').insert({ ...row, created_by: me.id }).select('id').single();
           if (error) throw error;
-          await db.from('lead_events').insert({ lead_id: data.id, by_user: me.id, kind: 'visit', note: 'رصد أولي', status_after: row.status });
-          toast(`تم رصد «${row.name}» ✓`);
+          id = data.id;
+          await db.from('lead_events').insert({ lead_id: id, by_user: me.id, kind: 'visit', note: draft ? 'بدأ التسجيل (مسودة)' : 'رصد أولي', status_after: row.status });
         }
-        if (ldRemoved.length) db.storage.from('lead-files').remove(ldRemoved);
+        if (ldRemoved.length) { db.storage.from('lead-files').remove(ldRemoved); ldRemoved = []; }
+        form._autoClear();
+        form._autoAt = null;
+        if (draft) {
+          // تبقى في الصفحة: المسودة انحفظت وتقدر تكمّل
+          form.dataset.id = id;
+          form.dataset.draft = '1';
+          ldFiles.forEach(x => { x.fresh = false; });
+          history.replaceState(null, '', '#newlead/' + id);
+          form._steps();
+          $('#ldStatus').textContent = `تم الحفظ كمسودة ${new Date().toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' })} ✓`;
+          toast('تم الحفظ كمسودة ✓');
+          return;
+        }
+        toast(wasDraft || !old ? `تم إرسال «${row.name}» ✓` : 'تم حفظ التعديلات ✓');
         ldFiles = [];
         location.hash = '#leads';
       } catch (ex) {
-        if (/field_leads_cr_unique|duplicate key/i.test(String(ex?.message))) showFieldErrors(form, [{ name: 'cr_number', msg: 'السجل التجاري هذا مسجّل قبل' }], err);
+        if (/field_leads_cr_unique|duplicate key/i.test(String(ex?.message))) { showFieldErrors(form, [{ name: 'cr_number', msg: 'السجل التجاري هذا مسجّل قبل' }], err); form._markErrors(); }
         else { err.textContent = errText(ex); err.hidden = false; }
       }
     });

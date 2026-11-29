@@ -378,6 +378,7 @@ function createMapPicker(mapEl, coordsEl, locateBtn, onPick) {
     },
     get() { return marker ? marker.getLatLng() : null; },
     locate(silent = true) { locate(silent); },
+    refresh() { if (!map) return; setTimeout(() => { map.invalidateSize(); if (marker) map.setView(marker.getLatLng(), Math.max(map.getZoom(), 16)); }, 60); },
   };
 }
 
