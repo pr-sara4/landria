@@ -327,7 +327,7 @@ Pages.zones = {
         try { code = (await error.context.json()).error; } catch { /* */ }
         if (code === 'NO_GOOGLE') { this.noGoogle = true; return; }
         if (code === 'FREE_LIMIT') { this.noGoogle = true; fail = FREE_LIMIT_MSG; return; }
-        if (code === 'GOOGLE_ERROR') { this.noGoogle = true; fail = GOOGLE_BAD_MSG; return; }
+        if (code === 'GOOGLE_ERROR') { this.noGoogle = true; this.googleBad = true; return; }
         fail = 'تعذّر جلب الأماكن من قوقل، حاول بعد شوي.';
         return;
       }
@@ -374,7 +374,7 @@ Pages.zones = {
           ${srcChip('map', 'كل الموجود على الخريطة')}${hasActive ? srcChip('active', 'حسابات لاندريا') : ''}${hasLead ? srcChip('lead', 'زيارات ميدانية') : ''}</div></div>
         <div class="field full"><span>نوع المنشأة</span><div class="chk-chips">${Object.keys(TYPE_COLOR).map(t => `<label class="chk-chip"><input type="checkbox" data-type="${t}"${f.types.has(t) ? ' checked' : ''}><span><i class="dot" style="background:${TYPE_COLOR[t]};display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px"></i>${esc(FACILITY_TYPES[t] || 'أخرى')} (${fmtNum(base.filter(i => i.type === t).length)})</span></label>`).join('')}</div></div>
       </div>
-      ${f.src.map ? `<p class="field-hint" style="margin:12px 0 0">${esc(this.mapMsg || (f.district
+      ${f.src.map ? `<p class="field-hint" style="margin:12px 0 0">${esc(this.mapMsg || (this.googleBad ? GOOGLE_BAD_MSG : f.district
         ? (this.noGoogle ? `كل الموجود في حي ${f.district} على الخريطة المجانية (OpenStreetMap). بياناتها ناقصة، وبتصير كاملة أول ما يتركب مفتاح قوقل.` : `كل الموجود في حي ${f.district} من خرائط قوقل، زرته أو لا.`)
         : 'كل الأحياء: كل الموجود في الرياض على الخريطة المجانية (OpenStreetMap). اختر حي عشان تشوف أماكنه بس.'))}</p>` : ''}`;
     let list = base.filter(i => f.types.has(i.type));
@@ -466,6 +466,7 @@ Pages.zones = {
     if (n >= 0 && this.markers[n]) { this.map.setView([i.lat, i.lng], 17); this.markers[n].openPopup(); }
   },
   async googleQuery(q) {
+    if (this.googleBad) { this.gq = null; this.f.q = q; this.renderLayers(true); return; }
     this.mapMsg = 'جاري البحث في خرائط قوقل…';
     this.renderLayers(false);
     const { data, error } = await db.functions.invoke('places-search', { body: { query: q } });
@@ -475,7 +476,7 @@ Pages.zones = {
       try { code = (await error.context.json()).error; } catch { /* */ }
       if (code === 'NO_GOOGLE') this.mapMsg = 'البحث في خرائط قوقل يشتغل أول ما يتركب المفتاح. الحين البحث يشمل الأماكن المسجلة واللي على الخريطة المجانية.';
       else if (code === 'FREE_LIMIT') this.mapMsg = FREE_LIMIT_MSG;
-      else if (code === 'GOOGLE_ERROR') { this.noGoogle = true; this.mapMsg = GOOGLE_BAD_MSG; }
+      else if (code === 'GOOGLE_ERROR') { this.noGoogle = true; this.googleBad = true; }
       else this.mapMsg = 'تعذّر البحث في قوقل، حاول بعد شوي.';
       this.f.q = q;
       this.renderLayers(true);
