@@ -14,6 +14,15 @@ const FREE_LIMIT_MSG = 'خلص البحث المجاني في قوقل لهذا 
 // نص للبحث: بدون تشكيل، والألف والتاء المربوطة والياء موحّدة، وبدون «حي»
 // مفتاح فرز الأسماء: بدون رموز أو أرقام في أولها، والأماكن بدون اسم آخر شي
 const nameKey = n => (/اسمها مو مكتوب|^بدون اسم$/.test(n) ? '￿' : String(n).replace(/^[^\p{L}]+/u, '') || '￿');
+const KIND_BY_NAME = [
+  // سلاسل فنادق معروفة (حتى لو اسمها فيه Suites)
+  ['hotel', /novotel|marriott|hilton|radisson|holiday inn|crowne plaza|sheraton|hyatt|four seasons|m[oö]venpick|ibis|intercontinental|ritz|fairmont|kempinski|rotana|mercure|swiss[oô]tel|nobu|narcissus|نوفوتيل|ماريوت|هيلتون|راديسون|شيراتون|موفنبيك|إنتركونتيننتال|انتركونتيننتال|كراون بلازا|روتانا|ميركيور|نارسيس/i],
+  ['furnished_apartments', /شقق|شقه|شقة|أجنح|اجنح|وحدات سكني|سكن مفروش|استراح|شاليه|apartment|suites?\b|furnished|residence|flats?\b/i],
+  ['laundry', /مغسل|مغاسل|غسيل|كوي|دراي ?كلين|laundry|laundromat|dry ?clean/i],
+  ['hotel', /فندق|فنادق|نزل|موتيل|hotel|\binn\b|motel|resort|منتجع/i],
+  ['restaurant', /مطعم|مطاعم|مطبخ|مطابخ|مشويات|مندي|بوفيه|كافيه|كوفي|مقهى|restaurant|grill|kitchen|cafe|coffee|burger|pizza|shawarma|شاورما|برجر|بيتزا/i],
+];
+const kindByName = n => (KIND_BY_NAME.find(([, re]) => re.test(String(n || ''))) || [null])[0];
 const nrmAr = s => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^حي\s+/, '').replace(/\s+/g, ' ').trim();
 // OpenStreetMap (مجاني، بدون مفتاح): كل الأماكن من الأنواع المطلوبة داخل مربع الخريطة
 const OSM_Q = {
@@ -288,9 +297,10 @@ Pages.zones = {
       for (const p of g.concat(this.mapCache.get(`${t}|osm`) || [])) {
         if (seen.has(p.id) || p.lat == null) continue;
         seen.add(p.id);
-        if (known.some(k => k.lat != null && k.type === t && near(k, p))) continue; // مسجلة عندنا
+        const tt = kindByName(p.name) || t; // نصحح النوع من الاسم لو الخريطة غلطانة
+        if (known.some(k => k.lat != null && k.type === tt && near(k, p))) continue; // مسجلة عندنا
         if (p.id.startsWith('osm-') && g.some(q => near(q, p))) continue;          // موجودة من قوقل
-        out.push({ src: 'map', type: t, typeText: FACILITY_TYPES[t], name: p.name || `${FACILITY_TYPES[t]} (اسمها مو مكتوب في الخريطة)`, sub: [p.rating ? `⭐ ${p.rating}${p.reviews ? ` (${fmtNum(p.reviews)})` : ''}` : '', p.phone || ''].filter(Boolean).join(' · '), district: p.district || '', address: p.address, lat: p.lat, lng: p.lng, url: p.url, phone: p.phone });
+        out.push({ src: 'map', type: tt, typeText: FACILITY_TYPES[tt], name: p.name || `${FACILITY_TYPES[tt]} (اسمها مو مكتوب في الخريطة)`, sub: [p.rating ? `⭐ ${p.rating}${p.reviews ? ` (${fmtNum(p.reviews)})` : ''}` : '', p.phone || ''].filter(Boolean).join(' · '), district: p.district || '', address: p.address, lat: p.lat, lng: p.lng, url: p.url, phone: p.phone });
       }
     }
     return out;
@@ -494,7 +504,7 @@ Pages.zones = {
     }
     this.gq = {
       q, items: (data.places || []).map(p => {
-        const t = TYPE_COLOR[p.type] ? p.type : 'other';
+        const t = kindByName(p.name) || (TYPE_COLOR[p.type] ? p.type : 'other');
         return { src: 'map', type: t, typeText: FACILITY_TYPES[t] || 'أخرى', name: p.name || 'بدون اسم', sub: '', district: '', address: p.address, lat: p.lat, lng: p.lng, url: p.url };
       }),
     };
