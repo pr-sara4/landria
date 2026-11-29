@@ -255,7 +255,11 @@ const telLink = p => (p ? `<a dir="ltr" href="${telHref(p)}">${esc(p)}</a>` : '�
 
 // تصدير CSV (يفتح بالإكسل بالعربي)
 function downloadCSV(name, header, rows) {
-  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const q = v => {
+    let s = String(v ?? '');
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
   const text = '﻿' + [header, ...rows].map(r => r.map(q).join(',')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));

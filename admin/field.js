@@ -337,7 +337,7 @@ async function openLead(id) {
       ${dvRow('ساعات العمل', esc(l.hours))}
       ${dvRow('مستوى الأسعار', esc(PRICE_LEVEL[l.price_level]))}
       ${dvRow('عدد المغاسل', l.machines)}
-      ${dvRow('عدد النشافات', l.details?.dryers)}
+      ${dvRow('عدد النشافات', esc(l.details?.dryers ?? ''))}
       ${dvRow('الطاقة اليومية', l.capacity_kg ? `${fmtNum(l.capacity_kg)} كجم` : '')}
       ${dvRow('عدد العمال', l.employees)}
       ${dvRow('تخدم الفنادق', yn(l.serves_hotels))}

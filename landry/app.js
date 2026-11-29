@@ -944,7 +944,7 @@ $('#btnExport').addEventListener('click', () => {
   ]);
   const cell = c => {
     let s = String(c ?? '');
-    if (/^[=+\-@]/.test(s)) s = `'${s}`; // حماية من تنفيذ المعادلات في Excel
+    if (typeof c === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; // حماية من تنفيذ المعادلات في Excel
     return `"${s.replace(/"/g, '""')}"`;
   };
   const csv = [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');

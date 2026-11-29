@@ -405,7 +405,7 @@ Pages.zones = {
     // الخريطة
     if (this.mg) this.mg.remove();
     this.mg = L.layerGroup();
-    const gLink = i => (i.url ? `<a class="link-btn" target="_blank" rel="noopener" href="${esc(i.url)}">${icon('pin')}خرائط قوقل</a>` : mapLink(i.lat, i.lng, 'خرائط قوقل'));
+    const gLink = i => (/^https:\/\//.test(i.url || '') ? `<a class="link-btn" target="_blank" rel="noopener" href="${esc(i.url)}">${icon('pin')}خرائط قوقل</a>` : mapLink(i.lat, i.lng, 'خرائط قوقل'));
     this.markers = list.map((i, n) => {
       if (i.lat == null) return null;
       const st = i.src === 'map' ? { radius: 6, color: TYPE_COLOR[i.type], weight: 2, fillColor: TYPE_COLOR[i.type], fillOpacity: .35, dashArray: '3 2' }
