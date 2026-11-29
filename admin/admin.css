@@ -446,3 +446,18 @@ tr.sel-row td { background: var(--blue-50); }
 .ns-btn:hover { background: var(--blue-50); }
 .ns-btn .i { width: 18px; height: 18px; }
 .lead-page .num-step .input::placeholder { text-align: center; }
+
+/* ---------- أسئلة نعم/لا: مربعات صغيرة جنب بعض ---------- */
+.qa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 14px; padding: 12px; border-radius: 14px; background: #f3f7fd; }
+.qa-grid:empty { display: none; }
+.qa { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #fff; border: 1px solid #e3ebf6; }
+.qa.wide { grid-column: 1 / -1; }
+.qa-q { font-weight: 600; color: var(--ink); font-size: 14px; }
+.qa-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.qa-opt { position: relative; cursor: pointer; }
+.qa-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.qa-opt span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 99px; font-size: 14px; background: #fff; }
+.qa-opt span::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #b7c3d4; }
+.qa-opt input:checked + span { border-color: var(--blue-700); background: var(--blue-50); color: var(--blue-700); font-weight: 600; }
+.qa-opt input:checked + span::before { border-color: var(--blue-700); background: var(--blue-700); box-shadow: inset 0 0 0 2px #fff; }
+.qa-opt input:focus-visible + span { outline: 2px solid var(--blue-700); outline-offset: 2px; }

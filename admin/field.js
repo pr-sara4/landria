@@ -12,7 +12,7 @@ const FREQ = [['', 'غير محدد'], ['daily', 'يومي'], ['weekly', 'أسب
 const WANT = [['', 'غير محدد'], ['yes', 'نعم'], ['no', 'لا'], ['maybe', 'محتمل']];
 const TYPE_DETAILS = {
   hotel: { title: 'بيانات الفندق', sub: 'حجم الفندق وكيف يغسل حاليًا. كل الخانات اختيارية.', fields: [
-    { t: 'seg', k: 'stars', l: 'تصنيف الفندق', opts: [['', 'غير مصنف'], ['1', 'نجمة'], ['2', 'نجمتين'], ['3', '3 نجوم'], ['4', '4 نجوم'], ['5', '5 نجوم']], full: 1 },
+    { t: 'seg', k: 'stars', l: 'تصنيف الفندق', opts: [['none', 'غير مصنف'], ['1', 'نجمة'], ['2', 'نجمتين'], ['3', '3 نجوم'], ['4', '4 نجوم'], ['5', '5 نجوم']], full: 1 },
     { t: 'num', k: 'rooms', l: 'عدد الغرف', max: 5000 }, { t: 'num', k: 'suites', l: 'عدد الأجنحة', max: 2000 },
     { t: 'num', k: 'floors', l: 'عدد الأدوار', max: 200 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', hint: 'تقريبي', max: 20000 },
     { t: 'num', k: 'occupancy', l: 'نسبة الإشغال', hint: '% إذا توفرت', max: 100 },
@@ -63,7 +63,10 @@ const detailFieldHTML = (ty, f) => {
   const n = 'd_' + ty + '_' + f.k, full = f.full ? ' full' : '';
   if (f.t === 'num') return `<label class="field${full}"><span>${f.l}${f.hint ? ` <span class="field-hint">${f.hint}</span>` : ''}</span><input name="${n}" class="input" dir="ltr" inputmode="${f.dec ? 'decimal' : 'numeric'}" maxlength="8" placeholder="0"></label>`;
   if (f.t === 'text') return `<label class="field${full}"><span>${f.l}</span><input name="${n}" class="input" maxlength="80" placeholder="${f.ph || ''}"></label>`;
-  if (f.t === 'seg') return `<div class="field${full}"><span>${f.l}</span><div class="seg seg-wrap" role="radiogroup">${f.opts.map(([v, t], i) => `<label class="seg-opt"><input type="radio" name="${n}" value="${v}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>`;
+  if (f.t === 'seg') {
+    const opts = f.opts.filter(([v]) => v !== '');
+    return `<div class="qa${opts.length > 3 ? ' wide' : ''}"><span class="qa-q">${f.l}</span><div class="qa-opts" role="radiogroup" aria-label="${f.l}">${opts.map(([v, t]) => `<label class="qa-opt"><input type="radio" name="${n}" value="${v}"><span>${t}</span></label>`).join('')}</div></div>`;
+  }
   if (f.t === 'chips') return `<div class="field full"><span>${f.l}</span><div class="chk-chips">${f.opts.map(([v, t]) => `<label class="chk-chip"><input type="checkbox" name="${n}" value="${v}"><span>${t}</span></label>`).join('')}</div></div>`;
   return `<div class="field full"><div class="toggle-row"><label class="toggle-opt"><input type="checkbox" name="${n}">${f.l}</label></div></div>`;
 };
@@ -72,7 +75,11 @@ const typeCardHTML = ty => {
   return `
         <section class="card fac-card" data-tcard="${ty}" hidden>
           <header class="card-head"><div><h3>${d.no || 3}. ${d.title}</h3><p>${d.sub}</p></div></header>
-          <div class="card-body"><div class="form-grid">${d.fields.map(f => detailFieldHTML(ty, f)).join('')}</div></div>
+          <div class="card-body">
+            <div class="form-grid">${d.fields.filter(f => f.t === 'num' || f.t === 'text').map(f => detailFieldHTML(ty, f)).join('')}</div>
+            <div class="qa-grid">${d.fields.filter(f => f.t === 'seg').map(f => detailFieldHTML(ty, f)).join('')}</div>
+            <div class="form-grid" style="margin-top:14px">${d.fields.filter(f => f.t === 'chips' || f.t === 'tog').map(f => detailFieldHTML(ty, f)).join('')}</div>
+          </div>
         </section>`;
 };
 const readDetails = (form, ty) => {
@@ -81,7 +88,7 @@ const readDetails = (form, ty) => {
     const n = 'd_' + ty + '_' + f.k;
     if (f.t === 'num') { const v = normDigits(form.elements[n].value).replace(/\s+/g, ''); out[f.k] = v === '' ? null : (f.dec ? /^\d+(\.\d+)?$/ : /^\d+$/).test(v) ? Number(v) : NaN; }
     else if (f.t === 'text') out[f.k] = form.elements[n].value.trim() || null;
-    else if (f.t === 'seg') out[f.k] = form.querySelector('input[name="' + n + '"]:checked').value || null;
+    else if (f.t === 'seg') out[f.k] = form.querySelector('input[name="' + n + '"]:checked')?.value || null;
     else if (f.t === 'chips') out[f.k] = $$('input[name="' + n + '"]:checked', form).map(x => x.value);
     else out[f.k] = form.elements[n].checked;
   }
@@ -92,7 +99,7 @@ const fillDetails = (form, ty, d) => {
   for (const f of TYPE_DETAILS[ty].fields) {
     const n = 'd_' + ty + '_' + f.k, v = d[f.k];
     if (f.t === 'num' || f.t === 'text') form.elements[n].value = v ?? '';
-    else if (f.t === 'seg') { const el = form.querySelector('input[name="' + n + '"][value="' + (v ?? '') + '"]'); if (el) el.checked = true; }
+    else if (f.t === 'seg') $$('input[name="' + n + '"]', form).forEach(x => { x.checked = v != null && x.value === String(v); });
     else if (f.t === 'chips') $$('input[name="' + n + '"]', form).forEach(x => { x.checked = (v || []).includes(x.value); });
     else form.elements[n].checked = !!v;
   }
@@ -439,11 +446,14 @@ function buildLeadForm(host) {
             <ul class="file-list" id="ldFileList"></ul>
           </div>
         </section>`);
-  // نوع المنشأة (أول خانة في بيانات المنشأة)
-  fcards[1].querySelector('.form-grid').insertAdjacentHTML('afterbegin', `
+  // نوع المنشأة + الحالة: أول بطاقة (أول قرار)
+  fcards[0].querySelector('h3').textContent = 'نوع المنشأة والحالة';
+  fcards[0].querySelector('.card-head p').textContent = 'اختر نوع المنشأة، وهل هي مهتمة بالتعاقد مع لاندريا.';
+  fcards[0].querySelector('.seg').insertAdjacentHTML('beforebegin', '<span class="qa-q" style="display:block;margin:14px 0 8px">هل المنشأة مهتمة؟</span>');
+  fcards[0].querySelector('.card-body').insertAdjacentHTML('afterbegin', `
     <div class="field full"><span>نوع المنشأة *</span>
       <div class="seg seg-wrap" role="radiogroup" aria-label="نوع المنشأة">${['laundry', 'hotel', 'furnished_apartments', 'restaurant', 'other'].map((k, i) => `<label class="seg-opt"><input type="radio" name="ftype" value="${k}"${i === 0 ? ' checked' : ''}><span>${FACILITY_TYPES[k]}</span></label>`).join('')}</div></div>
-    <label class="field full" id="ldOtherType" hidden><span>وش نوع المنشأة؟ *</span><input name="ftype_other" class="input" maxlength="40" placeholder="مثال: مستشفى، صالون، نادي رياضي"></label>`);
+    <label class="field full" id="ldOtherType" style="margin-top:12px" hidden><span>وش نوع المنشأة؟ *</span><input name="ftype_other" class="input" maxlength="40" placeholder="مثال: مستشفى، صالون، نادي رياضي"></label>`);
   // بيانات التواصل: اختيار وش تعبّي
   fcards[2].querySelector('.card-body').insertAdjacentHTML('afterbegin', `
     <div class="field" style="margin-bottom:14px"><span>وش تبي تعبّي؟</span>
@@ -474,6 +484,26 @@ function buildLeadForm(host) {
     if (['interest', 'who_mgr', 'who_ct', 'ftype'].includes(e.target.name)) form._sync();
   });
 
+  // ---------- ضغطات أقل ----------
+  // السؤال: ضغطة تختار، وضغطة ثانية على نفس الجواب تشيله
+  form.addEventListener('pointerdown', e => {
+    const lb = e.target.closest('.qa-opt');
+    if (lb) lb.dataset.was = lb.querySelector('input').checked ? '1' : '';
+  });
+  form.addEventListener('click', e => {
+    const lb = e.target.closest('.qa-opt');
+    if (!lb || e.target.tagName !== 'INPUT') return;
+    if (lb.dataset.was === '1') { e.target.checked = false; lb.dataset.was = ''; form._steps && form._steps(); }
+  });
+  // Enter ينقلك للخانة اللي بعدها بدل ما يحفظ
+  form.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.target.type === 'radio' || e.target.type === 'checkbox' || e.target.id === 'zAdd') return;
+    e.preventDefault();
+    const all = $$('input.input, textarea', form).filter(x => !x.closest('[hidden]') && x.offsetParent);
+    const nx = all[all.indexOf(e.target) + 1];
+    if (nx) nx.focus(); else $('#ldSave').focus();
+  });
+
   // ---------- خانات الأعداد: أزرار + و − ----------
   const NO_STEP = new Set(['cr_number', 'vat_number', 'building_no', 'postal_code', 'additional_no']);
   $$('input[inputmode="numeric"], input[inputmode="decimal"]', form).forEach(inp => {
@@ -500,7 +530,7 @@ function buildLeadForm(host) {
   });
 
   // ---------- الشريط الجانبي: الخطوات (تتعلّم ✓ لما تنزل عنها أو تعبّيها) ----------
-  const STEP_IC = [['الحالة', 'checkCircle'], ['بيانات المنشأة', 'building'], ['بيانات التواصل', 'users'], ['بيانات المغسلة', 'washer'], ['التعامل والأسعار', 'coins'], ['الموقع', 'pin'], ['المرفقات', 'upload']];
+  const STEP_IC = [['نوع المنشأة', 'checkCircle'], ['بيانات المنشأة', 'building'], ['بيانات التواصل', 'users'], ['بيانات المغسلة', 'washer'], ['التعامل والأسعار', 'coins'], ['الموقع', 'pin'], ['المرفقات', 'upload']];
   $$('.fac-card', form).forEach(c => {
     const h = c.querySelector('h3');
     h.textContent = h.textContent.replace(/^\d+\.\s*/, '');
@@ -647,6 +677,7 @@ async function setupLeadForm(host, lead) {
   }
   form._sync();
   ldPicker.show(lead && lead.lat != null ? { lat: lead.lat, lng: lead.lng } : null);
+  if (!lead) setTimeout(() => ldPicker.locate(true), 300);
   if (!lead) f.brand_name.focus();
 
   form.onsubmit = async e => {

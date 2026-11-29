@@ -348,21 +348,21 @@ function createMapPicker(mapEl, coordsEl, locateBtn, onPick) {
     return true;
   };
 
-  if (locateBtn) {
-    locateBtn.onclick = () => {
-      if (!navigator.geolocation || !map) { toast('المتصفح ما يدعم تحديد الموقع'); return; }
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          if (!inRiyadh(p)) { toast('موقعك الحالي برا الرياض. حدد موقع الفرع على الخريطة.'); return; }
-          map.setView([p.lat, p.lng], 17);
-          setPin(p, false);
-        },
-        () => toast('ما قدرنا نحدد موقعك. حدده على الخريطة بنفسك.'),
-        { enableHighAccuracy: true, timeout: 10000 },
-      );
-    };
-  }
+  const locate = silent => {
+    if (!navigator.geolocation || !map) { if (!silent) toast('المتصفح ما يدعم تحديد الموقع'); return; }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        if (!inRiyadh(p)) { if (!silent) toast('موقعك الحالي برا الرياض. حدد موقع الفرع على الخريطة.'); return; }
+        if (silent && marker) return; // حدد بنفسه قبل لا يوصل الموقع
+        map.setView([p.lat, p.lng], 17);
+        setPin(p, false);
+      },
+      () => { if (!silent) toast('ما قدرنا نحدد موقعك. حدده على الخريطة بنفسك.'); },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
+  if (locateBtn) locateBtn.onclick = () => locate(false);
 
   return {
     // نعرضها بعد ما يظهر العنصر (الخريطة تحتاج مقاسها)
@@ -377,6 +377,7 @@ function createMapPicker(mapEl, coordsEl, locateBtn, onPick) {
       }, 60);
     },
     get() { return marker ? marker.getLatLng() : null; },
+    locate(silent = true) { locate(silent); },
   };
 }
 

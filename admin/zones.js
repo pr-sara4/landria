@@ -31,13 +31,14 @@ Pages.zones = {
     $('#pageTools').innerHTML = has('zones.create') ? `<button type="button" class="btn btn-primary" id="btnNewZone">${icon('plus')}منطقة جديدة</button>` : '';
     if (has('zones.create')) $('#btnNewZone').onclick = () => this.newZone();
     el.innerHTML = `
-      <div id="zKpis"></div>
-      <div id="zBanner"></div>
-      <section class="card a-card" style="margin-top:14px"><header class="card-head"><div><h3>${icon('pin')}مواقع المغاسل والمنشآت</h3><p>اختر الحي ونوع المنشأة، وتطلع لك على الخريطة وتحتها مع بعض.</p></div></header>
+      <section class="card a-card"><header class="card-head"><div><h3>${icon('pin')}كل المواقع</h3><p>كل المغاسل والمنشآت المسجلة، اختر النوع أو الحي وتطلع لك على الخريطة وتحتها.</p></div></header>
         <div class="card-body" id="finder"></div></section>
       <div id="bigMap" class="a-map" dir="ltr" style="margin-top:14px"></div>
       <div class="map-legend" id="mapLegend"></div>
       <div id="locList"></div>
+      <h2 style="margin:28px 0 10px;font-size:20px">مناطق التغطية</h2>
+      <div id="zKpis"></div>
+      <div id="zBanner"></div>
       <div id="zInfo"></div>
       <datalist id="zDistList"></datalist>`;
     if (this.map) { this.map.remove(); this.map = null; }
@@ -64,7 +65,7 @@ Pages.zones = {
     if (z.error) throw z.error;
     this.zones = z.data;
     this.lbranches = b.data || [];
-    this.leads = (l.data || []).filter(x => x.lat != null);
+    this.leads = l.data || [];
   },
   async refresh() { /* الخريطة ما تتحدث لحظيًا */ },
 
@@ -74,15 +75,15 @@ Pages.zones = {
     if (!has(kind === 'laundry' ? 'laundries' : 'facilities')) return [];
     const role = kind === 'laundry' ? 'admin' : 'hotel';
     const owner = new Map(Ent.profiles.map(p => [p.id, p]));
-    return Ent.branches.filter(b => b.active && b.lat != null && owner.get(b.owner_id)?.role === role)
+    return Ent.branches.filter(b => b.active && owner.get(b.owner_id)?.role === role)
       .map(b => ({ ...b, owner: owner.get(b.owner_id), fac: Ent.facilities.get(b.owner_id) }));
   },
   inside(z, list) { const ds = (z.districts || []).map(normD); return list.filter(b => ds.includes(normD(b.district))); },
   coverageOn() { return this.zones.some(z => z.active); },
   allPoints() {
     const pts = [];
-    for (const k of ['laundry', 'facility']) for (const b of this.entityBranches(k)) pts.push([b.lat, b.lng]);
-    for (const l of this.leads) pts.push([l.lat, l.lng]);
+    for (const k of ['laundry', 'facility']) for (const b of this.entityBranches(k)) if (b.lat != null) pts.push([b.lat, b.lng]);
+    for (const l of this.leads) if (l.lat != null) pts.push([l.lat, l.lng]);
     return pts;
   },
 
@@ -236,7 +237,6 @@ Pages.zones = {
     const base = all.filter(i => (!f.district || i.district === f.district) && f.src[i.src]);
     const hasActive = all.some(i => i.src === 'active'), hasLead = all.some(i => i.src === 'lead');
     const typeKeys = Object.keys(TYPE_COLOR).filter(t => all.some(i => i.type === t));
-    const zone = f.district ? this.zones.find(z => z.active && (z.districts || []).map(normD).includes(f.district)) : null;
     $('#finder').innerHTML = `
       <div class="form-grid" style="align-items:end">
         <label class="field"><span>الحي</span><select id="fDist" class="input"><option value="">كل الأحياء (${fmtNum(all.length)})</option>${withPlaces.length ? `<optgroup label="أحياء فيها مواقع">${withPlaces.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)} (${fmtNum(all.filter(i => i.district === d).length)})</option>`).join('')}</optgroup>` : ''}<optgroup label="كل أحياء الرياض">${restD.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)}</option>`).join('')}</optgroup></select></label>
@@ -244,17 +244,17 @@ Pages.zones = {
           <label class="chk-chip"><input type="checkbox" data-src="active"${f.src.active ? ' checked' : ''}><span>حسابات لاندريا</span></label>
           <label class="chk-chip"><input type="checkbox" data-src="lead"${f.src.lead ? ' checked' : ''}><span>زيارات ميدانية</span></label></div></div>` : ''}
         <div class="field full"><span>نوع المنشأة</span><div class="chk-chips">${typeKeys.map(t => `<label class="chk-chip"><input type="checkbox" data-type="${t}"${f.types.has(t) ? ' checked' : ''}><span><i class="dot" style="background:${TYPE_COLOR[t]};display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px"></i>${esc(FACILITY_TYPES[t] || 'أخرى')} (${fmtNum(base.filter(i => i.type === t).length)})</span></label>`).join('')}</div></div>
-      </div>
-      ${f.district ? `<p class="note-box" style="margin:12px 0 0">${zone ? `حي ${esc(f.district)} ضمن منطقة التغطية «${esc(zone.name)}».` : this.coverageOn() ? `حي ${esc(f.district)} خارج مناطق التغطية المفعّلة.` : 'التغطية مفتوحة للكل، ما فيه منطقة مفعّلة.'}</p>` : ''}`;
+      </div>`;
     const list = base.filter(i => f.types.has(i.type));
 
     // الخريطة
     if (this.mg) this.mg.remove();
     this.mg = L.layerGroup();
-    this.markers = list.map(i => L.circleMarker([i.lat, i.lng], { radius: 8, color: TYPE_COLOR[i.type], weight: i.src === 'lead' ? 2.5 : 2, fillColor: i.src === 'lead' ? '#fff' : TYPE_COLOR[i.type], fillOpacity: .95 })
+    this.markers = list.map(i => i.lat == null ? null : L.circleMarker([i.lat, i.lng], { radius: 8, color: TYPE_COLOR[i.type], weight: i.src === 'lead' ? 2.5 : 2, fillColor: i.src === 'lead' ? '#fff' : TYPE_COLOR[i.type], fillOpacity: .95 })
       .bindPopup(`<div class="pop"><b>${esc(i.name)}</b><small>${esc(i.typeText)}${i.district ? ` · حي ${esc(i.district)}` : ''}</small>${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.address ? `<small>${esc(i.address)}</small>` : ''}${mapLink(i.lat, i.lng, 'فتح في خرائط قوقل')}</div>`).addTo(this.mg));
     this.mg.addTo(map);
-    if (fit && list.length) map.fitBounds(list.map(i => [i.lat, i.lng]), { padding: [40, 40], maxZoom: 15 });
+    const pts = list.filter(i => i.lat != null).map(i => [i.lat, i.lng]);
+    if (fit && pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
     $('#mapLegend').innerHTML = '<span><i style="background:#2a78d6"></i>دائرة ممتلئة: حساب مسجّل في لاندريا</span><span><i style="background:#fff;border:2px solid #2a78d6"></i>دائرة فاضية: منشأة سجّلها باحث في زيارة</span><span class="muted">· اللون حسب نوع المنشأة</span>';
 
     // القائمة تحت الخريطة
@@ -267,7 +267,7 @@ Pages.zones = {
             <td data-label="المصدر">${i.src === 'active' ? '<span class="tag green">حساب لاندريا</span>' : '<span class="tag gray">زيارة ميدانية</span>'}</td>
             <td data-label="الحي">${esc(i.district || '—')}</td>
             <td data-label="العنوان">${esc(i.address || '—')}</td>
-            <td style="white-space:nowrap"><button type="button" class="link-btn" data-pin="${n}">على الخريطة</button> ${mapLink(i.lat, i.lng, 'خرائط قوقل')}</td></tr>`).join('')}</tbody></table></div>
+            <td style="white-space:nowrap">${i.lat == null ? '<span class="muted">ما تحدد موقعها</span>' : `<button type="button" class="link-btn" data-pin="${n}">على الخريطة</button> ${mapLink(i.lat, i.lng, 'خرائط قوقل')}`}</td></tr>`).join('')}</tbody></table></div>
           ${list.length > MAX ? `<p class="muted-note">يعرض أول ${MAX} موقع، ضيّق الحي أو النوع لباقي المواقع.</p>` : ''}`
           : emptyHTML('map', 'ما فيه مواقع بهذا الاختيار', 'غيّر الحي أو النوع')}</div></section>`;
     $$('[data-pin]', $('#locList')).forEach(b => {
