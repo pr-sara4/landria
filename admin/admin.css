@@ -565,3 +565,24 @@ tr.sel-row td { background: var(--blue-50); }
   .wiz-btns .btn { flex: 1; padding-inline: 8px; }
   #ldNext { min-width: 0; }
 }
+
+/* ---------- كل الخطوات ظاهرة: عنوان الخطوة فوق بطاقتها ---------- */
+.lead-wizard .fac-card { background: none; border: 0; box-shadow: none; scroll-margin-top: 14px; }
+.lead-wizard .fac-card + .fac-card { margin-top: 26px; }
+.lead-wizard .fac-card > .card-head { display: block; padding: 0 0 12px; }
+.lead-wizard .fac-card > .card-head h3 { font-size: 21px; margin: 2px 0 0; }
+.lead-wizard .fac-card > .card-head p { color: var(--ink-3); font-size: 13.5px; }
+.ld-stepno { display: block; color: var(--blue-700); font-size: 12.5px; font-weight: 600; }
+.lead-wizard .fac-card:not(.plain-card) > .card-body { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; }
+.sub-card .form-grid > .qa, .sub-card .form-grid > .tiles { grid-column: 1 / -1; }
+.sub-card .qa { padding: 0; border: 0; background: none; }
+.sub-body > .qa, .sub-body > .field, .sub-body > .cond { margin: 0; }
+.cond[hidden] { display: none; }
+.sub-body .cond { padding: 10px 12px; margin-top: -6px; border-radius: 12px; background: #f6f9fe; border: 1px dashed #c9d8ef; }
+.sub-card .tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+@media (max-width: 640px) { .lead-wizard .fac-card:not(.plain-card) > .card-body { padding: 14px; } .lead-wizard .fac-card > .card-head h3 { font-size: 18px; } }
+.lead-wizard .card-head > div { padding-inline-end: 0; }
+.sw::after { inset-inline-start: auto; left: 3px; transition: left .2s; }
+.sw:checked::after { inset-inline-start: auto; left: 23px; }
+.lead-page .wiz-bar { z-index: 1100; }
+.lead-wizard .ld-side { z-index: 1050; }
