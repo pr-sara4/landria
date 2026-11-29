@@ -367,3 +367,19 @@ tr.sel-row td { background: var(--blue-50); }
 .lead-page .lead-actions { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding: 12px 0; background: linear-gradient(180deg, rgba(242, 246, 252, 0), var(--bg) 30%); border-top: 0; }
 .lead-page .lead-actions .btn { flex: 0 1 220px; }
 @media (max-width: 640px) { .lead-page .card-head { padding: 14px 16px 0; } .lead-page .card-body { padding: 12px 16px 18px; } .card-ic { width: 40px; height: 40px; } .lead-page .lead-actions .btn { flex: 1 1 140px; } }
+
+/* ---------- واجهة الباحث الميداني: شريط جانبي فاتح (مثل التصميم) ---------- */
+body.rs .sidebar { background: #fff; color: var(--ink); border-inline-end: 1px solid var(--line); box-shadow: 2px 0 14px rgba(23, 37, 84, .05); }
+body.rs .brand-name { color: var(--ink); }
+body.rs .brand-sub { color: var(--ink-3); }
+body.rs .brand-logo { background: var(--blue-50); color: var(--blue-700); }
+body.rs .a-nav { gap: 6px; }
+body.rs .nav a { color: var(--ink-2); font-weight: 600; padding: 12px 14px; border-radius: 14px; }
+body.rs .nav a .i { color: var(--ink-3); }
+body.rs .nav a:hover { background: var(--blue-50); color: var(--blue-800); }
+body.rs .nav a.active { background: var(--blue-50); color: var(--blue-800); box-shadow: inset 0 0 0 1.5px var(--blue-200); }
+body.rs .nav a.active .i { color: var(--blue-700); }
+body.rs .side-user b { color: var(--ink); }
+body.rs .side-user { background: #f5f8fd; border-radius: 14px; }
+body.rs #btnLogout { background: #fff; color: var(--ink-2); border: 1px solid var(--line); }
+@media (max-width: 900px) { body.rs .sidebar { box-shadow: 0 2px 10px rgba(23, 37, 84, .06); } }

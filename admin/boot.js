@@ -16,6 +16,8 @@ startApp({
     $('#userName').textContent = me.name;
     $('#userTitle').textContent = me.staff_title || 'فريق لاندريا';
     $('#btnLogout').addEventListener('click', () => signOut(db));
+    // واجهة الباحث الميداني: شريط جانبي فاتح بسيط
+    document.body.classList.toggle('rs', !has('overview') && has('field'));
     buildNav();
     window.addEventListener('hashchange', route);
     route();

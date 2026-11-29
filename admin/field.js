@@ -275,6 +275,10 @@ function buildLeadForm(host) {
   initIcons(host);
 
   const form = $('#formLead');
+  // أمثلة داخل الخانات
+  const ph = { brand_name: 'مثال: الغسيل السريع', cr_name: 'مثال: شركة النظافة الحديثة', cr_number: 'أدخل رقم السجل التجاري', vat_number: 'أدخل الرقم الضريبي',
+    manager_name: 'مثال: أحمد محمد', contact_name: 'مثال: أحمد محمد', contact_title: 'مثال: مدير العمليات' };
+  for (const [k, v] of Object.entries(ph)) if (form.elements[k]) form.elements[k].placeholder = v;
   // أيقونة لكل بطاقة (مثل التصميم)
   ['star', 'building', 'users', 'washer', 'pin'].forEach((ic, i) => {
     $$('.fac-card .card-head', form)[i]?.insertAdjacentHTML('afterbegin', `<span class="card-ic">${icon(ic)}</span>`);
@@ -471,6 +475,7 @@ Pages.newlead = {
   icon: 'plusCircle',
   group: 'النمو',
   title: () => (location.hash.includes('/') ? 'تعديل منشأة' : 'تسجيل منشأة جديدة'),
+  navTitle: () => 'تسجيل منشأة',
   sub: () => 'نفس بيانات تسجيل المنشأة في لاندريا',
   allowed: () => hasAny('field', 'research'),
   async show(el) {

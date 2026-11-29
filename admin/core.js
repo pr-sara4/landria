@@ -39,6 +39,12 @@ const NAV_ORDER = ['overview', 'zones', 'laundries', 'facilities', 'orders', 'fi
 let current = null;
 
 function buildNav() {
+  // الباحث الميداني: قائمة بسيطة (بدون عناوين مجموعات) بالترتيب: تسجيل منشأة، جميع المنشآت، مناطق التغطية
+  if (document.body.classList.contains('rs')) {
+    $('#nav').innerHTML = ['newlead', 'leads', 'zones'].filter(n => Pages[n]?.allowed())
+      .map(n => `<a href="#${n}" data-page="${n}">${icon(Pages[n].icon)}${esc((Pages[n].navTitle || Pages[n].title)())}</a>`).join('');
+    return;
+  }
   const groups = new Map();
   for (const n of NAV_ORDER) {
     const p = Pages[n];
@@ -48,7 +54,7 @@ function buildNav() {
   }
   $('#nav').innerHTML = [...groups].map(([g, names]) => `
     <div class="nav-group">${esc(g)}</div>
-    ${names.map(n => `<a href="#${n}" data-page="${n}">${icon(Pages[n].icon)}${esc(Pages[n].title())}</a>`).join('')}`).join('');
+    ${names.map(n => `<a href="#${n}" data-page="${n}">${icon(Pages[n].icon)}${esc((Pages[n].navTitle || Pages[n].title)())}</a>`).join('')}`).join('');
 }
 
 // أول صفحة تفتح: النظرة العامة، وللباحث الميداني صفحة رصداته
