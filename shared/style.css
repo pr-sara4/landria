@@ -1055,6 +1055,16 @@ tr.row-off td { color: var(--ink-3); }
 .bu-form { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 .bu-form h3 { margin: 0; font-size: 16px; }
 .bu-form .dlg-foot { margin-top: 16px; }
+.bu-actions { margin-top: 16px; }
+.btn.br-off { color: #b42318; }
+.btn.br-off:hover { background: #fdeceb; border-color: #f3b8b2; }
+.cell-actions { align-items: center; }
+.cell-actions .btn { white-space: nowrap; }
+#dlgBranchUsers { width: min(920px, calc(100vw - 32px)); }
+.bu-list .table th, .bu-list .table td { padding-inline: 10px; }
+.bu-list .perm-chips { min-width: 236px; }
+.bu-list .table td:last-child { width: 1%; }
+.bu-actions[hidden], .bu-form[hidden] { display: none; }
 .cred-box .btn { margin-top: 8px; }
 
 /* صلاحيات حسابات الفروع */
@@ -1225,4 +1235,18 @@ tr.row-off td { color: var(--ink-3); }
   .h-table td[data-label]::before { content: attr(data-label) ': '; color: var(--ink-3); font-size: 12.5px; }
   .h-table .h-items { grid-column: 1 / -1; max-width: none; }
   .h-table .card-body.flush .table td:first-child { padding-inline-start: 0; }
+}
+/* حسابات الفرع في الجوال: كل حساب بطاقة بدل جدول يتمرر بالعرض */
+@media (max-width: 640px) {
+  .bu-list .table-wrap { overflow: visible; }
+  .bu-list .table, .bu-list .table tbody, .bu-list .table tr, .bu-list .table td { display: block; width: auto; }
+  .bu-list .table thead { display: none; }
+  .bu-list .table tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .bu-list .table td { padding: 3px 0; border: 0; white-space: normal; }
+  .bu-list .table td:first-child { font-weight: 600; }
+  .bu-list .perm-chips { min-width: 0; margin-top: 4px; }
+  .bu-list .cell-actions { margin-top: 6px; }
+  .bu-list .cell-actions .btn { flex: 1; }
+  .bu-list .table td:last-child { width: auto; }
+  .bu-list .table td .cell-sub { text-align: right; }
 }

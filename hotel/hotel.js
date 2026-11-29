@@ -710,7 +710,11 @@ function ensureBranchUsersDialog() {
         </header>
         <div id="buList" class="bu-list"></div>
         <div class="cred-box" id="buCreds" hidden></div>
-        <form id="formBU" class="bu-form" novalidate>
+        <footer class="dlg-foot bu-actions" id="buActions">
+          <button type="button" class="btn btn-light" data-close>إغلاق</button>
+          <button type="button" class="btn btn-primary" id="buAddBtn">${icon('plus')}إضافة حساب جديد</button>
+        </footer>
+        <form id="formBU" class="bu-form" novalidate hidden>
           <h3>إضافة حساب للفرع</h3>
           <div class="form-grid">
             ${facField('name', 'الاسم', { req: true, max: 80 })}
@@ -733,13 +737,15 @@ function ensureBranchUsersDialog() {
           </div>
           <p class="form-error" hidden></p>
           <footer class="dlg-foot">
-            <button type="button" class="btn btn-light" data-close>إغلاق</button>
+            <button type="button" class="btn btn-light" data-bu-cancel>إلغاء</button>
             <button type="submit" class="btn btn-primary">${icon('plus')}إضافة الحساب</button>
           </footer>
         </form>
       </div>
     </dialog>`);
   const form = $('#formBU');
+  $('#buAddBtn').onclick = () => showBUForm(true);
+  $('[data-bu-cancel]', form).onclick = () => showBUForm(false);
   $('[data-gen]', form).onclick = () => { form.elements.password.value = genPass(); form.elements.password.type = 'text'; };
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -771,7 +777,9 @@ function ensureBranchUsersDialog() {
         form.reset();
         $$('input[name="perm"]', form).forEach(x => { x.checked = true; });
         f.password.type = 'password';
+        showBUForm(false);
         await loadBranchUsers();
+        $('#buCreds').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       } catch (ex) {
         if (errCode(ex) === 'USERNAME_TAKEN') showFieldErrors(form, [{ name: 'username', msg: ERRORS.USERNAME_TAKEN }], err);
         else { err.textContent = errText(ex); err.hidden = false; }
@@ -825,6 +833,15 @@ function ensureBranchUsersDialog() {
   });
 }
 
+// فتح/قفل نموذج الإضافة (لما ينفتح يختفي زر «إضافة حساب جديد»)
+function showBUForm(open) {
+  const form = $('#formBU');
+  if (!open) { form.reset(); clearFieldErrors(form); $$('input[name="perm"]', form).forEach(x => { x.checked = true; }); form.elements.password.type = 'password'; }
+  form.hidden = !open;
+  $('#buActions').hidden = open;
+  if (open) { form.scrollIntoView({ block: 'start', behavior: 'smooth' }); setTimeout(() => form.elements.name.focus({ preventScroll: true }), 250); }
+}
+
 function showBranchCreds(username, password, title) {
   const box = $('#buCreds');
   const msg = `${title}\nالرابط: ${location.href.split('#')[0]}\nاسم المستخدم: ${username}\nكلمة المرور: ${password}`;
@@ -850,10 +867,10 @@ async function loadBranchUsers() {
           <td><span class="status-dot ${u.active ? '' : 'off'}">${u.active ? 'نشط' : 'موقوف'}</span></td>
           <td><div class="cell-actions">
             <button type="button" class="icon-btn" data-bu="pass" title="كلمة مرور جديدة" aria-label="كلمة مرور جديدة">${icon('key')}</button>
-            <button type="button" class="icon-btn" data-bu="toggle" title="${u.active ? 'إيقاف' : 'تفعيل'}" aria-label="${u.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}">${icon('power')}</button>
+            <button type="button" class="btn btn-light btn-sm${u.active ? ' br-off' : ''}" data-bu="toggle">${icon('power')}${u.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}</button>
           </div></td>
         </tr>`).join('')}</tbody>
-    </table></div>` : '<p class="muted-note">ما فيه حسابات لهذا الفرع بعد. أضيفوا أول حساب تحت.</p>';
+    </table></div>` : '<p class="muted-note">ما فيه حسابات لهذا الفرع بعد. اضغطوا «إضافة حساب جديد».</p>';
 }
 
 function openBranchAccounts(b) {
@@ -861,8 +878,7 @@ function openBranchAccounts(b) {
   buBranch = b;
   $('#buTitle').textContent = `حسابات ${b.name}`;
   $('#buCreds').hidden = true;
-  $('#formBU').reset();
-  clearFieldErrors($('#formBU'));
+  showBUForm(false);
   $('#buList').innerHTML = '<p class="muted-note">جاري التحميل…</p>';
   $('#dlgBranchUsers').showModal();
   loadBranchUsers();

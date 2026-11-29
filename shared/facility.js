@@ -237,7 +237,7 @@ function renderBranches(container, { db, onChange, onAccounts }) {
         ${br.active ? `<button type="button" class="icon-btn" data-br="edit" title="تعديل" aria-label="تعديل الفرع">${icon('edit')}</button>` : ''}
         ${br.active && onAccounts ? `<button type="button" class="btn btn-light btn-sm" data-br="accounts">${icon('users')}حسابات الفرع</button>` : ''}
         ${br.active
-          ? `<button type="button" class="icon-btn" data-br="off" title="إيقاف الفرع" aria-label="إيقاف الفرع">${icon('power')}</button>`
+          ? `<button type="button" class="btn btn-light btn-sm br-off" data-br="off">${icon('power')}إيقاف الفرع</button>`
           : `<button type="button" class="btn btn-light btn-sm" data-br="on">${icon('power')}تفعيل</button>`}
       </div>
     </article>`;
