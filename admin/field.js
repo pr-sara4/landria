@@ -6,6 +6,89 @@
 
 const leadPhoneOk = p => /^(05\d{8}|\+?9665\d{8}|0?1[1-7]\d{7}|\+?9661[1-7]\d{7})$/.test(p);
 const starsHTML = n => `<span class="stars" aria-label="${n || 0} من 5">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= (n || 0) ? 'on' : ''}">${icon('star')}</span>`).join('')}</span>`;
+// بيانات خاصة بكل نوع منشأة (تتخزن في field_leads.details)
+const CUR = [['', 'غير محدد'], ['inhouse', 'مغسلة داخلية'], ['outsourced', 'مغسلة خارجية'], ['none', 'ما فيه']];
+const FREQ = [['', 'غير محدد'], ['daily', 'يوميًا'], ['weekly_few', 'عدة مرات في الأسبوع'], ['weekly', 'أسبوعيًا']];
+const TYPE_DETAILS = {
+  hotel: { title: 'بيانات الفندق', sub: 'حجم الفندق وكيف يغسل حاليًا وش يحتاج.', fields: [
+    { t: 'seg', k: 'stars', l: 'تصنيف الفندق', opts: [['', 'غير محدد'], ['1', '1 نجمة'], ['2', '2 نجمة'], ['3', '3 نجوم'], ['4', '4 نجوم'], ['5', '5 نجوم']], full: 1 },
+    { t: 'num', k: 'rooms', l: 'عدد الغرف', max: 5000 }, { t: 'num', k: 'occupancy', l: 'متوسط الإشغال', hint: '%', max: 100 },
+    { t: 'seg', k: 'current', l: 'وضع الغسيل حاليًا', opts: CUR, full: 1 },
+    { t: 'text', k: 'provider', l: 'المغسلة الحالية (إن وجدت)', ph: 'اسم المغسلة', full: 1 },
+    { t: 'num', k: 'volume', l: 'كمية الغسيل الأسبوعية', hint: 'كجم', max: 1000000 },
+    { t: 'seg', k: 'freq', l: 'عدد مرات الاستلام', opts: FREQ, full: 1 },
+    { t: 'chips', k: 'needs', l: 'وش يحتاجون', opts: [['bedding', 'مفارش وشراشف'], ['towels', 'مناشف'], ['curtains', 'ستائر'], ['uniforms', 'ملابس الموظفين'], ['guest', 'غسيل النزلاء'], ['dry', 'تنظيف جاف']] },
+    { t: 'tog', k: 'contract', l: 'عندهم عقد غسيل حالي' }] },
+  furnished_apartments: { title: 'بيانات الشقق المفروشة', sub: 'عدد الوحدات وكيف يغسلون حاليًا وش يحتاجون.', fields: [
+    { t: 'num', k: 'units', l: 'عدد الوحدات', max: 5000 }, { t: 'num', k: 'buildings', l: 'عدد المباني', max: 500 },
+    { t: 'num', k: 'occupancy', l: 'متوسط الإشغال', hint: '%', max: 100 },
+    { t: 'seg', k: 'current', l: 'وضع الغسيل حاليًا', opts: CUR, full: 1 },
+    { t: 'text', k: 'provider', l: 'المغسلة الحالية (إن وجدت)', ph: 'اسم المغسلة', full: 1 },
+    { t: 'num', k: 'volume', l: 'كمية الغسيل الأسبوعية', hint: 'كجم', max: 1000000 },
+    { t: 'seg', k: 'freq', l: 'عدد مرات الاستلام', opts: FREQ, full: 1 },
+    { t: 'chips', k: 'needs', l: 'وش يحتاجون', opts: [['bedding', 'مفارش وشراشف'], ['towels', 'مناشف'], ['curtains', 'ستائر'], ['carpets', 'سجاد وموكيت'], ['dry', 'تنظيف جاف']] },
+    { t: 'tog', k: 'contract', l: 'عندهم عقد غسيل حالي' }] },
+  restaurant: { title: 'بيانات المطعم', sub: 'حجم المطعم وكيف يغسل حاليًا وش يحتاج.', fields: [
+    { t: 'num', k: 'branches', l: 'عدد الفروع', max: 500 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', max: 5000 },
+    { t: 'num', k: 'seats', l: 'عدد المقاعد', max: 5000 },
+    { t: 'seg', k: 'current', l: 'وضع الغسيل حاليًا', opts: CUR, full: 1 },
+    { t: 'text', k: 'provider', l: 'المغسلة الحالية (إن وجدت)', ph: 'اسم المغسلة', full: 1 },
+    { t: 'num', k: 'volume', l: 'كمية الغسيل الأسبوعية', hint: 'قطعة', max: 1000000 },
+    { t: 'seg', k: 'freq', l: 'عدد مرات الاستلام', opts: FREQ, full: 1 },
+    { t: 'chips', k: 'needs', l: 'وش يحتاجون', opts: [['uniforms', 'ملابس الموظفين'], ['tablecloths', 'مفارش الطاولات'], ['napkins', 'المناديل'], ['kitchen', 'مناشف المطبخ'], ['aprons', 'المرايل']] },
+    { t: 'tog', k: 'contract', l: 'عندهم عقد غسيل حالي' }] },
+};
+const detailFieldHTML = (ty, f) => {
+  const n = 'd_' + ty + '_' + f.k, full = f.full ? ' full' : '';
+  if (f.t === 'num') return `<label class="field${full}"><span>${f.l}${f.hint ? ` <span class="field-hint">${f.hint}</span>` : ''}</span><input name="${n}" class="input" dir="ltr" inputmode="numeric" maxlength="7" placeholder="0"></label>`;
+  if (f.t === 'text') return `<label class="field${full}"><span>${f.l}</span><input name="${n}" class="input" maxlength="80" placeholder="${f.ph || ''}"></label>`;
+  if (f.t === 'seg') return `<div class="field${full}"><span>${f.l}</span><div class="seg seg-wrap" role="radiogroup">${f.opts.map(([v, t], i) => `<label class="seg-opt"><input type="radio" name="${n}" value="${v}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>`;
+  if (f.t === 'chips') return `<div class="field full"><span>${f.l}</span><div class="chk-chips">${f.opts.map(([v, t]) => `<label class="chk-chip"><input type="checkbox" name="${n}" value="${v}"><span>${t}</span></label>`).join('')}</div></div>`;
+  return `<div class="field full"><div class="toggle-row"><label class="toggle-opt"><input type="checkbox" name="${n}">${f.l}</label></div></div>`;
+};
+const typeCardHTML = ty => {
+  const d = TYPE_DETAILS[ty];
+  return `
+        <section class="card fac-card" data-tcard="${ty}" hidden>
+          <header class="card-head"><div><h3>3. ${d.title}</h3><p>${d.sub}</p></div></header>
+          <div class="card-body"><div class="form-grid">${d.fields.map(f => detailFieldHTML(ty, f)).join('')}</div></div>
+        </section>`;
+};
+const readDetails = (form, ty) => {
+  const out = {};
+  for (const f of TYPE_DETAILS[ty].fields) {
+    const n = 'd_' + ty + '_' + f.k;
+    if (f.t === 'num') { const v = normDigits(form.elements[n].value).replace(/\s+/g, ''); out[f.k] = v === '' ? null : /^\d+$/.test(v) ? Number(v) : NaN; }
+    else if (f.t === 'text') out[f.k] = form.elements[n].value.trim() || null;
+    else if (f.t === 'seg') out[f.k] = form.querySelector('input[name="' + n + '"]:checked').value || null;
+    else if (f.t === 'chips') out[f.k] = $$('input[name="' + n + '"]:checked', form).map(x => x.value);
+    else out[f.k] = form.elements[n].checked;
+  }
+  return out;
+};
+const fillDetails = (form, ty, d) => {
+  d = d || {};
+  for (const f of TYPE_DETAILS[ty].fields) {
+    const n = 'd_' + ty + '_' + f.k, v = d[f.k];
+    if (f.t === 'num' || f.t === 'text') form.elements[n].value = v ?? '';
+    else if (f.t === 'seg') { const el = form.querySelector('input[name="' + n + '"][value="' + (v ?? '') + '"]'); if (el) el.checked = true; }
+    else if (f.t === 'chips') $$('input[name="' + n + '"]', form).forEach(x => { x.checked = (v || []).includes(x.value); });
+    else form.elements[n].checked = !!v;
+  }
+};
+const detailRowsHTML = (ty, d) => {
+  d = d || {};
+  return TYPE_DETAILS[ty].fields.map(f => {
+    const v = d[f.k], opt = x => (f.opts || []).find(o => o[0] === String(x));
+    let out = '';
+    if (f.t === 'num') out = v == null ? '' : fmtNum(v) + (f.hint ? ' ' + f.hint : '');
+    else if (f.t === 'text') out = esc(v || '');
+    else if (f.t === 'seg') out = v && opt(v) ? esc(opt(v)[1]) : '';
+    else if (f.t === 'chips') out = (v || []).map(x => '<span class="tag">' + esc(opt(x) ? opt(x)[1] : x) + '</span>').join(' ');
+    else out = v ? '<span class="tag green">نعم</span>' : '<span class="tag gray">لا</span>';
+    return dvRow(f.l, out);
+  }).join('');
+};
 const leadType = l => (l.facility_type === 'other' && l.facility_type_other ? l.facility_type_other : FACILITY_TYPES[l.facility_type] || 'مغسلة');
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const dueLead = l => l.next_followup && l.next_followup <= todayStr() && !['signed', 'rejected'].includes(l.status);
@@ -142,8 +225,9 @@ async function openLead(id) {
       ${dvRow('الرمز البريدي', l.postal_code)}
       ${dvRow('الرقم الإضافي', l.additional_no)}
     </dl></div>
-    <div class="dv-sec"><h4>${icon('washer')}عن المغسلة</h4>
+    <div class="dv-sec"><h4>${icon('washer')}${TYPE_DETAILS[l.facility_type] ? TYPE_DETAILS[l.facility_type].title : 'عن المغسلة'}</h4>
     <dl class="dv-grid">
+      ${TYPE_DETAILS[l.facility_type] ? detailRowsHTML(l.facility_type, l.details) : `
       ${dvRow('ساعات العمل', esc(l.hours))}
       ${dvRow('مستوى الأسعار', esc(PRICE_LEVEL[l.price_level]))}
       ${dvRow('الماكينات', l.machines)}
@@ -152,7 +236,7 @@ async function openLead(id) {
       ${dvRow('تخدم الفنادق', yn(l.serves_hotels))}
       ${dvRow('عندها توصيل', yn(l.has_delivery))}
       ${dvRow('عندها ترخيص', yn(l.has_license))}
-      ${dvRow('الخدمات', svc)}
+      ${dvRow('الخدمات', svc)}`}
       ${dvRow('الباحث', esc(who(l.created_by)))}
       ${dvRow('تاريخ الرصد', fmtFull(Date.parse(l.created_at)))}
       ${dvRow('المتابعة القادمة', l.next_followup ? `<span class="${dueLead(l) ? 'due-late' : ''}">${fmtDay(l.next_followup)}</span>` : '')}
@@ -285,6 +369,7 @@ function buildLeadForm(host) {
   const cp = $$('.card-head p', form)[2];
   if (cp) cp.textContent = 'اختر وش تبي تعبّي: المدير المفوض أو الشخص المسؤول.';
   const fcards = $$('.fac-card', form);
+  fcards[3].insertAdjacentHTML('afterend', ['hotel', 'furnished_apartments', 'restaurant'].map(typeCardHTML).join(''));
   // نوع المنشأة (أول خانة في بيانات المنشأة)
   fcards[1].querySelector('.form-grid').insertAdjacentHTML('afterbegin', `
     <div class="field full"><span>نوع المنشأة *</span>
@@ -309,6 +394,7 @@ function buildLeadForm(host) {
     fsets[0].hidden = !form.elements.who_mgr.checked; fsets[1].hidden = !form.elements.who_ct.checked;
     const ft = form.querySelector('input[name="ftype"]:checked').value;
     fcards[3].hidden = ft !== 'laundry';
+    $$('[data-tcard]', form).forEach(c => { c.hidden = c.dataset.tcard !== ft; });
     $('#ldOtherType').hidden = ft !== 'other';
   };
   form.addEventListener('change', e => {
@@ -377,6 +463,7 @@ async function setupLeadForm(host, lead) {
     f.ftype_other.value = lead.facility_type_other || '';
     const hasM = ['manager_name', 'manager_phone', 'manager_email'].some(k => lead[k]), hasC = ['contact_name', 'contact_phone', 'contact_email', 'contact_title'].some(k => lead[k]);
     f.who_mgr.checked = hasM || !hasC; f.who_ct.checked = hasC;
+    if (TYPE_DETAILS[lead.facility_type]) fillDetails(form, lead.facility_type, lead.details);
     form.querySelector(`input[name="kind"][value="${lead.kind}"]`).checked = true;
     form.querySelector(`input[name="price_level"][value="${lead.price_level || ''}"]`).checked = true;
     $$('input[name="svc"]', form).forEach(x => { x.checked = (lead.services || []).includes(x.value); });
@@ -431,6 +518,11 @@ async function setupLeadForm(host, lead) {
     for (const [k, max] of [['machines', 1000], ['capacity_kg', 1000000], ['employees', 5000]]) {
       if (nums[k] !== null && !(nums[k] >= 0 && nums[k] <= max)) errors.push({ name: k, msg: `رقم من 0 إلى ${fmtNum(max)}` });
     }
+    const det = TYPE_DETAILS[ftype] ? readDetails(form, ftype) : {};
+    for (const f of (TYPE_DETAILS[ftype]?.fields || []).filter(x => x.t === 'num')) {
+      const v = det[f.k];
+      if (v !== null && !(Number.isFinite(v) && v >= 0 && v <= f.max)) errors.push({ name: 'd_' + ftype + '_' + f.k, msg: 'رقم من 0 إلى ' + fmtNum(f.max) });
+    }
     if (showFieldErrors(form, errors, err)) { form._markErrors(); return; }
     const old = lead;
     const dist = dd.district ? (/^حي\s/.test(dd.district) ? dd.district : `حي ${dd.district}`) : '';
@@ -452,6 +544,7 @@ async function setupLeadForm(host, lead) {
     };
 
     row.facility_type = ftype;
+    row.details = ftype === 'laundry' || ftype === 'other' ? {} : det;
     row.facility_type_other = ftype === 'other' ? ftypeOther : null;
     if (ftype !== 'laundry') Object.assign(row, { kind: 'other', services: [], machines: null, capacity_kg: null, employees: null, serves_hotels: false, has_delivery: false, has_license: false, hours: null, price_level: null, rating: null });
     await busy(e.submitter, async () => {
