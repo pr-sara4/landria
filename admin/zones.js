@@ -16,28 +16,39 @@ const OSM_Q = {
   furnished_apartments: ['["tourism"~"^(apartment|guest_house|hostel|motel)$"]', t => /^(apartment|guest_house|hostel|motel)$/.test(t.tourism || '')],
   restaurant: ['["amenity"~"^(restaurant|fast_food)$"]', t => /^(restaurant|fast_food)$/.test(t.amenity || '')],
 };
-async function osmPlaces(types, bbox) {
-  const bb = `(${bbox.map(x => x.toFixed(5)).join(',')})`;
-  const q = `[out:json][timeout:25];(${types.map(t => `nwr${OSM_Q[t][0]}${bb};`).join('')});out tags center 800;`;
+const OSM_BOX = [24.30, 46.20, 25.20, 47.30]; // الرياض كلها
+// كل الأماكن من الأنواع المطلوبة في الرياض كلها، وكل مكان ينحسب على أقرب حي
+async function osmPlaces(types) {
+  const bb = `(${OSM_BOX.join(',')})`;
+  const q = `[out:json][timeout:90];(${types.map(t => `nwr${OSM_Q[t][0]}${bb};`).join('')}node["place"~"^(suburb|neighbourhood|quarter)$"]${bb};);out tags center 20000;`;
   for (const url of ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter']) {
     try {
-      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(25000) });
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(90000) });
       if (!r.ok) continue;
       const j = await r.json();
-      const out = {};
+      const out = {}, dists = [];
       for (const el of j.elements || []) {
         const tg = el.tags || {};
         const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
         if (lat == null) continue;
+        if (tg.place) { const n = normD(tg['name:ar'] || tg.name || ''); if (/[؀-ۿ]/.test(n)) dists.push({ n, lat, lng }); continue; }
         const t = types.find(k => OSM_Q[k][1](tg));
         if (!t) continue;
         (out[t] = out[t] || []).push({
           id: `osm-${el.type}-${el.id}`, name: tg['name:ar'] || tg.name || tg['name:en'] || '', lat, lng,
           address: [tg['addr:street'], tg['addr:suburb'] || tg['addr:district']].filter(Boolean).join('، ') || null,
           rating: null, reviews: null, phone: tg.phone || tg['contact:phone'] || null, url: null,
+          district: normD(tg['addr:suburb'] || tg['addr:district'] || ''),
         });
       }
-      return out;
+      // الحي: من العنوان لو موجود، وإلا أقرب مركز حي (لين 3 كم تقريبًا)
+      for (const t of types) for (const p of out[t] || []) {
+        if (p.district) continue;
+        let best = null, bd = 0.03 * 0.03;
+        for (const d of dists) { const dd = (d.lat - p.lat) ** 2 + ((d.lng - p.lng) * 0.91) ** 2; if (dd < bd) { bd = dd; best = d.n; } }
+        p.district = best || '';
+      }
+      return { places: out, dists };
     } catch { /* الخادم اللي بعده */ }
   }
   throw new Error('MAP_SOURCE_BUSY');
@@ -79,10 +90,11 @@ Pages.zones = {
     if (this.map) { this.map.remove(); this.map = null; }
     if (!window.L) { $('#bigMap').innerHTML = '<p class="muted-note">تعذّر تحميل الخريطة. تأكد من الإنترنت.</p>'; return; }
     const L = window.L;
-    this.map = L.map('bigMap', { zoomControl: true, minZoom: 9 }).setView(RIYADH, 11);
+    this.map = L.map('bigMap', { zoomControl: true, minZoom: 9, preferCanvas: true }).setView(RIYADH, 11);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(this.map);
     await this.load();
     this.render();
+    this.fetchMap();
     setTimeout(() => {
       this.map.invalidateSize();
       const pts = this.allPoints();
@@ -248,22 +260,24 @@ Pages.zones = {
 
   // ---------- باحث المواقع: حي + نوع المنشأة → خريطة وقائمة تحتها ----------
   f: { district: '', types: new Set(Object.keys(TYPE_COLOR)), src: { active: true, lead: true, map: true } },
-  mapCache: new Map(),   // `${type}|${scope}` → أماكن من الخريطة
+  mapCache: new Map(),   // `${type}|osm` → كل الرياض، `${type}|g:${حي}` → قوقل لحي معيّن
   mapMsg: '',
-  areaScope: '',
+  distCenters: [],
 
-  // الأماكن من الخريطة (كل الموجود، زرناه أو لا) للنطاق الحالي (حي أو الجزء الظاهر)
+  // كل الأماكن الموجودة على الخريطة (زرناها أو لا)، والحي محسوب لكل مكان
   mapItems(known) {
-    const f = this.f, scopes = [f.district, this.areaScope].filter(Boolean);
-    if (!f.src.map || !scopes.length) return [];
+    const f = this.f;
+    if (!f.src.map) return [];
     const near = (a, b) => Math.abs(a.lat - b.lat) < 0.0007 && Math.abs(a.lng - b.lng) < 0.0007;
     const out = [], seen = new Set();
     for (const t of MAP_TYPES) {
-      for (const p of scopes.flatMap(sc => this.mapCache.get(`${t}|${sc}`) || [])) {
-        if (seen.has(p.id)) continue;
+      const g = [...this.mapCache.keys()].filter(k => k.startsWith(`${t}|g:`)).flatMap(k => this.mapCache.get(k));
+      for (const p of g.concat(this.mapCache.get(`${t}|osm`) || [])) {
+        if (seen.has(p.id) || p.lat == null) continue;
         seen.add(p.id);
         if (known.some(k => k.lat != null && k.type === t && near(k, p))) continue; // مسجلة عندنا
-        out.push({ src: 'map', type: t, typeText: FACILITY_TYPES[t], name: p.name || 'بدون اسم', sub: [p.rating ? `⭐ ${p.rating}${p.reviews ? ` (${fmtNum(p.reviews)})` : ''}` : '', p.phone || ''].filter(Boolean).join(' · '), district: '', address: p.address, lat: p.lat, lng: p.lng, url: p.url, phone: p.phone });
+        if (p.id.startsWith('osm-') && g.some(q => near(q, p))) continue;          // موجودة من قوقل
+        out.push({ src: 'map', type: t, typeText: FACILITY_TYPES[t], name: p.name || 'بدون اسم', sub: [p.rating ? `⭐ ${p.rating}${p.reviews ? ` (${fmtNum(p.reviews)})` : ''}` : '', p.phone || ''].filter(Boolean).join(' · '), district: p.district || '', address: p.address, lat: p.lat, lng: p.lng, url: p.url, phone: p.phone });
       }
     }
     return out;
@@ -283,47 +297,49 @@ Pages.zones = {
     return out;
   },
 
-  async fetchMap(area) {
+  async fetchMap() {
     const f = this.f;
-    let scope = f.district, bbox = null;
-    if (area) {
-      const b = this.map.getBounds();
-      bbox = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
-      if ((bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) > 0.06) { this.mapMsg = 'قرّب الخريطة أكثر (حي أو حيين) وبعدين اضغط البحث.'; this.renderLayers(false); return; }
-      scope = this.areaScope = 'area:' + bbox.map(x => x.toFixed(3)).join(',');
-    }
-    if (!f.src.map || !scope) return;
-    const AREA_MSG = 'قرّب الخريطة على الحي واضغط «ابحث في الجزء الظاهر من الخريطة» عشان يطلع لك كل الموجود فيه.';
-    if (!area && this.noGoogle) { this.mapMsg = AREA_MSG; this.renderLayers(false); return; }
-    const need = MAP_TYPES.filter(t => f.types.has(t) && !this.mapCache.has(`${t}|${scope}`));
-    if (!need.length) return;
-    this.mapMsg = 'جاري جلب الأماكن من الخريطة…';
+    if (!f.src.map) return;
+    const needOsm = MAP_TYPES.filter(t => f.types.has(t) && !this.mapCache.has(`${t}|osm`));
+    const needG = f.district && !this.noGoogle ? MAP_TYPES.filter(t => f.types.has(t) && !this.mapCache.has(`${t}|g:${f.district}`)) : [];
+    if (!needOsm.length && !needG.length) return;
+    this.mapMsg = 'جاري جلب الأماكن…';
     this.renderLayers(false);
     let fail = '';
-    // 1) خرائط قوقل (عن طريق الدالة، لو المفتاح مركّب)
-    if (!this.noGoogle) {
-      await Promise.all(need.map(async t => {
-        const { data, error } = await db.functions.invoke('places-search', { body: { type: t, district: area ? null : f.district, bbox } });
-        if (error) {
-          let code = '';
-          try { code = (await error.context.json()).error; } catch { /* */ }
-          if (code === 'NO_GOOGLE') { this.noGoogle = true; return; }
-          fail = code === 'ZOOM_IN' ? 'قرّب الخريطة أكثر (حي أو حيين) وبعدين ابحث.' : 'تعذّر جلب الأماكن من الخريطة، حاول بعد شوي.';
-          return;
-        }
-        this.mapCache.set(`${t}|${scope}`, data.places || []);
-      }));
-    }
-    // 2) بدون قوقل: OpenStreetMap مباشرة من المتصفح (للجزء الظاهر من الخريطة)
-    if (this.noGoogle) {
-      if (!area) fail = AREA_MSG;
-      else {
-        try {
-          const got = await osmPlaces(need, bbox);
-          for (const t of need) this.mapCache.set(`${t}|${scope}`, got[t] || []);
-        } catch { fail = 'خادم الخريطة مشغول، حاول بعد دقيقة.'; }
+    const jobs = [];
+    // 1) خرائط قوقل للحي المختار (لو المفتاح مركّب)
+    if (needG.length) jobs.push(Promise.all(needG.map(async t => {
+      const dist = f.district;
+      const { data, error } = await db.functions.invoke('places-search', { body: { type: t, district: dist } });
+      if (error) {
+        let code = '';
+        try { code = (await error.context.json()).error; } catch { /* */ }
+        if (code === 'NO_GOOGLE') { this.noGoogle = true; return; }
+        fail = 'تعذّر جلب الأماكن من قوقل، حاول بعد شوي.';
+        return;
       }
-    }
+      this.mapCache.set(`${t}|g:${dist}`, (data.places || []).map(p => ({ ...p, district: dist })));
+    })));
+    // 2) OpenStreetMap المجانية: الرياض كلها مرة وحدة، وتنحفظ على الجهاز يوم كامل
+    if (needOsm.length) jobs.push((async () => {
+      const KEY = 'ld_osm_v1', DAY = 864e5;
+      let stash = null;
+      try { stash = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { /* */ }
+      if (stash && Date.now() - stash.at < DAY && needOsm.every(t => stash.places[t])) {
+        for (const t of needOsm) this.mapCache.set(`${t}|osm`, stash.places[t]);
+        return;
+      }
+      try {
+        const got = await osmPlaces(needOsm);
+        for (const t of needOsm) this.mapCache.set(`${t}|osm`, got.places[t] || []);
+        this.distCenters = got.dists;
+        const places = {};
+        for (const t of MAP_TYPES) if (this.mapCache.has(`${t}|osm`)) places[t] = this.mapCache.get(`${t}|osm`);
+        try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), places, dists: got.dists })); } catch { /* المساحة */ }
+      } catch { fail = fail || 'خادم الخريطة المجانية مشغول، حاول بعد دقيقة.'; }
+    })());
+    await Promise.all(jobs);
+    if (!this.distCenters.length) { try { this.distCenters = JSON.parse(localStorage.getItem('ld_osm_v1') || '{}').dists || []; } catch { /* */ } }
     this.mapMsg = fail;
     this.renderLayers(true);
   },
@@ -333,21 +349,21 @@ Pages.zones = {
     if (!L || !map) return;
     const known = this.items();
     const all = known.concat(this.mapItems(known));
-    const withPlaces = [...new Set(known.map(i => i.district).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+    const withPlaces = [...new Set(all.map(i => i.district).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
     const restD = RIYADH_DISTRICTS.filter(d => !withPlaces.includes(d));
-    const base = all.filter(i => (!f.district || i.district === f.district || i.src === 'map') && f.src[i.src]);
+    const base = all.filter(i => (!f.district || i.district === f.district) && f.src[i.src]);
     const hasActive = known.some(i => i.src === 'active'), hasLead = known.some(i => i.src === 'lead');
     const srcChip = (k, t) => `<label class="chk-chip"><input type="checkbox" data-src="${k}"${f.src[k] ? ' checked' : ''}><span>${t}</span></label>`;
     $('#finder').innerHTML = `
       <div class="form-grid" style="align-items:end">
-        <label class="field"><span>الحي</span><select id="fDist" class="input"><option value="">كل الأحياء</option>${withPlaces.length ? `<optgroup label="أحياء فيها مواقع مسجلة">${withPlaces.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)} (${fmtNum(known.filter(i => i.district === d).length)})</option>`).join('')}</optgroup>` : ''}<optgroup label="كل أحياء الرياض">${restD.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)}</option>`).join('')}</optgroup></select></label>
+        <label class="field"><span>الحي</span><select id="fDist" class="input"><option value="">كل الأحياء</option>${withPlaces.length ? `<optgroup label="أحياء فيها أماكن">${withPlaces.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)} (${fmtNum(all.filter(i => i.district === d && f.types.has(i.type) && f.src[i.src]).length)})</option>`).join('')}</optgroup>` : ''}<optgroup label="أحياء ثانية">${restD.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)}</option>`).join('')}</optgroup></select></label>
         <div class="field"><span>المصدر</span><div class="chk-chips">
           ${srcChip('map', 'كل الموجود على الخريطة')}${hasActive ? srcChip('active', 'حسابات لاندريا') : ''}${hasLead ? srcChip('lead', 'زيارات ميدانية') : ''}</div></div>
         <div class="field full"><span>نوع المنشأة</span><div class="chk-chips">${Object.keys(TYPE_COLOR).map(t => `<label class="chk-chip"><input type="checkbox" data-type="${t}"${f.types.has(t) ? ' checked' : ''}><span><i class="dot" style="background:${TYPE_COLOR[t]};display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px"></i>${esc(FACILITY_TYPES[t] || 'أخرى')} (${fmtNum(base.filter(i => i.type === t).length)})</span></label>`).join('')}</div></div>
       </div>
-      ${f.src.map ? `<div class="input-row" style="margin-top:12px;align-items:center;flex-wrap:wrap;gap:10px">
-        <button type="button" class="btn btn-light btn-sm" id="fArea">${icon('search')}ابحث في الجزء الظاهر من الخريطة</button>
-        <span class="field-hint">${esc(this.mapMsg || (this.noGoogle ? (this.areaScope ? 'هذي الأماكن من خريطة OpenStreetMap المجانية، وممكن ما فيها كل شي. حرّك الخريطة واضغط البحث مرة ثانية لمكان ثاني.' : 'قرّب الخريطة على المكان واضغط «ابحث في الجزء الظاهر من الخريطة».') : f.district ? `يطلع لك كل الموجود في حي ${f.district} من خرائط قوقل، زرته أو لا.` : 'اختر حي، أو قرّب الخريطة على المكان واضغط البحث.'))}</span></div>` : ''}`;
+      ${f.src.map ? `<p class="field-hint" style="margin:12px 0 0">${esc(this.mapMsg || (f.district
+        ? (this.noGoogle ? `كل الموجود في حي ${f.district} على الخريطة المجانية (OpenStreetMap). بياناتها ناقصة، وبتصير كاملة أول ما يتركب مفتاح قوقل.` : `كل الموجود في حي ${f.district} من خرائط قوقل، زرته أو لا.`)
+        : 'كل الأحياء: كل الموجود في الرياض على الخريطة المجانية (OpenStreetMap). اختر حي عشان تشوف أماكنه بس.'))}</p>` : ''}`;
     const list = base.filter(i => f.types.has(i.type));
 
     // الخريطة
@@ -363,7 +379,9 @@ Pages.zones = {
     });
     this.mg.addTo(map);
     const pts = list.filter(i => i.lat != null).map(i => [i.lat, i.lng]);
+    const dc = f.district && this.distCenters.find(d => d.n === f.district);
     if (fit && pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
+    else if (fit && dc) map.setView([dc.lat, dc.lng], 14);
     $('#mapLegend').innerHTML = '<span><i style="background:#2a78d6"></i>ممتلئة: حساب في لاندريا</span><span><i style="background:#fff;border:2px solid #2a78d6"></i>فاضية: سجّلها باحث</span><span><i style="background:rgba(42,120,214,.35);border:2px dashed #2a78d6"></i>باهتة: موجودة على الخريطة وما سجّلناها</span><span class="muted">· اللون حسب نوع المنشأة</span>';
 
     // القائمة تحت الخريطة
@@ -379,7 +397,7 @@ Pages.zones = {
             <td data-label="العنوان">${esc(i.address || '—')}</td>
             <td style="white-space:nowrap">${i.lat == null ? '<span class="muted">ما تحدد موقعها</span>' : `<button type="button" class="link-btn" data-pin="${n}">على الخريطة</button> ${gLink(i)}${i.src === 'map' && hasAny('field', 'research') ? ` <button type="button" class="link-btn" data-reg="${n}">${icon('plus')}سجّلها</button>` : ''}`}</td></tr>`).join('')}</tbody></table></div>
           ${list.length > MAX ? `<p class="muted-note">يعرض أول ${MAX} موقع، ضيّق الحي أو النوع لباقي المواقع.</p>` : ''}`
-          : emptyHTML('map', 'ما فيه مواقع بهذا الاختيار', f.src.map && !f.district && !this.areaScope ? 'اختر حي عشان يطلع لك كل الموجود فيه' : 'غيّر الحي أو النوع')}</div></section>`;
+          : emptyHTML('map', 'ما فيه مواقع بهذا الاختيار', this.mapMsg ? '' : 'غيّر الحي أو النوع')}</div></section>`;
     $$('[data-pin]', $('#locList')).forEach(b => {
       b.onclick = () => {
         const n = Number(b.dataset.pin), i = list[n];
@@ -399,16 +417,15 @@ Pages.zones = {
       const b = ev.popup.getElement()?.querySelector('[data-reg]');
       if (b) b.onclick = () => reg(Number(b.dataset.reg));
     });
-    if ($('#fArea')) $('#fArea').onclick = () => this.fetchMap(true);
     const fe = $('#finder');
     fe.onchange = e => {
       const t = e.target;
-      if (t.id === 'fDist') { f.district = t.value; this.areaScope = ''; this.mapMsg = ''; }
+      if (t.id === 'fDist') { f.district = t.value; this.mapMsg = ''; }
       else if (t.dataset.type) t.checked ? f.types.add(t.dataset.type) : f.types.delete(t.dataset.type);
       else if (t.dataset.src) f.src[t.dataset.src] = t.checked;
       else return;
       this.renderLayers(true);
-      this.fetchMap(false);
+      this.fetchMap();
     };
   },
 
