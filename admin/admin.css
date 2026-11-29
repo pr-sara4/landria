@@ -613,10 +613,10 @@ tr.sel-row td { background: var(--blue-50); }
 }
 
 /* ---------- بحث الأماكن (التغطية) ---------- */
-.search-box { position: relative; margin-bottom: 14px; }
-.search-box .sb-ic { position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; display: flex; }
-.search-box .sb-ic .i { width: 18px; height: 18px; }
-.search-box .input { padding-inline-start: 42px; height: 46px; font-size: 15px; }
+.card-body > .search-box { position: relative; margin-bottom: 14px; }
+.card-body > .search-box .sb-ic { position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; display: flex; }
+.card-body > .search-box .sb-ic .i { width: 18px; height: 18px; }
+.card-body > .search-box .input { padding-inline-start: 42px; height: 46px; font-size: 15px; }
 .sb-list { position: absolute; top: calc(100% + 6px); inset-inline: 0; z-index: 1200; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 30px rgba(20, 40, 80, .12); padding: 6px; max-height: 360px; overflow-y: auto; }
 .sb-list[hidden] { display: none; }
 .sb-opt { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: none; font: inherit; text-align: start; cursor: pointer; color: var(--ink); }

@@ -181,7 +181,7 @@ Pages.leads = {
   allowed: () => hasAny('field', 'research'),
   rows: [],
   names: new Map(),
-  f: { q: '', status: '', kind: '', by: '', due: false, draft: false, limit: 50 },
+  f: { q: '', status: '', type: '', by: '', draft: false, limit: 50 },
 
   async show(el) {
     this.el = el;
@@ -203,8 +203,8 @@ Pages.leads = {
   },
   filtered() {
     const f = this.f, q = norm(f.q);
-    return this.rows.filter(l => (!f.status || l.status === f.status) && (!f.kind || l.kind === f.kind) && (!f.by || l.created_by === f.by)
-      && (!f.due || dueLead(l)) && (!f.draft || l.is_draft) && (!q || norm(`${l.name} ${l.owner_name || ''} ${l.phone || ''} ${l.district || ''}`).includes(q)));
+    return this.rows.filter(l => (!f.status || (f.status === 'no') === (l.status === 'rejected')) && (!f.type || (l.facility_type || 'laundry') === f.type) && (!f.by || l.created_by === f.by)
+      && (!f.draft || l.is_draft) && (!q || norm(`${l.name} ${l.owner_name || ''} ${l.phone || ''} ${l.district || ''}`).includes(q)));
   },
   draw() {
     const f = this.f, all = this.filtered(), shown = all.slice(0, f.limit);
@@ -220,34 +220,33 @@ Pages.leads = {
     const weekD = new Set(done.filter(l => Date.parse(l.created_at) >= weekAgo).map(dKey).filter(Boolean)).size;
     const signed = done.filter(l => l.status === 'signed');
     const kpis = [
-      kpi({ ic: 'target', label: 'سجّلتها اليوم', value: fmtNum(done.filter(l => Date.parse(l.created_at) >= today.getTime()).length), foot: `${fmtNum(done.filter(l => Date.parse(l.created_at) >= weekAgo).length)} هذا الأسبوع · ${fmtNum(done.length)} الكل`, tone: ['#e0f2fe', '#0369a1'] }),
+      kpi({ ic: 'target', label: 'جميع المنشآت', value: fmtNum(done.length), foot: `${fmtNum(done.filter(l => Date.parse(l.created_at) >= today.getTime()).length)} اليوم · ${fmtNum(done.filter(l => Date.parse(l.created_at) >= weekAgo).length)} هذا الأسبوع`, tone: ['#e0f2fe', '#0369a1'] }),
       kpi({ ic: 'clock', label: 'مسودات ناقصة', value: fmtNum(drafts), foot: drafts ? `<button type="button" class="link-btn" id="kDrafts" style="padding:0;min-height:0">${f.draft ? 'اعرض الكل' : 'اعرضها وكمّلها'}</button>` : 'ما عندك شي ناقص', tone: drafts ? ['#fdf1dc', '#a35b00'] : ['#e6f6e6', '#1d7a3a'] }),
       kpi({ ic: 'pin', label: 'الأحياء اللي زرتها', value: fmtNum(dists.size), foot: lastD ? `آخرها: حي ${esc(lastD)} · ${fmtNum(weekD)} هذا الأسبوع` : 'ما زرت أحياء بعد', tone: ['#ede9fe', '#6d28d9'] }),
       kpi({ ic: 'checkCircle', label: 'انضمت لاندريا', value: fmtNum(signed.length), foot: `${fmtNum(signed.filter(l => Date.parse(l.updated_at || l.created_at) >= monthStart).length)} هذا الشهر`, tone: ['#e6f6e6', '#1d7a3a'] }),
     ].join('');
 
-    const statusOpts = Object.entries(LEAD_STATUS).map(([k, [t]]) => `<option value="${k}"${f.status === k ? ' selected' : ''}>${t}</option>`).join('');
-    const kindOpts = Object.entries(LEAD_KIND).map(([k, t]) => `<option value="${k}"${f.kind === k ? ' selected' : ''}>${t}</option>`).join('');
+    const statusOpts = [['yes', 'مهتم'], ['no', 'غير مهتم']].map(([k, t]) => `<option value="${k}"${f.status === k ? ' selected' : ''}>${t}</option>`).join('');
+    const kindOpts = ['laundry', 'hotel', 'furnished_apartments', 'restaurant', 'other'].map(k => `<option value="${k}"${f.type === k ? ' selected' : ''}>${FACILITY_TYPES[k]}</option>`).join('');
     const byOpts = [...this.names].filter(([id]) => rows.some(l => l.created_by === id)).map(([id, n]) => `<option value="${id}"${f.by === id ? ' selected' : ''}>${esc(n)}</option>`).join('');
 
     const body = shown.map(l => `<tr>
       <td><span class="cell-name">${esc(l.name)}${l.is_draft ? ' <span class="tag amber">مسودة</span>' : ''}</span><span class="sub-cell">${l.cr_number ? `س.ت <span dir="ltr">${esc(l.cr_number)}</span>` : esc(l.owner_name || '')}</span></td>
       <td data-label="الجوال">${telLink(l.phone)}</td>
       <td data-label="الحي">${esc(l.district || '—')}</td>
-      <td>${leadBadge(l.status)}</td>
+      <td>${l.status === 'signed' ? leadBadge(l.status) : l.status === 'rejected' ? '<span class="badge off">غير مهتم</span>' : '<span class="badge done">مهتم</span>'}</td>
       <td data-label="النوع"><span class="tag gray">${esc(leadType(l))}</span>${(l.facility_type || 'laundry') === 'laundry' && LEAD_KIND[l.kind] ? `<span class="sub-cell">${esc(LEAD_KIND[l.kind])}</span>` : ''}</td>
       <td data-label="التقييم">${l.rating ? starsHTML(l.rating) : '—'}</td>
-      <td data-label="الطاقة" class="num">${l.machines != null ? `${l.machines} ماكينة` : '—'}${l.capacity_kg ? `<span class="sub-cell">${fmtNum(l.capacity_kg)} كجم/يوم</span>` : ''}</td>
-      <td data-label="المتابعة" class="${dueLead(l) ? 'due-late' : ''}">${l.next_followup ? fmtDay(l.next_followup) : '—'}</td>
+      <td data-label="الطاقة" class="num">${l.machines != null ? `${l.machines} مغاسل` : '—'}${l.capacity_kg ? `<span class="sub-cell">${fmtNum(l.capacity_kg)} كجم/يوم</span>` : ''}</td>
       ${researcher ? `<td data-label="الباحث">${esc(this.names.get(l.created_by) || '—')}</td>` : ''}
-      <td data-label="الرصد" class="h-date">${fmtDateTime(Date.parse(l.created_at))}</td>
+      <td data-label="تاريخ التسجيل" class="h-date">${fmtDateTime(Date.parse(l.created_at))}</td>
       <td><button type="button" class="btn-details" data-id="${l.id}">التفاصيل${icon('chevron')}</button></td></tr>`).join('');
 
     this.el.innerHTML = `
       <div class="kpi-grid">${kpis}</div>
       <div class="a-row"><section class="card a-card"><div class="card-body">
         <div class="toolbar">
-          <div class="search-box">${icon('search')}<input class="input" id="lQ" type="search" placeholder="اسم المغسلة أو المالك أو الجوال أو الحي" value="${esc(f.q)}"></div>
+          <div class="search-box">${icon('search')}<input class="input" id="lQ" type="search" placeholder="اسم المنشأة أو المالك أو الجوال أو الحي" value="${esc(f.q)}"></div>
           <select class="input" id="lStatus"><option value="">كل الحالات</option>${statusOpts}</select>
           <select class="input" id="lKind"><option value="">كل الأنواع</option>${kindOpts}</select>
           ${researcher ? `<select class="input" id="lBy"><option value="">كل الباحثين</option>${byOpts}</select>` : ''}
@@ -256,7 +255,7 @@ Pages.leads = {
           ${researcher ? `<button type="button" class="btn btn-light btn-sm" id="lCsv">${icon('download')}تصدير CSV</button>` : ''}
         </div>
         ${shown.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr>
-            <th>المغسلة</th><th>الجوال</th><th>الحي</th><th>الحالة</th><th>النوع</th><th>التقييم</th><th>الطاقة</th><th>المتابعة</th>${researcher ? '<th>الباحث</th>' : ''}<th>الرصد</th><th></th>
+            <th>المنشأة</th><th>الجوال</th><th>الحي</th><th>الحالة</th><th>النوع</th><th>التقييم</th><th>الطاقة</th>${researcher ? '<th>الباحث</th>' : ''}<th>تاريخ التسجيل</th><th></th>
           </tr></thead><tbody>${body}</tbody></table></div>
           <div class="pager"><span>عرض ${shown.length} من ${all.length}</span>${all.length > shown.length ? '<button type="button" class="btn btn-light btn-sm" id="lMore">عرض المزيد</button>' : ''}</div>`
           : emptyHTML('target', rows.length ? 'ما فيه نتائج' : 'ما فيه منشآت مسجلة بعد', rows.length ? 'غيّر البحث أو الفلتر' : 'اضغط «تسجيل منشأة جديدة» وسجّل أول منشأة')}
@@ -265,7 +264,7 @@ Pages.leads = {
     const q$ = $('#lQ', this.el);
     q$.oninput = () => { f.q = q$.value; f.limit = 50; this.draw(); const n = $('#lQ', this.el); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
     $('#lStatus', this.el).onchange = e => { f.status = e.target.value; f.limit = 50; this.draw(); };
-    $('#lKind', this.el).onchange = e => { f.kind = e.target.value; f.limit = 50; this.draw(); };
+    $('#lKind', this.el).onchange = e => { f.type = e.target.value; f.limit = 50; this.draw(); };
     $('#lBy', this.el)?.addEventListener('change', e => { f.by = e.target.value; f.limit = 50; this.draw(); });
     $('#lDraft', this.el).onchange = e => { f.draft = e.target.checked; f.limit = 50; this.draw(); };
     $('#kDrafts', this.el)?.addEventListener('click', () => { f.draft = !f.draft; f.limit = 50; this.draw(); });
