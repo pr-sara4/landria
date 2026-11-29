@@ -9,6 +9,10 @@
 const MAP_STATUS_COLOR = s => (s === 'signed' ? '#1baf7a' : s === 'rejected' ? '#e34948' : s === 'new' ? '#898781' : '#eb6834');
 const TYPE_COLOR = { laundry: '#2a78d6', hotel: '#7c3aed', furnished_apartments: '#0e9aa7', restaurant: '#eb6834', other: '#898781' };
 const MAP_TYPES = ['laundry', 'hotel', 'furnished_apartments', 'restaurant'];
+const GOOGLE_BAD_MSG = 'مفتاح خرائط قوقل مرفوض من قوقل (ما عنده صلاحية). فعّلي «Places API (New)» في نفس مشروع المفتاح، وتأكدي إن المفتاح مو مقيّد على خدمات ثانية. للحين تشتغل الخريطة المجانية.';
+const FREE_LIMIT_MSG = 'خلص البحث المجاني في قوقل لهذا الشهر، ووقفناه عشان ما يصير أي دفع. يرجع أول الشهر الجاي، وللحين تشتغل الخريطة المجانية.';
+// نص للبحث: بدون تشكيل، والألف والتاء المربوطة والياء موحّدة، وبدون «حي»
+const nrmAr = s => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^حي\s+/, '').replace(/\s+/g, ' ').trim();
 // OpenStreetMap (مجاني، بدون مفتاح): كل الأماكن من الأنواع المطلوبة داخل مربع الخريطة
 const OSM_Q = {
   laundry: ['["shop"~"^(laundry|dry_cleaning)$"]', t => /^(laundry|dry_cleaning)$/.test(t.shop || '')],
@@ -78,7 +82,13 @@ Pages.zones = {
     if (has('zones.create')) $('#btnNewZone').onclick = () => this.newZone();
     el.innerHTML = `
       <section class="card a-card"><header class="card-head"><div><h3>${icon('pin')}كل المواقع</h3><p>المسجلة عندنا وكل الموجود على الخريطة (زرناه أو لا). اختر النوع والحي وتطلع لك على الخريطة وتحتها.</p></div></header>
-        <div class="card-body" id="finder"></div></section>
+        <div class="card-body">
+          <div class="search-box"><span class="sb-ic">${icon('search')}</span>
+            <input id="fSearch" class="input" type="search" placeholder="ابحث باسم حي أو اسم مكان…" autocomplete="off" aria-label="بحث عن حي أو مكان">
+            <div class="sb-list" id="fSugg" role="listbox" hidden></div></div>
+          <div id="fQBar"></div>
+          <div id="finder"></div>
+        </div></section>
       <div id="bigMap" class="a-map" dir="ltr" style="margin-top:14px"></div>
       <div class="map-legend" id="mapLegend"></div>
       <div id="locList"></div>
@@ -94,6 +104,7 @@ Pages.zones = {
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(this.map);
     await this.load();
     this.render();
+    this.bindSearch();
     this.fetchMap();
     setTimeout(() => {
       this.map.invalidateSize();
@@ -315,6 +326,8 @@ Pages.zones = {
         let code = '';
         try { code = (await error.context.json()).error; } catch { /* */ }
         if (code === 'NO_GOOGLE') { this.noGoogle = true; return; }
+        if (code === 'FREE_LIMIT') { this.noGoogle = true; fail = FREE_LIMIT_MSG; return; }
+        if (code === 'GOOGLE_ERROR') { this.noGoogle = true; fail = GOOGLE_BAD_MSG; return; }
         fail = 'تعذّر جلب الأماكن من قوقل، حاول بعد شوي.';
         return;
       }
@@ -364,7 +377,16 @@ Pages.zones = {
       ${f.src.map ? `<p class="field-hint" style="margin:12px 0 0">${esc(this.mapMsg || (f.district
         ? (this.noGoogle ? `كل الموجود في حي ${f.district} على الخريطة المجانية (OpenStreetMap). بياناتها ناقصة، وبتصير كاملة أول ما يتركب مفتاح قوقل.` : `كل الموجود في حي ${f.district} من خرائط قوقل، زرته أو لا.`)
         : 'كل الأحياء: كل الموجود في الرياض على الخريطة المجانية (OpenStreetMap). اختر حي عشان تشوف أماكنه بس.'))}</p>` : ''}`;
-    const list = base.filter(i => f.types.has(i.type));
+    let list = base.filter(i => f.types.has(i.type));
+    // البحث: نتائج قوقل باسم المكان، أو تصفية بالكلمة المكتوبة
+    if (this.gq) list = this.gq.items.filter(i => f.types.has(i.type));
+    else if (f.q) { const q = nrmAr(f.q); list = list.filter(i => nrmAr(`${i.name} ${i.district} ${i.address || ''}`).includes(q)); }
+    this._list = list;
+    $('#fQBar').innerHTML = this.gq || f.q
+      ? `<div class="q-bar">${this.gq ? `نتائج البحث عن «${esc(this.gq.q)}» في خرائط قوقل (${fmtNum(list.length)})` : `الأماكن اللي فيها «${esc(f.q)}» (${fmtNum(list.length)})`}
+          <button type="button" class="link-btn" id="fQClear">${icon('x')}مسح البحث</button></div>`
+      : '';
+    if ($('#fQClear')) $('#fQClear').onclick = () => { this.gq = null; f.q = ''; this.mapMsg = ''; $('#fSearch').value = ''; this.renderLayers(true); };
 
     // الخريطة
     if (this.mg) this.mg.remove();
@@ -409,7 +431,7 @@ Pages.zones = {
     // سجّلها: يفتح صفحة التسجيل معبّاة بالاسم والنوع والموقع
     const reg = n => {
       const i = list[n];
-      window._ldPrefill = { name: i.name === 'بدون اسم' ? '' : i.name, type: i.type, lat: i.lat, lng: i.lng };
+      window._ldPrefill = { name: i.name === 'بدون اسم' || i.name.includes('اسمها مو مكتوب') ? '' : i.name, type: i.type, lat: i.lat, lng: i.lng };
       location.hash = '#newlead';
     };
     this.el.onclick = e => { const b = e.target.closest('[data-reg]'); if (b) reg(Number(b.dataset.reg)); };
@@ -420,13 +442,100 @@ Pages.zones = {
     const fe = $('#finder');
     fe.onchange = e => {
       const t = e.target;
-      if (t.id === 'fDist') { f.district = t.value; this.mapMsg = ''; }
+      if (t.id === 'fDist') { f.district = t.value; this.mapMsg = ''; this.gq = null; }
       else if (t.dataset.type) t.checked ? f.types.add(t.dataset.type) : f.types.delete(t.dataset.type);
       else if (t.dataset.src) f.src[t.dataset.src] = t.checked;
       else return;
       this.renderLayers(true);
       this.fetchMap();
     };
+  },
+
+  // ---------- مربع البحث: حي أو اسم مكان ----------
+  pickDistrict(d) {
+    this.f.district = d; this.f.q = ''; this.gq = null; this.mapMsg = '';
+    $('#fSearch').value = '';
+    this.renderLayers(true);
+    this.fetchMap();
+  },
+  pickPlace(i) {
+    this.f.q = i.name; this.gq = null;
+    $('#fSearch').value = i.name;
+    this.renderLayers(true);
+    const n = (this._list || []).findIndex(x => x.lat === i.lat && x.lng === i.lng);
+    if (n >= 0 && this.markers[n]) { this.map.setView([i.lat, i.lng], 17); this.markers[n].openPopup(); }
+  },
+  async googleQuery(q) {
+    this.mapMsg = 'جاري البحث في خرائط قوقل…';
+    this.renderLayers(false);
+    const { data, error } = await db.functions.invoke('places-search', { body: { query: q } });
+    this.mapMsg = '';
+    if (error) {
+      let code = '';
+      try { code = (await error.context.json()).error; } catch { /* */ }
+      if (code === 'NO_GOOGLE') this.mapMsg = 'البحث في خرائط قوقل يشتغل أول ما يتركب المفتاح. الحين البحث يشمل الأماكن المسجلة واللي على الخريطة المجانية.';
+      else if (code === 'FREE_LIMIT') this.mapMsg = FREE_LIMIT_MSG;
+      else if (code === 'GOOGLE_ERROR') { this.noGoogle = true; this.mapMsg = GOOGLE_BAD_MSG; }
+      else this.mapMsg = 'تعذّر البحث في قوقل، حاول بعد شوي.';
+      this.f.q = q;
+      this.renderLayers(true);
+      return;
+    }
+    this.gq = {
+      q, items: (data.places || []).map(p => {
+        const t = TYPE_COLOR[p.type] ? p.type : 'other';
+        return { src: 'map', type: t, typeText: FACILITY_TYPES[t] || 'أخرى', name: p.name || 'بدون اسم', sub: '', district: '', address: p.address, lat: p.lat, lng: p.lng, url: p.url };
+      }),
+    };
+    this.f.q = '';
+    this.renderLayers(true);
+  },
+  bindSearch() {
+    const inp = $('#fSearch'), box = $('#fSugg');
+    let timer = null, opts = [], hi = -1;
+    const close = () => { box.hidden = true; hi = -1; };
+    const draw = () => {
+      const raw = inp.value.trim(), q = nrmAr(raw);
+      if (!q) { close(); return; }
+      const all = this.items().concat(this.mapItems(this.items()));
+      const dists = [...new Set(RIYADH_DISTRICTS.concat(all.map(i => i.district).filter(Boolean)))].filter(d => nrmAr(d).includes(q)).slice(0, 5);
+      const places = all.filter(i => i.lat != null && nrmAr(i.name).includes(q)).slice(0, 6);
+      opts = [...dists.map(d => ({ k: 'd', d })), ...places.map(i => ({ k: 'p', i })), { k: 'g', q: raw }];
+      box.innerHTML = opts.map((o, n) => `<button type="button" role="option" class="sb-opt${n === hi ? ' on' : ''}" data-n="${n}">${
+        o.k === 'd' ? `${icon('map')}<span>حي ${esc(o.d)}</span><small>الحي</small>`
+          : o.k === 'p' ? `${icon('pin')}<span>${esc(o.i.name)}</span><small>${esc(o.i.typeText)}${o.i.district ? ` · ${esc(o.i.district)}` : ''}</small>`
+            : `${icon('search')}<span>ابحث عن «${esc(o.q)}» في خرائط قوقل</span><small>بالاسم</small>`}</button>`).join('');
+      box.hidden = false;
+    };
+    const choose = o => {
+      close();
+      if (!o) return;
+      if (o.k === 'd') this.pickDistrict(o.d);
+      else if (o.k === 'p') this.pickPlace(o.i);
+      else this.googleQuery(o.q);
+    };
+    inp.oninput = () => {
+      hi = -1;
+      clearTimeout(timer);
+      timer = setTimeout(() => { draw(); this.gq = null; this.f.q = inp.value.trim(); this.renderLayers(false); }, 220);
+    };
+    inp.onkeydown = e => {
+      if (box.hidden && e.key !== 'Enter') return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length; draw(); }
+      else if (e.key === 'Escape') close();
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (hi >= 0) { choose(opts[hi]); return; }
+        const exact = RIYADH_DISTRICTS.find(d => nrmAr(d) === nrmAr(inp.value));
+        if (exact) { choose({ k: 'd', d: exact }); return; }
+        close();
+        this.f.q = inp.value.trim();
+        this.renderLayers(true);
+      }
+    };
+    box.onmousedown = e => { const b = e.target.closest('[data-n]'); if (b) { e.preventDefault(); choose(opts[Number(b.dataset.n)]); } };
+    inp.onblur = () => setTimeout(close, 150);
+    inp.onfocus = () => { if (inp.value.trim()) draw(); };
   },
 
   // ---------- منطقة جديدة ----------

@@ -611,3 +611,18 @@ tr.sel-row td { background: var(--blue-50); }
   .roles-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
   .role-card { width: auto; min-width: 0; }
 }
+
+/* ---------- بحث الأماكن (التغطية) ---------- */
+.search-box { position: relative; margin-bottom: 14px; }
+.search-box .sb-ic { position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; display: flex; }
+.search-box .sb-ic .i { width: 18px; height: 18px; }
+.search-box .input { padding-inline-start: 42px; height: 46px; font-size: 15px; }
+.sb-list { position: absolute; top: calc(100% + 6px); inset-inline: 0; z-index: 1200; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 30px rgba(20, 40, 80, .12); padding: 6px; max-height: 360px; overflow-y: auto; }
+.sb-list[hidden] { display: none; }
+.sb-opt { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: none; font: inherit; text-align: start; cursor: pointer; color: var(--ink); }
+.sb-opt:hover, .sb-opt.on { background: #eef4fd; }
+.sb-opt .i { flex: none; width: 17px; height: 17px; color: var(--blue-700); }
+.sb-opt span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-opt small { flex: none; color: var(--ink-3); font-size: 12px; }
+.q-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: -4px 0 12px; padding: 9px 12px; border-radius: 12px; background: #eef4fd; color: var(--ink-2); font-size: 13.5px; }
+.q-bar .link-btn .i { width: 14px; height: 14px; }
