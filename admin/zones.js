@@ -7,6 +7,7 @@
    ===================================================== */
 
 const MAP_STATUS_COLOR = s => (s === 'signed' ? '#1baf7a' : s === 'rejected' ? '#e34948' : s === 'new' ? '#898781' : '#eb6834');
+const TYPE_COLOR = { laundry: '#2a78d6', hotel: '#7c3aed', furnished_apartments: '#0e9aa7', restaurant: '#eb6834', other: '#898781' };
 const zCode = z => `Z-${String(z.id).padStart(2, '0')}`;
 const normD = s => String(s || '').replace(/^حي\s+/, '').trim();
 
@@ -32,9 +33,11 @@ Pages.zones = {
     el.innerHTML = `
       <div id="zKpis"></div>
       <div id="zBanner"></div>
-      <div class="toolbar" style="margin-top:14px"><div class="map-layers" id="mapLayers"></div></div>
-      <div id="bigMap" class="a-map" dir="ltr"></div>
+      <section class="card a-card" style="margin-top:14px"><header class="card-head"><div><h3>${icon('pin')}مواقع المغاسل والمنشآت</h3><p>اختر الحي ونوع المنشأة، وتطلع لك على الخريطة وتحتها مع بعض.</p></div></header>
+        <div class="card-body" id="finder"></div></section>
+      <div id="bigMap" class="a-map" dir="ltr" style="margin-top:14px"></div>
       <div class="map-legend" id="mapLegend"></div>
+      <div id="locList"></div>
       <div id="zInfo"></div>`;
     if (this.map) { this.map.remove(); this.map = null; }
     if (!window.L) { $('#bigMap').innerHTML = '<p class="muted-note">تعذّر تحميل الخريطة. تأكد من الإنترنت.</p>'; return; }
@@ -54,7 +57,7 @@ Pages.zones = {
     const [z, b, l] = await Promise.all([
       db.from('coverage_zones').select('id,name,branch_id,districts,hours,active,created_at').order('id'),
       db.from('landria_branches').select('*').order('id'),
-      hasAny('research', 'field') ? db.from('field_leads').select('id,name,status,district,lat,lng,kind').limit(5000) : Promise.resolve({ data: [] }),
+      hasAny('research', 'field') ? db.from('field_leads').select('id,name,status,district,address,lat,lng,kind,facility_type,facility_type_other').limit(5000) : Promise.resolve({ data: [] }),
       hasAny('laundries', 'facilities') ? loadEntities(true) : Promise.resolve(),
     ]);
     if (z.error) throw z.error;
@@ -82,7 +85,7 @@ Pages.zones = {
     return pts;
   },
 
-  render() { this.renderInfo(); this.renderLayers(); },
+  render() { this.renderInfo(); this.renderLayers(false); },
 
   renderInfo() {
     const zs = this.zones, active = zs.filter(z => z.active);
@@ -201,36 +204,83 @@ Pages.zones = {
     if (id) document.getElementById('zInfo').scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
 
-  // ---------- طبقات الخريطة (مواقع بس) ----------
-  renderLayers() {
-    const L = window.L, map = this.map;
+  // ---------- باحث المواقع: حي + نوع المنشأة → خريطة وقائمة تحتها ----------
+  f: { district: '', types: new Set(Object.keys(TYPE_COLOR)), src: { active: true, lead: true } },
+
+  items() {
+    const out = [];
+    for (const b of this.entityBranches('laundry')) out.push({ src: 'active', type: 'laundry', typeText: 'مغسلة', name: b.fac?.brand_name || b.owner.name, sub: b.name, district: normD(b.district), address: b.address, lat: b.lat, lng: b.lng });
+    for (const b of this.entityBranches('facility')) {
+      const t = TYPE_COLOR[b.fac?.facility_type] ? b.fac.facility_type : 'other';
+      out.push({ src: 'active', type: t, typeText: typeName(b.fac), name: b.fac?.brand_name || b.owner.name, sub: b.name, district: normD(b.district), address: b.address, lat: b.lat, lng: b.lng });
+    }
+    for (const l of this.leads) {
+      const t = TYPE_COLOR[l.facility_type || 'laundry'] ? (l.facility_type || 'laundry') : 'other';
+      out.push({ src: 'lead', type: t, typeText: leadType(l), name: l.name, sub: LEAD_STATUS[l.status]?.[0] || '', district: normD(l.district), address: l.address, lat: l.lat, lng: l.lng });
+    }
+    return out;
+  },
+
+  renderLayers(fit) {
+    const L = window.L, map = this.map, f = this.f;
     if (!L || !map) return;
-    for (const g of Object.values(this.groups)) g.remove();
-    this.groups = {};
-    const mk = (lat, lng, color, html) => L.circleMarker([lat, lng], { radius: 8, color: '#fff', weight: 2, fillColor: color, fillOpacity: .95 }).bindPopup(`<div class="pop">${html}</div>`);
-    const parts = [];
-    if (has('laundries')) {
-      const arr = this.entityBranches('laundry').map(b => mk(b.lat, b.lng, '#2a78d6', `<b>${esc(b.fac?.brand_name || b.owner.name)}</b><small>${esc(b.name)}</small><small>${esc(b.address)}</small>${mapLink(b.lat, b.lng, 'فتح في خرائط قوقل')}`));
-      this.groups.laundry = L.layerGroup(arr); parts.push(['laundry', 'var(--viz-1)', 'مغاسل', arr.length]);
-    }
-    if (has('facilities')) {
-      const arr = this.entityBranches('facility').map(b => mk(b.lat, b.lng, '#7c3aed', `<b>${esc(b.fac?.brand_name || b.owner.name)}</b><small>${esc(b.name)} · ${esc(typeName(b.fac))}</small><small>${esc(b.address)}</small>${mapLink(b.lat, b.lng, 'فتح في خرائط قوقل')}`));
-      this.groups.facility = L.layerGroup(arr); parts.push(['facility', '#7c3aed', 'منشآت', arr.length]);
-    }
-    if (hasAny('research', 'field')) {
-      const arr = this.leads.map(x => mk(x.lat, x.lng, MAP_STATUS_COLOR(x.status),
-        `<b>${esc(x.name)}</b><small>${esc(LEAD_KIND[x.kind] || '')}${x.district ? ` · ${esc(x.district)}` : ''}</small><small>${LEAD_STATUS[x.status]?.[0] || ''}</small>${mapLink(x.lat, x.lng, 'فتح في خرائط قوقل')}`));
-      this.groups.lead = L.layerGroup(arr); parts.push(['lead', 'var(--viz-2)', 'منشآت مسجلة (زيارات)', arr.length]);
-    }
-    for (const [k, g] of Object.entries(this.groups)) if (this.on[k]) g.addTo(map);
-    $('#mapLayers').innerHTML = parts.map(([k, c, t, n]) => `<label class="layer-opt"><input type="checkbox" data-layer="${k}"${this.on[k] ? ' checked' : ''}><span class="dot" style="background:${c}"></span>${t} <span class="muted">(${n})</span></label>`).join('');
-    $('#mapLayers').onchange = e => {
-      const k = e.target.dataset.layer;
-      if (!k) return;
-      this.on[k] = e.target.checked;
-      this.on[k] ? this.groups[k].addTo(map) : map.removeLayer(this.groups[k]);
+    const all = this.items();
+    const dists = [...new Set(all.map(i => i.district).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+    if (f.district && !dists.includes(f.district)) f.district = '';
+    const base = all.filter(i => (!f.district || i.district === f.district) && f.src[i.src]);
+    const hasActive = all.some(i => i.src === 'active'), hasLead = all.some(i => i.src === 'lead');
+    const typeKeys = Object.keys(TYPE_COLOR).filter(t => all.some(i => i.type === t));
+    const zone = f.district ? this.zones.find(z => z.active && (z.districts || []).map(normD).includes(f.district)) : null;
+    $('#finder').innerHTML = `
+      <div class="form-grid" style="align-items:end">
+        <label class="field"><span>الحي</span><select id="fDist" class="input"><option value="">كل الأحياء (${fmtNum(all.length)})</option>${dists.map(d => `<option value="${esc(d)}"${d === f.district ? ' selected' : ''}>${esc(d)} (${fmtNum(all.filter(i => i.district === d).length)})</option>`).join('')}</select></label>
+        ${hasActive && hasLead ? `<div class="field"><span>المصدر</span><div class="chk-chips">
+          <label class="chk-chip"><input type="checkbox" data-src="active"${f.src.active ? ' checked' : ''}><span>حسابات لاندريا</span></label>
+          <label class="chk-chip"><input type="checkbox" data-src="lead"${f.src.lead ? ' checked' : ''}><span>زيارات ميدانية</span></label></div></div>` : ''}
+        <div class="field full"><span>نوع المنشأة</span><div class="chk-chips">${typeKeys.map(t => `<label class="chk-chip"><input type="checkbox" data-type="${t}"${f.types.has(t) ? ' checked' : ''}><span><i class="dot" style="background:${TYPE_COLOR[t]};display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px"></i>${esc(FACILITY_TYPES[t] || 'أخرى')} (${fmtNum(base.filter(i => i.type === t).length)})</span></label>`).join('')}</div></div>
+      </div>
+      ${f.district ? `<p class="note-box" style="margin:12px 0 0">${zone ? `حي ${esc(f.district)} ضمن منطقة التغطية «${esc(zone.name)}».` : this.coverageOn() ? `حي ${esc(f.district)} خارج مناطق التغطية المفعّلة.` : 'التغطية مفتوحة للكل، ما فيه منطقة مفعّلة.'}</p>` : ''}`;
+    const list = base.filter(i => f.types.has(i.type));
+
+    // الخريطة
+    if (this.mg) this.mg.remove();
+    this.mg = L.layerGroup();
+    this.markers = list.map(i => L.circleMarker([i.lat, i.lng], { radius: 8, color: TYPE_COLOR[i.type], weight: i.src === 'lead' ? 2.5 : 2, fillColor: i.src === 'lead' ? '#fff' : TYPE_COLOR[i.type], fillOpacity: .95 })
+      .bindPopup(`<div class="pop"><b>${esc(i.name)}</b><small>${esc(i.typeText)}${i.district ? ` · حي ${esc(i.district)}` : ''}</small>${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.address ? `<small>${esc(i.address)}</small>` : ''}${mapLink(i.lat, i.lng, 'فتح في خرائط قوقل')}</div>`).addTo(this.mg));
+    this.mg.addTo(map);
+    if (fit && list.length) map.fitBounds(list.map(i => [i.lat, i.lng]), { padding: [40, 40], maxZoom: 15 });
+    $('#mapLegend').innerHTML = '<span><i style="background:#2a78d6"></i>دائرة ممتلئة: حساب مسجّل في لاندريا</span><span><i style="background:#fff;border:2px solid #2a78d6"></i>دائرة فاضية: منشأة سجّلها باحث في زيارة</span><span class="muted">· اللون حسب نوع المنشأة</span>';
+
+    // القائمة تحت الخريطة
+    const MAX = 200;
+    $('#locList').innerHTML = `
+      <section class="card a-card" style="margin-top:14px"><header class="card-head"><div><h3>${icon('pin')}المواقع (${fmtNum(list.length)})</h3><p>اضغط «على الخريطة» أو افتح الموقع في خرائط قوقل</p></div></header>
+        <div class="card-body">${list.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>الاسم</th><th>النوع</th><th>المصدر</th><th>الحي</th><th>العنوان</th><th></th></tr></thead><tbody>
+          ${list.slice(0, MAX).map((i, n) => `<tr><td><span class="cell-name">${esc(i.name)}</span>${i.sub ? `<span class="sub-cell">${esc(i.sub)}</span>` : ''}</td>
+            <td data-label="النوع"><span class="tag" style="border-inline-start:3px solid ${TYPE_COLOR[i.type]}">${esc(i.typeText)}</span></td>
+            <td data-label="المصدر">${i.src === 'active' ? '<span class="tag green">حساب لاندريا</span>' : '<span class="tag gray">زيارة ميدانية</span>'}</td>
+            <td data-label="الحي">${esc(i.district || '—')}</td>
+            <td data-label="العنوان">${esc(i.address || '—')}</td>
+            <td style="white-space:nowrap"><button type="button" class="link-btn" data-pin="${n}">على الخريطة</button> ${mapLink(i.lat, i.lng, 'خرائط قوقل')}</td></tr>`).join('')}</tbody></table></div>
+          ${list.length > MAX ? `<p class="muted-note">يعرض أول ${MAX} موقع، ضيّق الحي أو النوع لباقي المواقع.</p>` : ''}`
+          : emptyHTML('map', 'ما فيه مواقع بهذا الاختيار', 'غيّر الحي أو النوع')}</div></section>`;
+    $$('[data-pin]', $('#locList')).forEach(b => {
+      b.onclick = () => {
+        const n = Number(b.dataset.pin), i = list[n];
+        $('#bigMap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        map.setView([i.lat, i.lng], 16);
+        this.markers[n].openPopup();
+      };
+    });
+    const fe = $('#finder');
+    fe.onchange = e => {
+      const t = e.target;
+      if (t.id === 'fDist') f.district = t.value;
+      else if (t.dataset.type) t.checked ? f.types.add(t.dataset.type) : f.types.delete(t.dataset.type);
+      else if (t.dataset.src) f.src[t.dataset.src] = t.checked;
+      else return;
+      this.renderLayers(true);
     };
-    $('#mapLegend').innerHTML = hasAny('research', 'field') ? [['#898781', 'مسجلة جديدة'], ['#eb6834', 'قيد المتابعة'], ['#1baf7a', 'تم تسجيلها'], ['#e34948', 'مرفوضة']].map(([c2, t]) => `<span><i style="background:${c2}"></i>${t}</span>`).join('') + '<span class="muted">· ألوان نقاط المنشآت المسجلة</span>' : '';
   },
 
   // ---------- منطقة جديدة ----------
