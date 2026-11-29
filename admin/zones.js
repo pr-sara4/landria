@@ -35,7 +35,7 @@ async function osmPlaces(types) {
         const t = types.find(k => OSM_Q[k][1](tg));
         if (!t) continue;
         (out[t] = out[t] || []).push({
-          id: `osm-${el.type}-${el.id}`, name: tg['name:ar'] || tg.name || tg['name:en'] || '', lat, lng,
+          id: `osm-${el.type}-${el.id}`, name: tg['name:ar'] || tg.name || tg['name:en'] || tg.brand || tg['brand:ar'] || tg.operator || tg.official_name || '', lat, lng,
           address: [tg['addr:street'], tg['addr:suburb'] || tg['addr:district']].filter(Boolean).join('، ') || null,
           rating: null, reviews: null, phone: tg.phone || tg['contact:phone'] || null, url: null,
           district: normD(tg['addr:suburb'] || tg['addr:district'] || ''),
@@ -277,7 +277,7 @@ Pages.zones = {
         seen.add(p.id);
         if (known.some(k => k.lat != null && k.type === t && near(k, p))) continue; // مسجلة عندنا
         if (p.id.startsWith('osm-') && g.some(q => near(q, p))) continue;          // موجودة من قوقل
-        out.push({ src: 'map', type: t, typeText: FACILITY_TYPES[t], name: p.name || 'بدون اسم', sub: [p.rating ? `⭐ ${p.rating}${p.reviews ? ` (${fmtNum(p.reviews)})` : ''}` : '', p.phone || ''].filter(Boolean).join(' · '), district: p.district || '', address: p.address, lat: p.lat, lng: p.lng, url: p.url, phone: p.phone });
+        out.push({ src: 'map', type: t, typeText: FACILITY_TYPES[t], name: p.name || `${FACILITY_TYPES[t]} (اسمها مو مكتوب في الخريطة)`, sub: [p.rating ? `⭐ ${p.rating}${p.reviews ? ` (${fmtNum(p.reviews)})` : ''}` : '', p.phone || ''].filter(Boolean).join(' · '), district: p.district || '', address: p.address, lat: p.lat, lng: p.lng, url: p.url, phone: p.phone });
       }
     }
     return out;
@@ -322,7 +322,7 @@ Pages.zones = {
     })));
     // 2) OpenStreetMap المجانية: الرياض كلها مرة وحدة، وتنحفظ على الجهاز يوم كامل
     if (needOsm.length) jobs.push((async () => {
-      const KEY = 'ld_osm_v1', DAY = 864e5;
+      const KEY = 'ld_osm_v2', DAY = 864e5;
       let stash = null;
       try { stash = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { /* */ }
       if (stash && Date.now() - stash.at < DAY && needOsm.every(t => stash.places[t])) {
@@ -339,7 +339,7 @@ Pages.zones = {
       } catch { fail = fail || 'خادم الخريطة المجانية مشغول، حاول بعد دقيقة.'; }
     })());
     await Promise.all(jobs);
-    if (!this.distCenters.length) { try { this.distCenters = JSON.parse(localStorage.getItem('ld_osm_v1') || '{}').dists || []; } catch { /* */ } }
+    if (!this.distCenters.length) { try { this.distCenters = JSON.parse(localStorage.getItem('ld_osm_v2') || '{}').dists || []; } catch { /* */ } }
     this.mapMsg = fail;
     this.renderLayers(true);
   },
