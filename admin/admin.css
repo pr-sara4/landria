@@ -594,3 +594,20 @@ tr.sel-row td { background: var(--blue-50); }
 .price-list > .cond { padding: 0; margin: 0; border: 0; background: none; }
 .price-list > .cond > .price-row { border-top: 1px solid #eef1f5; padding-top: 12px; }
 .sub-body .cond .field { margin: 0; }
+
+/* ---------- تدقيق الشكل ---------- */
+.lead-page .star-pick { direction: rtl; justify-content: flex-start; }
+.lead-wizard .ld-steps { scrollbar-width: none; }
+.lead-wizard .ld-steps::-webkit-scrollbar { display: none; }
+@media (max-width: 900px) {
+  .lead-wizard .fac-card { scroll-margin-top: 78px; }
+  .sub-card .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .sub-card .form-grid > .field.full, .sub-card .form-grid > .cond { grid-column: 1 / -1; }
+  .sub-card { padding: 14px; }
+  .ns-btn { width: 36px; }
+}
+.ps-quick .link-btn { min-height: 28px; padding: 4px 8px; }
+@media (max-width: 900px) {
+  .roles-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .role-card { width: auto; min-width: 0; }
+}

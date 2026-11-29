@@ -627,6 +627,11 @@ function buildLeadForm(host) {
           <span class="ld-n">${done && i !== active ? icon('check') : i + 1}</span><span class="ld-t">${esc(c.dataset.title)}</span>
           ${optional ? '<span class="st-badge opt">اختيارية</span>' : done ? '<span class="st-badge ok">مكتملة</span>' : ''}</button>`;
       }).join('')}`;
+    // الجوال: الخطوة الحالية تكون في نص الشريط
+    if (nav.scrollWidth > nav.clientWidth + 2) {
+      const on = nav.querySelector('.ld-step.on');
+      if (on) { const nr = nav.getBoundingClientRect(), or = on.getBoundingClientRect(); nav.scrollLeft += (or.left + or.width / 2) - (nr.left + nr.width / 2); }
+    }
     vis.forEach((c, i) => { c.querySelector('.ld-stepno').textContent = `الخطوة ${i + 1} من ${n}`; });
     // شريط الأزرار
     $('#ldPrev').hidden = true;
@@ -634,7 +639,7 @@ function buildLeadForm(host) {
     const req = vis.flatMap(reqItems), miss = req.filter(x => !x).length;
     const extra = [];
     if (form._autoAt) extra.push(`محفوظ على الجهاز ${new Date(form._autoAt).toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}`);
-    $('#ldStatus').textContent = [miss ? `باقي ${miss} ${miss > 2 ? 'خانات إجبارية' : miss === 2 ? 'خانتين إجبارية' : 'خانة إجبارية'}` : 'الخانات الإجبارية مكتملة ✓', ...extra].join(' · ');
+    $('#ldStatus').textContent = [miss ? `باقي ${miss} ${miss > 10 ? 'خانة إجبارية' : miss > 2 ? 'خانات إجبارية' : miss === 2 ? 'خانتين إجباريتين' : 'خانة إجبارية واحدة'}` : 'الخانات الإجبارية مكتملة ✓', ...extra].join(' · ');
     nav.onclick = e => { const b = e.target.closest('[data-i]'); if (b) form._go(Number(b.dataset.i)); };
   };
   form._go = i => {
