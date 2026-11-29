@@ -271,8 +271,10 @@ function ensureLeadDialog() {
 
         <div class="dup-warn" id="ldDup" hidden></div>
         <p class="form-error" id="ldErr" hidden></p>
-        <div class="dlg-actions" style="margin-top:18px">
+        <div class="dlg-actions lead-actions">
+          <button class="btn btn-primary btn-lg" type="button" id="ldNext">التالي</button>
           <button class="btn btn-primary btn-lg" type="submit" id="ldSave">${icon('check')}حفظ</button>
+          <button class="btn btn-light btn-lg" type="button" id="ldPrev">السابق</button>
           <button class="btn btn-light btn-lg" type="button" id="ldCancel">إلغاء</button>
         </div>
       </form>
@@ -283,7 +285,7 @@ function ensureLeadDialog() {
   const form = $('#formLead');
   // بيانات التواصل: واحد منهم يكفي (المدير المفوض أو الشخص المسؤول)
   $$('fieldset .field > span', form).forEach(sp => { sp.innerHTML = sp.innerHTML.replace(' *', ''); });
-  const cp = $$('.card-head p', form)[1];
+  const cp = $$('.card-head p', form)[2];
   if (cp) cp.textContent = 'عبّي واحد منهم على الأقل: المدير المفوض أو الشخص المسؤول.';
   // علامة * تظهر بس لما يكون «مهتم» (غير مهتم يكفي اسم العلامة واسم السجل)
   const starSpans = ['cr_number', 'vat_number', 'district', 'street', 'building_no', 'postal_code']
@@ -294,8 +296,38 @@ function ensureLeadDialog() {
     const ni = form.querySelector('input[name="interest"]:checked').value === 'no';
     $('#ldNiHint').hidden = !ni;
     starSpans.forEach(sp => { sp.innerHTML = ni ? sp.dataset.without : sp.dataset.with; });
+    form._go?.(form._step || 0);
   };
   form.addEventListener('change', e => { if (e.target.name === 'interest') form._sync(); });
+
+  // خطوات: كل خطوة صفحة قصيرة، والتنقل بالأزرار أو بالأرقام فوق
+  const cards = $$('.fac-card', form);
+  const STEPS = [['الأساسيات', [0, 1]], ['التواصل', [2]], ['المغسلة', [3]], ['الموقع', [4]]];
+  cards[0].insertAdjacentHTML('beforebegin', `<ol class="lead-steps" id="ldSteps">${STEPS.map(([t], i) => `<li><button type="button" data-step="${i}"><b>${i + 1}</b><span>${t}</span></button></li>`).join('')}</ol>`);
+  form._step = 0;
+  form._go = i => {
+    const ni = form.querySelector('input[name="interest"]:checked').value === 'no';
+    const max = ni ? 0 : STEPS.length - 1;
+    i = Math.min(Math.max(i, 0), max);
+    form._step = i;
+    cards.forEach((c, k) => { c.hidden = !STEPS[i][1].includes(k); });
+    $$('#ldSteps button', form).forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('done', k < i); b.parentElement.hidden = ni && k > 0; });
+    $('#ldPrev').hidden = i === 0; $('#ldNext').hidden = i === max; $('#ldSave').hidden = i !== max;
+    dlg.scrollTo(0, 0);
+  };
+  // بعد الحفظ لو فيه أخطاء: نعلّم الخطوات ونروح لأول خطوة فيها خطأ
+  form._markErrors = () => {
+    let first = -1;
+    STEPS.forEach(([, idx], k) => {
+      const bad = idx.some(c => cards[c].querySelector('.invalid'));
+      $$('#ldSteps button', form)[k].classList.toggle('err', bad);
+      if (bad && first < 0) first = k;
+    });
+    if (first >= 0) { form._go(first); form.querySelector('.invalid')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  };
+  $('#ldSteps', form).addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) form._go(Number(b.dataset.step)); });
+  $('#ldPrev').onclick = () => form._go(form._step - 1);
+  $('#ldNext').onclick = () => form._go(form._step + 1);
   ldPicker = createMapPicker($('#ldMap'), $('#ldCoords'), $('#ldLocate'), p => { if (ldAutofill) ldAutofill(p); });
   const typed = new Set();
   const auto = ['district', 'street', 'postal_code', 'building_no'];
@@ -355,6 +387,8 @@ async function openLeadForm(lead) {
     f.serves_hotels.checked = lead.serves_hotels; f.has_delivery.checked = lead.has_delivery; f.has_license.checked = lead.has_license;
     ['district', 'street', 'postal_code', 'building_no'].forEach(n => { if (f[n].value) form._typed.add(n); });
   }
+  form._step = 0;
+  $$('#ldSteps button', form).forEach(b => b.classList.remove('err'));
   form._sync();
   dlg.showModal();
   ldPicker.show(lead && lead.lat != null ? { lat: lead.lat, lng: lead.lng } : null);
@@ -404,7 +438,7 @@ async function openLeadForm(lead) {
     for (const [k, max] of [['machines', 1000], ['capacity_kg', 1000000], ['employees', 5000]]) {
       if (nums[k] !== null && !(nums[k] >= 0 && nums[k] <= max)) errors.push({ name: k, msg: `رقم من 0 إلى ${fmtNum(max)}` });
     }
-    if (showFieldErrors(form, errors, err)) return;
+    if (showFieldErrors(form, errors, err)) { form._markErrors(); return; }
     const old = Pages.leads.rows.find(x => x.id === (Number(form.dataset.id) || 0));
     const dist = dd.district ? (/^حي\s/.test(dd.district) ? dd.district : `حي ${dd.district}`) : '';
     const row = {
