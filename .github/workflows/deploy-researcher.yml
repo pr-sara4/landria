@@ -1,7 +1,10 @@
 # نشر صفحة الباحث على survey.lundria.com (هوستقيتر) تلقائيًا
-# كل ما يوصل تعديل لفرع main في admin/ أو shared/، يرفع النسخة الجديدة بالـ FTP.
-# يحتاج أسرار المستودع: FTP_SERVER و FTP_USERNAME و FTP_PASSWORD
-# (حساب FTP مجلده public_html/survey.lundria.com)
+# كل ما يوصل تعديل لفرع main في admin/ أو shared/، يرفع النسخة الجديدة عن طريق واجهة cPanel (https، منفذ 2083).
+# (FTP ما ينفع: هوستقيتر يحجب منافذ نقل البيانات عن سيرفرات جيتهاب)
+# أسرار المستودع المطلوبة:
+#   CPANEL_HOST   اسم سيرفر هوستقيتر (مثل gator1234.hostgator.com) عشان تتطابق شهادة https
+#   CPANEL_USER   اسم مستخدم cPanel
+#   CPANEL_TOKEN  توكن من cPanel ← Manage API Tokens
 name: نشر صفحة الباحث
 
 on:
@@ -32,13 +35,36 @@ jobs:
           cp deploy/researcher/index.html site/index.html
           find site -type f | sort
 
-      - name: الرفع على هوستقيتر
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          security: loose
-          local-dir: ./site/
-          server-dir: ./
+      - name: الرفع على هوستقيتر (cPanel)
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          CP_USER: ${{ secrets.CPANEL_USER }}
+          CP_TOKEN: ${{ secrets.CPANEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$HOST" ] || [ -z "$CP_USER" ] || [ -z "$CP_TOKEN" ]; then
+            echo "::error::ناقص سر من الأسرار: CPANEL_HOST أو CPANEL_USER أو CPANEL_TOKEN"; exit 1
+          fi
+          API="https://${HOST}:2083"
+          ROOT="public_html/survey.lundria.com"
+          CURL=(curl -sS --fail-with-body --max-time 60 -H "Authorization: cpanel ${CP_USER}:${CP_TOKEN}")
+          check() { echo "$1" | jq -e '.status == 1' > /dev/null || { echo "$1" | jq -c '.errors // .'; return 1; }; }
+
+          # المجلدات (لو موجودة يتجاهل الخطأ)
+          for d in admin shared; do
+            "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=${ROOT}&name=${d}" > /dev/null || true
+          done
+
+          upload() {
+            local dir="$1"; shift
+            local args=() i=1
+            for f in "$@"; do args+=(-F "file-${i}=@${f}"); i=$((i + 1)); done
+            local res
+            res=$("${CURL[@]}" "$API/execute/Fileman/upload_files" -F "dir=${dir}" -F "overwrite=1" "${args[@]}")
+            check "$res"
+            echo "✓ ${dir}: $# ملف"
+          }
+          upload "$ROOT" site/index.html
+          upload "$ROOT/admin" site/admin/*
+          upload "$ROOT/shared" site/shared/*
+          echo "تم النشر على https://survey.lundria.com"
