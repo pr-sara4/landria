@@ -96,14 +96,13 @@ function notifyChanges() {
 
 /* ============ الحالة ============ */
 
-// الشارة: بانتظار الاستلام · قيد المعالجة · قيد التوصيل · مكتمل · ملغي
+// الشارة: بانتظار الاستلام · قيد التوصيل (من الاستلام لين يوصل) · مكتمل · ملغي
 function badgeOf(o) {
   const st = tripStatus(o);
   if (st === 'cancelled') return ['ملغي', 'off', 'x'];
   if (st === 'requested' || st === 'to_hotel') return ['بانتظار الاستلام', 'wait', 'truck'];
-  if (st === 'out') return ['قيد التوصيل', 'deliv', 'truck'];
   if (st === 'delivered') return ['مكتمل', 'done', 'checkCircle'];
-  return ['قيد المعالجة', 'proc', 'refresh'];
+  return ['قيد التوصيل', 'deliv', 'truck'];
 }
 const badgeHTML = o => { const [t, tone, ic] = badgeOf(o); return `<span class="badge ${tone}">${icon(ic)}${t}</span>`; };
 

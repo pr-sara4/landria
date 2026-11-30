@@ -5,8 +5,8 @@
 // create / update: المغسلة (admin) تدير مناديبها
 // branch_user_create / update: الحساب الرئيسي للمنشأة يدير حسابات فروعه
 // staff_bootstrap: أول حساب لإدارة لاندريا (مرة وحدة، برمز الإعداد)
-// staff_create / staff_update: فريق لاندريا (team.create / team.edit)، وإيقاف/تفعيل المغاسل والمنشآت (laundries.edit / facilities.edit)
-// الدور يحدد الصلاحيات (staff_roles)، ولا أحد يعطي دور فيه صلاحيات ما يملكها هو
+// staff_create / staff_update: فريق لاندريا (team.create / team.edit)، وإيقاف/تفعيل أو كلمة مرور جديدة للمغاسل والمنشآت (laundries.edit / facilities.edit)
+// الدور يحدد الصلاحيات (staff_roles)، وتقدر تخصّصها للموظف (perms). ولا أحد يعطي صلاحية ما يملكها هو
 // تسجيل الدخول باسم مستخدم: نحوله داخليًا إلى بريد <username>@laundria.local
 // =====================================================
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
@@ -103,6 +103,9 @@ async function staffRole(key: unknown) {
   if (!data) throw new Fail('BAD_ROLE');
   return data as { key: string; perms: string[] };
 }
+// صلاحيات مخصّصة من الصفحة: بس المعروفة، بدون تكرار
+const cleanPerms = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && STAFF_PERMS.includes(x)))].sort() : null);
+const samePerms = (a: string[], b: string[]) => a.length === new Set(b).size && a.every((x) => b.includes(x));
 const optId = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
 
 function checkBranch(v: unknown) {
@@ -143,7 +146,7 @@ async function callerProfile(req: Request) {
 // extra: حقول يحددها السيرفر بس (المغسلة/المنشأة/الفرع اللي يتبعها الحساب)
 async function createAccount(
   input: Record<string, unknown>,
-  extra: { laundry_id?: string | null; org_id?: string | null; branch_id?: number | null; staff_perms?: string[]; staff_title?: string | null; staff_role?: string | null; staff_dept?: number | null; staff_branch?: number | null } = {},
+  extra: { laundry_id?: string | null; org_id?: string | null; branch_id?: number | null; staff_perms?: string[]; staff_custom?: boolean; staff_title?: string | null; staff_role?: string | null; staff_dept?: number | null; staff_branch?: number | null } = {},
 ) {
   const role = String(input.role);
   if (!ROLES.includes(role)) throw new Fail('BAD_ROLE');
@@ -178,7 +181,7 @@ async function createAccount(
     laundry_id: extra.laundry_id ?? null,
     org_id: extra.org_id ?? null,
     branch_id: extra.branch_id ?? null,
-    ...(role === 'staff' ? { staff_perms: extra.staff_perms ?? [], staff_title: extra.staff_title ?? null, staff_role: extra.staff_role ?? null, staff_dept: extra.staff_dept ?? null, staff_branch: extra.staff_branch ?? null } : {}),
+    ...(role === 'staff' ? { staff_perms: extra.staff_perms ?? [], staff_custom: extra.staff_custom ?? false, staff_title: extra.staff_title ?? null, staff_role: extra.staff_role ?? null, staff_dept: extra.staff_dept ?? null, staff_branch: extra.staff_branch ?? null } : {}),
   };
   const { data: row, error: e2 } = await sb.from('profiles').insert(profile).select().single();
   if (e2) {
@@ -197,6 +200,7 @@ const maskEmail = (e: string) => {
   const [u, d] = e.split('@');
   return `${u.slice(0, 2)}${'*'.repeat(Math.max(2, u.length - 2))}@${d}`;
 };
+const escHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 async function sendResetEmail(to: string, name: string, code: string) {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -206,7 +210,7 @@ async function sendResetEmail(to: string, name: string, code: string) {
       to: [to],
       subject: 'رمز استعادة كلمة المرور — لاندريا',
       html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;color:#0f1f3d">
-        <p>أهلاً ${name}،</p>
+        <p>أهلاً ${escHtml(name)}،</p>
         <p>رمز استعادة كلمة المرور في لاندريا:</p>
         <p style="font-size:30px;font-weight:bold;letter-spacing:6px;color:#1d4ed8">${code}</p>
         <p>الرمز صالح لمدة 15 دقيقة. إذا ما طلبتوا استعادة كلمة المرور تجاهلوا هذا الإيميل.</p></div>`,
@@ -308,14 +312,17 @@ Deno.serve(async (req) => {
       if (!p || !p.active) throw new Fail('NOT_FOUND', 404);
       if (!p.email) throw new Fail('NO_EMAIL');
       if (!RESEND_KEY) throw new Fail('EMAIL_NOT_CONFIGURED', 503);
-      const { data: last } = await sb.from('password_resets').select('created_at').eq('user_id', p.id).maybeSingle();
+      const { data: last } = await sb.from('password_resets').select('created_at,attempts').eq('user_id', p.id).maybeSingle();
       if (last && Date.now() - Date.parse(last.created_at) < 60_000) throw new Fail('TOO_SOON', 429);
+      // بعد 5 محاولات غلط: ما فيه رمز جديد لين تمر ساعة (عشان ما أحد يجرّب الأرقام بطلب رموز ورا بعض)
+      const recent = last && Date.now() - Date.parse(last.created_at) < 3_600_000;
+      if (recent && (last?.attempts ?? 0) >= 5) throw new Fail('TOO_SOON', 429);
       const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
       await sb.from('password_resets').upsert({
         user_id: p.id,
         code_hash: await hashCode(p.id, code),
         expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
-        attempts: 0,
+        attempts: recent ? (last?.attempts ?? 0) : 0,
         created_at: new Date().toISOString(),
       });
       await sendResetEmail(p.email, p.name, code);
@@ -331,10 +338,10 @@ Deno.serve(async (req) => {
       if (!p || !p.active) throw new Fail('BAD_CODE');
       const { data: r } = await sb.from('password_resets').select('*').eq('user_id', p.id).maybeSingle();
       if (!r || Date.parse(r.expires_at) < Date.now() || r.attempts >= 5) throw new Fail('CODE_EXPIRED');
-      if (!/^\d{6}$/.test(code) || (await hashCode(p.id, code)) !== r.code_hash) {
-        await sb.from('password_resets').update({ attempts: r.attempts + 1 }).eq('user_id', p.id);
-        throw new Fail('BAD_CODE');
-      }
+      const { data: claimed } = await sb.from('password_resets').update({ attempts: r.attempts + 1 })
+        .eq('user_id', p.id).eq('attempts', r.attempts).select('user_id');
+      if (!claimed?.length) throw new Fail('BAD_CODE');
+      if (!/^\d{6}$/.test(code) || (await hashCode(p.id, code)) !== r.code_hash) throw new Fail('BAD_CODE');
       const { error } = await sb.auth.admin.updateUserById(p.id, { password });
       if (error) throw new Fail(`AUTH_ERROR: ${error.message}`, 500);
       await sb.from('password_resets').delete().eq('user_id', p.id);
@@ -349,7 +356,7 @@ Deno.serve(async (req) => {
     const isStaff = me.role === 'staff';
     const can = (perm: string) => isStaff && Array.isArray(me.staff_perms) && me.staff_perms.includes(perm);
 
-    // الدور ما يحتوي صلاحيات ما يملكها اللي يعطيه
+    // ما أحد يعطي صلاحيات ما يملكها هو
     const grantable = (perms: string[]) => perms.every((x) => (me.staff_perms || []).includes(x));
 
     // ---- فريق لاندريا: حساب جديد (team.create) ----
@@ -358,9 +365,11 @@ Deno.serve(async (req) => {
       const email = clean(input.email, 150)?.toLowerCase() || '';
       if (!mailOk(email)) throw new Fail('BAD_EMAIL');
       const role = await staffRole(input.role_key);
-      if (!grantable(role.perms)) throw new Fail('NOT_ALLOWED', 403);
+      const perms = cleanPerms(input.perms) ?? role.perms;
+      if (!perms.length) throw new Fail('BAD_PERMS');
+      if (!grantable(perms)) throw new Fail('NOT_ALLOWED', 403);
       return reply({ profile: await createAccount({ ...input, role: 'staff' }, {
-        staff_perms: role.perms, staff_role: role.key, staff_title: clean(input.title, 60), staff_dept: optId(input.dept), staff_branch: optId(input.branch),
+        staff_perms: perms, staff_custom: !samePerms(perms, role.perms), staff_role: role.key, staff_title: clean(input.title, 60), staff_dept: optId(input.dept), staff_branch: optId(input.branch),
       }) });
     }
 
@@ -371,17 +380,23 @@ Deno.serve(async (req) => {
       if (!target) throw new Fail('NOT_FOUND', 404);
       if (target.role === 'staff') {
         if (!can('team.edit')) throw new Fail('NOT_ALLOWED', 403);
+        // ما يعدّل حساب موظف عنده صلاحيات أكثر منه (عشان ما يغيّر كلمة مرور المالك ويدخل بحسابه)
+        if (target.id !== me.id && !grantable(target.staff_perms || [])) throw new Fail('NOT_ALLOWED', 403);
         const patch: Record<string, unknown> = {};
         if ('title' in input) patch.staff_title = clean(input.title, 60);
         if ('dept' in input) patch.staff_dept = optId(input.dept);
         if ('branch' in input) patch.staff_branch = optId(input.branch);
-        if ('role_key' in input) {
-          const role = await staffRole(input.role_key);
-          if (!grantable(role.perms)) throw new Fail('NOT_ALLOWED', 403);
+        if ('role_key' in input || 'perms' in input) {
+          const role = await staffRole('role_key' in input ? input.role_key : target.staff_role);
+          const perms = cleanPerms(input.perms) ?? role.perms;
+          if (!perms.length) throw new Fail('BAD_PERMS');
+          // ما يعطي صلاحية جديدة ما يملكها هو
+          if (!grantable(perms.filter((x) => !(target.staff_perms || []).includes(x)))) throw new Fail('NOT_ALLOWED', 403);
           // ما يسحب صلاحية تعديل الفريق من نفسه (عشان ما ينقفل خارج الإدارة)
-          if (target.id === me.id && !role.perms.includes('team.edit')) throw new Fail('CANNOT_DISABLE_SELF');
+          if (target.id === me.id && !perms.includes('team.edit')) throw new Fail('CANNOT_DISABLE_SELF');
           patch.staff_role = role.key;
-          patch.staff_perms = role.perms;
+          patch.staff_perms = perms;
+          patch.staff_custom = !samePerms(perms, role.perms);
         }
         if (Object.keys(patch).length) {
           const { error } = await sb.from('profiles').update(patch).eq('id', target.id);
