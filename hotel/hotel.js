@@ -876,7 +876,7 @@ async function loadBranchUsers() {
           </div></td>
           <td><span class="status-dot ${u.active ? '' : 'off'}">${u.active ? 'نشط' : 'موقوف'}</span></td>
           <td><div class="cell-actions">
-            <button type="button" class="icon-btn" data-bu="pass" title="كلمة مرور جديدة" aria-label="كلمة مرور جديدة">${icon('key')}</button>
+            <button type="button" class="btn btn-light btn-sm" data-bu="pass">${icon('key')}كلمة مرور جديدة</button>
             <button type="button" class="btn btn-light btn-sm${u.active ? ' br-off' : ''}" data-bu="toggle">${icon('power')}${u.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}</button>
           </div></td>
         </tr>`).join('')}</tbody>

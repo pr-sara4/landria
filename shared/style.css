@@ -1063,7 +1063,7 @@ tr.row-off td { color: var(--ink-3); }
 .btn.br-off:hover { background: #fdeceb; border-color: #f3b8b2; }
 .cell-actions { align-items: center; }
 .cell-actions .btn { white-space: nowrap; }
-#dlgBranchUsers { width: min(920px, calc(100vw - 32px)); }
+#dlgBranchUsers { width: min(980px, calc(100vw - 32px)); }
 .bu-list .table th, .bu-list .table td { padding-inline: 10px; }
 .bu-list .perm-chips { min-width: 236px; }
 .bu-list .table td:last-child { width: 1%; }
