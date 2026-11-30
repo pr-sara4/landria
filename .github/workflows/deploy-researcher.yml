@@ -28,11 +28,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: تجهيز الملفات (الإدارة والمشترك وصفحة الدخول بس)
+      - name: تجهيز الملفات (صفحة الباحث والمشترك وصفحة الدخول بس)
+        # على الموقع مجلد الإدارة اسمه researcher، والرابط القديم /admin/ يحوّل له
         run: |
-          mkdir -p site
-          cp -r admin shared site/
+          mkdir -p site/admin
+          cp -r admin site/researcher
+          cp -r shared site/
           cp deploy/researcher/index.html site/index.html
+          cp deploy/researcher/admin-redirect.html site/admin/index.html
           find site -type f | sort
 
       - name: الرفع على هوستقيتر (cPanel)
@@ -51,7 +54,7 @@ jobs:
           check() { echo "$1" | jq -e '.status == 1' > /dev/null || { echo "$1" | jq -c '.errors // .'; return 1; }; }
 
           # المجلدات (لو موجودة يتجاهل الخطأ)
-          for d in admin shared; do
+          for d in researcher shared admin; do
             "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=${ROOT}&name=${d}" > /dev/null || true
           done
 
@@ -65,6 +68,7 @@ jobs:
             echo "✓ ${dir}: $# ملف"
           }
           upload "$ROOT" site/index.html
-          upload "$ROOT/admin" site/admin/*
+          upload "$ROOT/researcher" site/researcher/*
           upload "$ROOT/shared" site/shared/*
+          upload "$ROOT/admin" site/admin/index.html
           echo "تم النشر على https://survey.lundria.com"
