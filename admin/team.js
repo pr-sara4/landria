@@ -61,7 +61,7 @@ Pages.team = {
       return `<tr data-uid="${x.id}">
         <td><span class="cell-name">${esc(x.name)}</span><span class="sub-cell" dir="ltr" style="text-align:start">@${esc(x.username)}</span></td>
         <td data-label="القسم">${esc(d?.name || '—')}</td>
-        <td data-label="الدور"><span class="tag">${esc(role?.name || 'مخصص')}</span>${x.staff_title ? `<span class="sub-cell">${esc(x.staff_title)}</span>` : ''}</td>
+        <td data-label="الدور"><span class="tag">${esc(role?.name || 'مخصص')}</span>${x.staff_custom ? ' <span class="tag amber">مخصّصة</span>' : ''}${x.staff_title ? `<span class="sub-cell">${esc(x.staff_title)}</span>` : ''}</td>
         <td data-label="الفرع">${esc(br?.name || '—')}</td>
         <td>${x.active ? '<span class="badge done">نشط</span>' : '<span class="badge off">موقوف</span>'}</td>
         <td>${has('team.edit') ? `<div class="head-actions" style="flex-wrap:nowrap">
@@ -108,19 +108,26 @@ Pages.team = {
     openView(`
       <form id="formStaff" novalidate>
         <header class="dlg-head"><h2>${u ? 'تعديل: ' + esc(u.name) : 'إضافة موظف'}</h2>
-          <p>${u ? 'عدّل البيانات، أو حط كلمة مرور جديدة.' : 'الصلاحيات تجي من الدور. تعدّلها من «الأدوار والصلاحيات».'}</p></header>
-        <div class="form-grid">
+          <p>${u ? 'عدّل البيانات، أو حط كلمة مرور جديدة.' : 'اختر الدور، وتطلع صلاحياته تحت. تقدر تزيد أو تشيل منها لهذا الموظف بالذات.'}</p></header>
+        <section class="st-sec"><h3><span class="st-n">1</span>بيانات الموظف</h3><div class="form-grid">
           <label class="field"><span>الاسم *</span><input name="name" class="input" maxlength="80" value="${esc(u?.name || '')}"></label>
-          <label class="field"><span>المسمى الوظيفي</span><input name="title" class="input" maxlength="60" placeholder="مثال: باحث ميداني" value="${esc(u?.staff_title || '')}"></label>
-          <label class="field"><span>الدور *</span><select name="role_key" class="input">${optionsHTML(roleOpts, u?.staff_role || 'researcher')}</select></label>
-          <label class="field"><span>القسم</span><select name="dept" class="input">${optionsHTML(Meta.depts.filter(d => d.active || d.id === u?.staff_dept).map(d => [d.id, d.name]), u?.staff_dept || '', 'بدون قسم')}</select></label>
+          <label class="field"><span>الجوال</span><input name="phone" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="05xxxxxxxx" value="${esc(u?.phone || '')}"></label>
+          <label class="field full"><span>الإيميل * <span class="field-hint">لاستعادة كلمة المرور</span></span><input name="email" class="input" dir="ltr" inputmode="email" maxlength="150" value="${esc(u?.email || '')}"></label>
+        </div></section>
+        <section class="st-sec"><h3><span class="st-n">2</span>الوظيفة</h3><div class="form-grid">
+          <label class="field"><span>الدور *</span><select name="role_key" class="input">${optionsHTML(roleOpts, u?.staff_role || (Meta.roles.find(r => r.key === 'researcher') ? 'researcher' : Meta.roles[0]?.key))}</select></label>
           <label class="field"><span>الفرع</span><select name="branch" class="input">${optionsHTML(Meta.lbranches.map(b => [b.id, b.name]), u?.staff_branch || '', 'بدون فرع')}</select></label>
-          <label class="field"><span>الجوال</span><input name="phone" class="input" dir="ltr" inputmode="tel" maxlength="20" value="${esc(u?.phone || '')}"></label>
-          <label class="field"><span>الإيميل * <span class="field-hint">لاستعادة كلمة المرور</span></span><input name="email" class="input" dir="ltr" inputmode="email" maxlength="150" value="${esc(u?.email || '')}"></label>
+          <label class="field"><span>القسم</span><select name="dept" class="input">${optionsHTML(Meta.depts.filter(d => d.active || d.id === u?.staff_dept).map(d => [d.id, d.name]), u?.staff_dept || '', 'بدون قسم')}</select></label>
+          <label class="field"><span>المسمى الوظيفي</span><input name="title" class="input" maxlength="60" placeholder="مثال: باحث ميداني" value="${esc(u?.staff_title || '')}"></label>
+        </div></section>
+        <section class="st-sec"><h3><span class="st-n">3</span>الصلاحيات <span class="tag amber" id="stCustom" hidden>مخصّصة لهذا الموظف</span></h3>
+          <div class="st-perm-head"><p class="field-hint" id="stPermNote"></p><button type="button" class="link-btn" id="stReset" hidden>رجّع صلاحيات الدور</button></div>
+          <div id="stPerms" class="st-perms"></div></section>
+        <section class="st-sec"><h3><span class="st-n">4</span>بيانات الدخول</h3><div class="form-grid">
           <label class="field"><span>اسم المستخدم * <span class="field-hint">إنجليزي صغير وأرقام</span></span><input name="username" class="input" dir="ltr" maxlength="32" autocapitalize="none" value="${esc(u?.username || '')}"${u ? ' readonly' : ''}></label>
-          <label class="field full"><span>${u ? 'كلمة مرور جديدة <span class="field-hint">اتركها فاضية لو ما تبي تغيّرها</span>' : 'كلمة المرور * <span class="field-hint">8 أحرف على الأقل</span>'}</span>
+          <label class="field"><span>${u ? 'كلمة مرور جديدة <span class="field-hint">اتركها فاضية لو ما تبي تغيّرها</span>' : 'كلمة المرور * <span class="field-hint">8 أحرف على الأقل</span>'}</span>
             <div class="input-row"><input name="password" class="input" dir="ltr" type="password" autocomplete="new-password" maxlength="72"><button type="button" class="btn btn-light btn-sm" id="stGen">توليد</button></div></label>
-        </div>
+        </div></section>
         <p class="form-error" id="stErr" hidden></p>
         <div class="dlg-actions" style="margin-top:18px">
           <button class="btn btn-primary btn-lg" type="submit">${icon('check')}${u ? 'حفظ' : 'إضافة الموظف'}</button>
@@ -130,6 +137,74 @@ Pages.team = {
     const form = $('#formStaff');
     const f = form.elements;
     $('#stGen').onclick = () => { f.password.value = genPassword(); f.password.type = 'text'; };
+    // الصلاحيات: تبدأ من الدور، وكل ضغطة تزيد أو تشيل للموظف هذا بس
+    let perms = new Set(u ? (u.staff_perms || []) : (roleOf(f.role_key.value)?.perms || []));
+    let pg = PERM_SECTIONS[0][2];   // القسم المفتوح من التبويبات
+    let showAll = false;            // افتراضيًا: أقسام الدور بس
+    const drawPerms = () => {
+      const role = roleOf(f.role_key.value), rp = role?.perms || [];
+      const custom = !(rp.length === perms.size && rp.every(p => perms.has(p)));
+      $('#stCustom').hidden = !custom;
+      $('#stReset').hidden = !custom;
+      $('#stPermNote').textContent = role ? `${custom ? 'معدّلة عن صلاحيات' : 'صلاحيات'} دور «${role.name}». شيل الصح عن اللي ما تبيه.` : '';
+      const cols = Object.keys(PERM_COLS);
+      const groups = [...new Set(PERM_SECTIONS.map(x => x[2]))];
+      const cell = (sec, k) => {
+        const pm = sec[3][k];
+        if (!pm) return '<td class="pm-na" aria-hidden="true">–</td>';
+        const on = perms.has(pm), ok = on || has(pm);
+        return `<td><input type="checkbox" data-sp="${pm}" data-ssec="${sec[0]}" aria-label="${esc(sec[1])}: ${PERM_COLS[k]}"${on ? ' checked' : ''}${ok ? '' : ' disabled title="ما تقدر تعطي صلاحية ما عندك"'}></td>`;
+      };
+      const cnt = g => { const ps = PERM_SECTIONS.filter(x => x[2] === g).flatMap(x => Object.values(x[3])); return [ps.filter(p => perms.has(p)).length, ps.length]; };
+      const row = sec => {
+        const all = Object.values(sec[3]), nOn = all.filter(x => perms.has(x)).length;
+        const canAll = all.every(x => perms.has(x) || has(x));
+        return `<tr${nOn ? ' class="on"' : ''}><th scope="row">${esc(sec[1])}</th>${cols.map(k => cell(sec, k)).join('')}<td><input type="checkbox" data-sall="${sec[0]}" aria-label="كل صلاحيات ${esc(sec[1])}"${nOn === all.length ? ' checked' : ''}${canAll ? '' : ' disabled'}></td></tr>`;
+      };
+      const table = secs => `<div class="pm-wrap"><table class="pm-table">
+        <thead><tr><th scope="col">القسم</th>${cols.map(k => `<th scope="col">${PERM_COLS[k]}</th>`).join('')}<th scope="col">الكل</th></tr></thead>
+        <tbody>${secs.map(row).join('')}</tbody></table></div>`;
+      // أقسام الدور: اللي فيها صلاحية من الدور (أو أضفتها للموظف)
+      const mine = PERM_SECTIONS.filter(x => Object.values(x[3]).some(p => rp.includes(p) || perms.has(p)));
+      const others = PERM_SECTIONS.length - mine.length;
+      if (!showAll) {
+        $('#stPerms').innerHTML = `${table(mine)}
+          ${others ? `<button type="button" class="link-btn pm-more" data-more="1">${icon('plus')}أضف صلاحية من قسم ثاني (${others})</button>` : ''}`;
+      } else {
+        $('#stPerms').innerHTML = `<div class="pm-tabs" role="tablist">${groups.map(g => { const [n, t] = cnt(g); return `<button type="button" role="tab" class="pm-tab${g === pg ? ' sel' : ''}" aria-selected="${g === pg}" data-pg="${esc(g)}">${esc(g)}<span class="pm-c${n ? ' on' : ''}">${n}/${t}</span></button>`; }).join('')}</div>
+          ${table(PERM_SECTIONS.filter(x => x[2] === pg))}
+          <button type="button" class="link-btn pm-more" data-more="0">اعرض أقسام الدور بس</button>`;
+      }
+      $$('[data-sall]', $('#stPerms')).forEach(x => {
+        const all = Object.values(PERM_SECTIONS.find(y => y[0] === x.dataset.sall)[3]), n = all.filter(p => perms.has(p)).length;
+        x.indeterminate = n > 0 && n < all.length;
+      });
+    };
+    $('#stPerms').onclick = e => {
+      const b = e.target.closest('[data-pg]'), m = e.target.closest('[data-more]');
+      if (b) { pg = b.dataset.pg; drawPerms(); }
+      else if (m) { showAll = m.dataset.more === '1'; drawPerms(); }
+    };
+    $('#stPerms').onchange = e => {
+      const t = e.target;
+      if (t.dataset.sall) {
+        const sec = PERM_SECTIONS.find(x => x[0] === t.dataset.sall);
+        Object.values(sec[3]).forEach(p => { if (!t.checked) perms.delete(p); else if (has(p)) perms.add(p); });
+      } else if (t.dataset.sp) {
+        const pm = t.dataset.sp, sec = PERM_SECTIONS.find(x => x[0] === t.dataset.ssec);
+        if (!t.checked) {
+          perms.delete(pm);
+          if (pm === sec[3].v) Object.values(sec[3]).forEach(x => perms.delete(x));   // إلغاء العرض يلغي إجراءات القسم
+        } else {
+          perms.add(pm);
+          if (sec[3].v && has(sec[3].v)) perms.add(sec[3].v);                           // الإجراء يحتاج العرض
+        }
+      } else return;
+      drawPerms();
+    };
+    f.role_key.onchange = () => { perms = new Set(roleOf(f.role_key.value)?.perms || []); showAll = false; drawPerms(); };
+    $('#stReset').onclick = () => { perms = new Set(roleOf(f.role_key.value)?.perms || []); drawPerms(); };
+    drawPerms();
     form.onsubmit = async e => {
       e.preventDefault();
       const err = $('#stErr');
@@ -139,6 +214,8 @@ Pages.team = {
       if (!body.name) errors.push({ name: 'name', msg: 'اكتب الاسم' });
       if (!mailOk(body.email)) errors.push({ name: 'email', msg: body.email ? 'الإيميل غير صحيح' : 'اكتب الإيميل' });
       if (body.phone && !phoneOk(body.phone)) errors.push({ name: 'phone', msg: 'رقم الجوال مثل 05xxxxxxxx' });
+      body.perms = [...perms];
+      if (!body.perms.length) errors.push({ name: 'role_key', msg: 'لازم يكون للموظف صلاحية وحدة على الأقل' });
       const pass = f.password.value;
       if (!u) {
         body.username = f.username.value.trim().toLowerCase();
