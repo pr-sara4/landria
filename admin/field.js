@@ -300,7 +300,7 @@ async function openLead(id) {
   if (fl.length) {
     const { data: su } = await db.storage.from('lead-files').createSignedUrls(fl.map(x => x.path), 3600);
     const urlOf = p => (su || []).find(x => x.path === p)?.signedUrl;
-    filesHTML = `<div class="dv-sec"><h4>${icon('upload')}المرفقات (${fl.length})</h4><div class="file-grid">${fl.map(x => {
+    filesHTML = `<div class="dv-sec"><h4>${icon('camera')}صور المنشأة (${fl.length})</h4><div class="file-grid">${fl.map(x => {
       const u = urlOf(x.path);
       if (!u) return `<span class="file-tile">${esc(x.doc ? docLabel(x.doc) : x.name)}</span>`;
       return (x.type || '').startsWith('image/')
@@ -398,23 +398,35 @@ async function openLead(id) {
 let ldPicker = null;
 let ldFiles = [], ldRemoved = [];
 const fmtSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' ميغا' : Math.max(1, Math.round(n / 1024)) + ' كيلو');
-const LEAD_DOCS = [['cr', 'السجل التجاري'], ['address', 'شهادة العنوان الوطني'], ['vat', 'شهادة الضريبة']];
+// صور المنشأة: تصوير مباشر من الكاميرا بس (بدون رفع من المعرض أو الملفات)
+const MAX_PHOTOS = 12;
+// مستندات قديمة (قبل ما تصير صور بس) تنعرض باسمها
+const LEAD_DOCS = [['cr', 'السجل التجاري'], ['address', 'شهادة العنوان الوطني'], ['vat', 'شهادة الضريبة'], ['photo', 'صورة المنشأة']];
 const docLabel = k => (LEAD_DOCS.find(d => d[0] === k) || [0, 'مرفق'])[1];
+const ldThumbs = new Map();   // path → رابط العرض (ما ينحفظ مع البيانات)
+async function loadThumbs() {
+  const need = ldFiles.filter(x => (x.type || '').startsWith('image/') && !ldThumbs.has(x.path)).map(x => x.path);
+  if (!need.length) return;
+  need.forEach(p => ldThumbs.set(p, ''));
+  const { data } = await db.storage.from('lead-files').createSignedUrls(need, 3600);
+  (data || []).forEach(d => d.signedUrl && ldThumbs.set(d.path, d.signedUrl));
+  renderFiles();
+}
 function renderFiles() {
   const box = $('#ldDocs');
   if (!box) return;
-  box.innerHTML = LEAD_DOCS.map(([k, t]) => {
-    const i = ldFiles.findIndex(x => x.doc === k), x = ldFiles[i];
-    return `<div class="doc-slot${x ? ' has' : ''}">
-      <span class="doc-ic">${icon(x ? 'check' : 'upload')}</span>
-      <span class="doc-t"><b>${t}</b><small>${x ? `${esc(x.name)} · ${fmtSize(x.size || 0)}` : 'صورة أو PDF، الحد 10 ميغا'}</small></span>
-      ${x ? `<button type="button" class="btn btn-light btn-sm" data-rmf="${i}">${icon('trash')}حذف</button>`
-        : `<label class="btn btn-light btn-sm" for="ldDoc_${k}">${icon('upload')}رفع</label>`}
-      <input id="ldDoc_${k}" type="file" accept="image/*,.pdf" data-doc="${k}" hidden></div>`;
-  }).join('');
-  // مرفقات قديمة بدون نوع (من قبل) تبقى وتنعرض تحت
-  const old = ldFiles.map((x, i) => [x, i]).filter(([x]) => !LEAD_DOCS.some(d => d[0] === x.doc));
-  if (old.length) box.insertAdjacentHTML('beforeend', old.map(([x, i]) => `<div class="doc-slot has"><span class="doc-ic">${icon('clipboard')}</span><span class="doc-t"><b>مرفق</b><small>${esc(x.name)}</small></span><button type="button" class="btn btn-light btn-sm" data-rmf="${i}">${icon('trash')}حذف</button></div>`).join(''));
+  const full = ldFiles.length >= MAX_PHOTOS;
+  box.innerHTML = `<div class="photo-grid">${ldFiles.map((x, i) => {
+    const u = ldThumbs.get(x.path);
+    const isImg = (x.type || '').startsWith('image/');
+    return `<figure class="photo-tile${isImg ? '' : ' doc'}">
+      ${isImg ? (u ? `<img src="${esc(u)}" alt="صورة ${i + 1}">` : `<span class="photo-ph">${icon('camera')}</span>`)
+        : `<span class="photo-ph">${icon('clipboard')}<small>${esc(x.doc && x.doc !== 'photo' ? docLabel(x.doc) : x.name)}</small></span>`}
+      <button type="button" class="photo-rm" data-rmf="${i}" aria-label="حذف الصورة ${i + 1}" title="حذف">${icon('x')}</button>
+    </figure>`;
+  }).join('')}
+    ${full ? '' : `<button type="button" class="photo-add" id="ldShoot">${icon('camera')}<b>تصوير</b><small>${ldFiles.length ? `${ldFiles.length} من ${MAX_PHOTOS}` : 'من الكاميرا'}</small></button>`}
+  </div>`;
   $$('[data-rmf]', box).forEach(b => {
     b.onclick = () => {
       const x = ldFiles.splice(Number(b.dataset.rmf), 1)[0];
@@ -422,8 +434,91 @@ function renderFiles() {
       renderFiles();
     };
   });
+  $('#ldShoot', box)?.addEventListener('click', openLeadCamera);
+  loadThumbs();
   const f = $('#formLead');
   if (f && f._steps) f._steps();
+}
+
+// رفع صورة من الكاميرا
+async function uploadLeadPhoto(blob) {
+  const msg = $('#ldFileMsg');
+  if (ldFiles.length >= MAX_PHOTOS) { msg.textContent = `الحد ${MAX_PHOTOS} صورة`; return false; }
+  const path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const n = ldFiles.length + 1;
+  msg.textContent = `جاري رفع الصورة ${n}…`;
+  const { error } = await db.storage.from('lead-files').upload(path, blob, { contentType: 'image/jpeg' });
+  if (error) { msg.textContent = `ما انرفعت الصورة: ${errText(error)}`; return false; }
+  ldThumbs.set(path, URL.createObjectURL(blob));
+  ldFiles.push({ path, name: `صورة ${n}.jpg`, size: blob.size, type: 'image/jpeg', doc: 'photo', fresh: true });
+  msg.textContent = '';
+  renderFiles();
+  return true;
+}
+
+// الكاميرا داخل الصفحة (getUserMedia). لو المتصفح ما يدعمها: كاميرا الجوال مباشرة (capture)
+let camStream = null;
+function stopLeadCamera() {
+  camStream?.getTracks().forEach(t => t.stop());
+  camStream = null;
+}
+async function openLeadCamera() {
+  const msg = $('#ldFileMsg');
+  msg.textContent = '';
+  if (!navigator.mediaDevices?.getUserMedia) { $('#ldCapture').click(); return; }
+  let dlg = $('#dlgCam');
+  if (!dlg) {
+    document.body.insertAdjacentHTML('beforeend', `
+      <dialog id="dlgCam" class="dialog cam-dlg" aria-label="تصوير المنشأة">
+        <div class="cam-view"><video id="camVideo" playsinline muted></video><div class="cam-flash"></div>
+          <span class="cam-count" id="camCount"></span></div>
+        <div class="cam-bar">
+          <button type="button" class="btn btn-light" id="camDone">تم</button>
+          <button type="button" class="cam-shutter" id="camShot" aria-label="التقاط صورة"></button>
+          <button type="button" class="icon-btn cam-flip" id="camFlip" aria-label="تبديل الكاميرا" title="تبديل الكاميرا">${icon('refresh')}</button>
+        </div>
+      </dialog>`);
+    dlg = $('#dlgCam');
+    dlg.addEventListener('close', stopLeadCamera);
+    $('#camDone').onclick = () => dlg.close();
+    $('#camShot').onclick = async () => {
+      const v = $('#camVideo');
+      if (!v.videoWidth) return;
+      const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      dlg.classList.remove('shot'); void dlg.offsetWidth; dlg.classList.add('shot');
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+      const b = $('#camShot');
+      b.disabled = true;
+      const ok = blob && await uploadLeadPhoto(blob);
+      b.disabled = false;
+      camCountText();
+      if (ok && ldFiles.length >= MAX_PHOTOS) dlg.close();
+    };
+    $('#camFlip').onclick = () => startLeadCamera(dlg.dataset.face === 'user' ? 'environment' : 'user');
+  }
+  const camCountText = () => { $('#camCount').textContent = ldFiles.length ? `${ldFiles.length} صورة` : ''; };
+  camCountText();
+  if (await startLeadCamera('environment')) dlg.showModal();
+}
+async function startLeadCamera(face) {
+  const dlg = $('#dlgCam'), msg = $('#ldFileMsg');
+  stopLeadCamera();
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: face }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+  } catch (e) {
+    msg.textContent = e?.name === 'NotAllowedError' ? 'المتصفح ما سمح بالكاميرا: اسمح للموقع يستخدم الكاميرا من إعدادات المتصفح وجرّب مرة ثانية'
+      : e?.name === 'NotFoundError' ? 'ما فيه كاميرا في هالجهاز' : 'ما قدرنا نفتح الكاميرا';
+    if (dlg.open) dlg.close();
+    return false;
+  }
+  dlg.dataset.face = face;
+  const v = $('#camVideo');
+  v.srcObject = camStream;
+  await v.play().catch(() => {});
+  return true;
 }
 let ldAutofill = null;
 
@@ -524,9 +619,10 @@ function buildLeadForm(host) {
   fcards[3].insertAdjacentHTML('afterend', ['laundry', ...SPECIAL_TYPES].map(typeCardHTML).join(''));
   fcards[4].insertAdjacentHTML('afterend', `
         <section class="card fac-card" id="ldFilesCard">
-          <header class="card-head"><div><h3>المرفقات</h3><p>السجل التجاري وشهادة العنوان الوطني وشهادة الضريبة. صورة أو PDF، اختيارية.</p></div></header>
+          <header class="card-head"><div><h3>صور المنشأة</h3><p>صوّر المنشأة من الكاميرا مباشرة (الواجهة، المكان، المعدات…). اختيارية.</p></div></header>
           <div class="card-body">
-            <div class="doc-list" id="ldDocs"></div>
+            <div id="ldDocs"></div>
+            <input type="file" id="ldCapture" accept="image/*" capture="environment" hidden>
             <p class="field-hint" id="ldFileMsg" style="margin:8px 0 0"></p>
           </div>
         </section>`);
@@ -734,29 +830,21 @@ function buildLeadForm(host) {
   form.addEventListener('change', queueAuto);
 
   // ---------- المرفقات ----------
-  $('#ldDocs').addEventListener('change', async e => {
-    const fileIn = e.target.closest('input[data-doc]');
-    if (!fileIn) return;
+  // احتياط للمتصفحات اللي ما تدعم الكاميرا داخل الصفحة: كاميرا الجوال مباشرة، ونحوّل الصورة لـ JPEG مصغّرة
+  $('#ldCapture').addEventListener('change', async e => {
     e.stopPropagation();
-    const doc = fileIn.dataset.doc;
-    const msg = $('#ldFileMsg');
-    msg.textContent = '';
-    const files = [...fileIn.files].slice(0, 1);
-    fileIn.value = '';
-    for (const file of files) {
-      if (file.size > 10 * 1024 * 1024) { msg.textContent = `«${file.name}» أكبر من 10 ميغا`; continue; }
-      const ext = (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
-      const path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      msg.textContent = `جاري رفع «${file.name}»…`;
-      const { error } = await db.storage.from('lead-files').upload(path, file, { contentType: file.type || undefined });
-      if (error) { msg.textContent = `ما انرفع «${file.name}»: ${/mime|type/i.test(error.message) ? 'نوع الملف غير مدعوم (صورة أو PDF)' : errText(error)}`; continue; }
-      // مستند واحد لكل نوع: الجديد يحل محل القديم
-      const prev = ldFiles.findIndex(x => x.doc === doc);
-      if (prev >= 0) { const x = ldFiles.splice(prev, 1)[0]; if (x.fresh) db.storage.from('lead-files').remove([x.path]); else ldRemoved.push(x.path); }
-      ldFiles.push({ path, name: file.name, size: file.size, type: file.type || '', doc, fresh: true });
-      msg.textContent = '';
-      renderFiles();
-    }
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    try {
+      const bmp = await createImageBitmap(file);
+      const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+      if (blob) await uploadLeadPhoto(blob);
+    } catch { $('#ldFileMsg').textContent = 'ما قدرنا نقرأ الصورة'; }
   });
 
   form._markErrors = () => {
