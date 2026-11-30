@@ -784,3 +784,8 @@ select.input {
 .mail-ok { background: #e9f7ef; color: #14532d; }
 .mail-warn { background: #fff6e6; color: #8a4b08; }
 .mail-ok .i, .mail-warn .i { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+
+/* ---------- الموظفين: زر الحذف ---------- */
+.icon-btn.st-del { color: #b42318; }
+.icon-btn.st-del:hover { background: #fdeceb; border-color: #f3b8b2; color: #8f1b13; }
+.team-table .head-actions { align-items: center; justify-content: flex-end; }

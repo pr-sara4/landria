@@ -49,7 +49,8 @@ Pages.team = {
   draw() {
     const f = this.f, all = Meta.staff, q = norm(f.q);
     const rows = all.filter(x => (!f.dept || String(x.staff_dept) === f.dept) && (!f.role || x.staff_role === f.role) && (!f.branch || String(x.staff_branch) === f.branch)
-      && (!q || norm(`${x.name} ${x.username} ${x.email || ''} ${x.staff_title || ''}`).includes(q)));
+      && (!q || norm(`${x.name} ${x.username} ${x.email || ''} ${x.staff_title || ''}`).includes(q)))
+      .sort((a, b) => Number(b.active) - Number(a.active));   // النشطين فوق والموقوفين تحت
     const kpis = [
       kpi({ ic: 'users', label: 'الموظفون', value: fmtNum(all.length), foot: `${fmtNum(all.filter(x => x.active).length)} نشط` }),
       kpi({ ic: 'layers', label: 'الأقسام', value: fmtNum(Meta.depts.filter(d => d.active).length) }),
@@ -66,7 +67,8 @@ Pages.team = {
         <td>${x.active ? '<span class="badge done">نشط</span>' : '<span class="badge off">موقوف</span>'}</td>
         <td>${has('team.edit') ? `<div class="head-actions" style="flex-wrap:nowrap">
           <button type="button" class="icon-btn" data-edit title="تعديل" aria-label="تعديل">${icon('edit')}</button>
-          ${x.id === me.id ? '' : `<button type="button" class="icon-btn" data-toggle title="${x.active ? 'إيقاف' : 'تفعيل'}" aria-label="${x.active ? 'إيقاف' : 'تفعيل'}">${icon('power')}</button>`}</div>` : ''}</td></tr>`;
+          ${x.id === me.id ? '' : `<button type="button" class="btn btn-light btn-sm${x.active ? ' br-off' : ''}" data-toggle>${icon('power')}${x.active ? 'إيقاف' : 'تفعيل'}</button>`}
+          ${x.id === me.id || !iCan(x.staff_perms || []) ? '' : `<button type="button" class="icon-btn st-del" data-del title="حذف الحساب نهائيًا" aria-label="حذف حساب ${esc(x.name)} نهائيًا">${icon('trash')}</button>`}</div>` : ''}</td></tr>`;
     }).join('');
 
     this.el.innerHTML = `
@@ -90,6 +92,24 @@ Pages.team = {
       const x = Meta.staff.find(y => y.id === tr.dataset.uid);
       tr.addEventListener('click', async e => {
         if (e.target.closest('[data-edit]')) { this.form(x); return; }
+        const del = e.target.closest('[data-del]');
+        if (del) {
+          const ok = await confirmAsk('حذف الحساب نهائيًا؟', `بينحذف حساب ${x.name} (@${x.username}) نهائيًا وما يرجع. لو تبي توقفه مؤقتًا استخدم «إيقاف».`, 'حذف نهائي');
+          if (!ok) return;
+          await busy(del, async () => {
+            try { await callFunction(db, { action: 'staff_delete', id: x.id }); await this.refresh(); toast(`انحذف حساب ${x.name}`); }
+            catch (ex) {
+              if (errCode(ex) !== 'HAS_RECORDS') { toast(errText(ex)); return; }
+              // له بيانات مسجلة: نقترح الإيقاف بدل الحذف
+              const stop = await confirmAsk('ما ينحذف هالحساب', ERRORS.HAS_RECORDS + '.', x.active ? 'أوقف الحساب' : 'تمام');
+              if (stop && x.active) {
+                try { await callFunction(db, { action: 'staff_update', id: x.id, active: false }); await this.refresh(); toast(`تم إيقاف حساب ${x.name}`); }
+                catch (e2) { toast(errText(e2)); }
+              }
+            }
+          });
+          return;
+        }
         const t = e.target.closest('[data-toggle]');
         if (!t) return;
         const ok = await confirmAsk(x.active ? 'إيقاف الحساب؟' : 'تفعيل الحساب؟', x.active ? `${x.name} ما راح يقدر يدخل لوحة الإدارة.` : `${x.name} بيرجع يدخل.`, x.active ? 'إيقاف' : 'تفعيل');

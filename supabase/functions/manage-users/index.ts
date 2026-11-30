@@ -415,6 +415,32 @@ Deno.serve(async (req) => {
       return reply({ profile, emailed: !mailErr, email_error: mailErr });
     }
 
+    // ---- فريق لاندريا: حذف حساب موظف نهائيًا (team.edit) ----
+    // ما ينحذف لو له بيانات مسجلة (منشآت، زيارات، مصروفات، حضور، إجازات) عشان ما تضيع، وقتها يكفي الإيقاف
+    if (action === 'staff_delete') {
+      if (!can('team.edit')) throw new Fail('NOT_ALLOWED', 403);
+      const id = typeof input.id === 'string' ? input.id : '';
+      const { data: target } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
+      if (!target || target.role !== 'staff') throw new Fail('NOT_FOUND', 404);
+      if (target.id === me.id) throw new Fail('CANNOT_DELETE_SELF');
+      if (!grantable(target.staff_perms || [])) throw new Fail('NOT_ALLOWED', 403);
+      const refs: [string, string][] = [['field_leads', 'created_by'], ['lead_events', 'by_user'], ['expenses', 'created_by'],
+        ['staff_attendance', 'staff_id'], ['staff_attendance', 'recorded_by'], ['staff_leaves', 'staff_id'], ['staff_leaves', 'decided_by']];
+      for (const [t, c] of refs) {
+        const { count } = await sb.from(t).select(c, { count: 'exact', head: true }).eq(c, id);
+        if (count) throw new Fail('HAS_RECORDS', 409);
+      }
+      // لو كان مدير قسم أو فرع: يصير شاغر
+      await sb.from('staff_departments').update({ manager_id: null }).eq('manager_id', id);
+      await sb.from('landria_branches').update({ manager_id: null }).eq('manager_id', id);
+      const { error } = await sb.auth.admin.deleteUser(id);   // يحذف الملف الشخصي معه (cascade)
+      if (error) {
+        if (/foreign key|violates/i.test(error.message)) throw new Fail('HAS_RECORDS', 409);
+        throw new Fail(`AUTH_ERROR: ${error.message}`, 500);
+      }
+      return reply({ ok: true });
+    }
+
     // ---- أي حساب: يغيّر كلمة مروره بنفسه (إجباري أول دخول للموظف الجديد) ----
     if (action === 'change_own_password') {
       const password = checkPassword(input.password);
