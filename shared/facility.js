@@ -210,6 +210,12 @@ const pinIcon = () => window.L.divIcon({
 });
 const mapsLink = b => `https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`;
 
+// اسم الحي للبطاقة (الفروع القديمة ما فيها خانة الحي: ناخذه من نص العنوان)
+function branchDistrict(b) {
+  const d = (b.district || '').trim() || ((b.address || '').match(/حي\s*([^،,]+)/) || [])[1]?.trim() || '';
+  return d ? (/^حي\s/.test(d) ? d : 'حي ' + d) : '';
+}
+
 // تفاصيل العنوان الوطني للعرض
 function branchDetails(b) {
   return [
@@ -228,9 +234,8 @@ function renderBranches(container, { db, onChange, onAccounts }) {
       <div class="br-icon">${icon('pin')}</div>
       <div class="br-body">
         <b>${esc(br.name)}${br.active ? '' : ' <span class="chip muted">موقوف</span>'}</b>
-        <span>${esc(br.address)}</span>
-        ${branchDetails(br) ? `<small class="muted">${esc(branchDetails(br))}</small>` : '<small class="br-warn">العنوان ناقص: عدّلوا الفرع وكمّلوا خانات العنوان</small>'}
-        ${br.manager_name ? `<small class="br-mgr">${icon('user')}مدير الفرع: ${esc(br.manager_name)}${br.manager_phone ? ` · <span dir="ltr">${esc(br.manager_phone)}</span>` : ''}</small>` : '<small class="br-warn">ما تحدد مدير الفرع</small>'}
+        ${branchDistrict(br) ? `<small class="br-line">${icon('pin')}${esc(branchDistrict(br))}</small>` : '<small class="br-warn">الحي ناقص</small>'}
+        ${br.manager_name ? `<small class="br-line">${icon('user')}مدير الفرع: ${esc(br.manager_name)}</small>` : '<small class="br-warn">ما تحدد مدير الفرع</small>'}
         <a href="${mapsLink(br)}" target="_blank" rel="noopener">عرض على الخريطة</a>
       </div>
       <div class="br-actions">

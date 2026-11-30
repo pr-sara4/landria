@@ -1042,6 +1042,9 @@ tr.row-off td { color: var(--ink-3); }
 .br-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
 .br-actions .btn-sm { white-space: nowrap; }
 .br-mgr { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 13px; }
+.br-line { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 14px; }
+.br-line .i { width: 15px; height: 15px; color: var(--blue-600); flex: none; }
+.br-body .br-line + a, .br-body .br-warn + a { margin-top: 4px; }
 .br-mgr .i { width: 14px; height: 14px; color: var(--blue-600); }
 .mgr-grid { margin-top: 0; }
 
