@@ -778,3 +778,9 @@ select.input {
   .cam-view video { max-height: none; height: 100%; }
   .photo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ---------- بعد إضافة موظف: حالة إرسال الإيميل ---------- */
+.mail-ok, .mail-warn { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.6; }
+.mail-ok { background: #e9f7ef; color: #14532d; }
+.mail-warn { background: #fff6e6; color: #8a4b08; }
+.mail-ok .i, .mail-warn .i { flex: none; width: 18px; height: 18px; margin-top: 2px; }

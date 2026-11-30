@@ -137,6 +137,8 @@ Pages.team = {
     const form = $('#formStaff');
     const f = form.elements;
     $('#stGen').onclick = () => { f.password.value = genPassword(); f.password.type = 'text'; };
+    // الموظف الجديد: كلمة مرور مؤقتة جاهزة (تنرسل على إيميله ويغيّرها أول ما يدخل)
+    if (!u) { f.password.value = genPassword(); f.password.type = 'text'; }
     // الصلاحيات: تبدأ من الدور، وكل ضغطة تزيد أو تشيل للموظف هذا بس
     let perms = new Set(u ? (u.staff_perms || []) : (roleOf(f.role_key.value)?.perms || []));
     let pg = PERM_SECTIONS[0][2];   // القسم المفتوح من التبويبات
@@ -226,12 +228,16 @@ Pages.team = {
       if (pass) body.password = pass;
       await busy(e.submitter, async () => {
         try {
+          let res = null;
           if (u) await callFunction(db, { action: 'staff_update', id: u.id, ...body });
-          else await callFunction(db, { action: 'staff_create', ...body });
+          else res = await callFunction(db, { action: 'staff_create', ...body, login_url: location.href.split('#')[0] });
           await this.refresh();
           if (!u) {
+            const mailNote = res?.emailed
+              ? `<p class="mail-ok">${icon('checkCircle')}انرسلت بيانات الدخول على إيميله <b dir="ltr">${esc(body.email)}</b>، وأول ما يدخل بيغيّر كلمة المرور.</p>`
+              : `<p class="mail-warn">${icon('alert')}ما قدرنا نرسل الإيميل${res?.email_error === 'EMAIL_NOT_CONFIGURED' ? ' (إرسال الإيميلات مو مفعّل)' : ''}. انسخ البيانات وأرسلها له بنفسك. أول ما يدخل بيغيّر كلمة المرور.</p>`;
             $('#viewBody').innerHTML = `
-              <div class="dlg-head"><h2>تم إنشاء الحساب ✓</h2><p>أعطِ الموظف هذي البيانات. كلمة المرور ما تنعرض مرة ثانية.</p></div>
+              <div class="dlg-head"><h2>تم إنشاء الحساب ✓</h2>${mailNote}</div>
               <dl class="dv-grid" style="margin-top:16px">${dvRow('الاسم', esc(body.name))}${dvRow('اسم المستخدم', `<b dir="ltr">${esc(body.username)}</b>`)}${dvRow('كلمة المرور', `<b dir="ltr">${esc(pass)}</b>`)}${dvRow('رابط الدخول', `<span dir="ltr">${esc(location.href.split('#')[0])}</span>`)}</dl>
               <div class="dv-actions"><button type="button" class="btn btn-primary" id="stCopy">${icon('copy')}نسخ البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`;
             $('#stCopy').onclick = () => copyText(`لوحة إدارة لاندريا\nالرابط: ${location.href.split('#')[0]}\nاسم المستخدم: ${body.username}\nكلمة المرور: ${pass}`).then(() => toast('تم النسخ ✓'));

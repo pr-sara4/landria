@@ -146,7 +146,7 @@ async function callerProfile(req: Request) {
 // extra: حقول يحددها السيرفر بس (المغسلة/المنشأة/الفرع اللي يتبعها الحساب)
 async function createAccount(
   input: Record<string, unknown>,
-  extra: { laundry_id?: string | null; org_id?: string | null; branch_id?: number | null; staff_perms?: string[]; staff_custom?: boolean; staff_title?: string | null; staff_role?: string | null; staff_dept?: number | null; staff_branch?: number | null } = {},
+  extra: { laundry_id?: string | null; org_id?: string | null; branch_id?: number | null; staff_perms?: string[]; staff_custom?: boolean; staff_title?: string | null; staff_role?: string | null; staff_dept?: number | null; staff_branch?: number | null; must_change_password?: boolean } = {},
 ) {
   const role = String(input.role);
   if (!ROLES.includes(role)) throw new Fail('BAD_ROLE');
@@ -181,6 +181,7 @@ async function createAccount(
     laundry_id: extra.laundry_id ?? null,
     org_id: extra.org_id ?? null,
     branch_id: extra.branch_id ?? null,
+    must_change_password: extra.must_change_password ?? false,
     ...(role === 'staff' ? { staff_perms: extra.staff_perms ?? [], staff_custom: extra.staff_custom ?? false, staff_title: extra.staff_title ?? null, staff_role: extra.staff_role ?? null, staff_dept: extra.staff_dept ?? null, staff_branch: extra.staff_branch ?? null } : {}),
   };
   const { data: row, error: e2 } = await sb.from('profiles').insert(profile).select().single();
@@ -219,6 +220,41 @@ async function sendResetEmail(to: string, name: string, code: string) {
   if (!res.ok) throw new Fail('EMAIL_FAILED', 502);
 }
 
+// ---- بيانات دخول الموظف الجديد على إيميله ----
+// الرابط من الصفحة نقبله بس لو https على دومين لاندريا، وإلا الرابط الافتراضي
+const DEFAULT_LOGIN_URL = 'https://survey.lundria.com/admin/index.html';
+function loginUrl(v: unknown) {
+  try {
+    const u = new URL(String(v || ''));
+    if (u.protocol === 'https:' && /(^|\.)lundria\.com$/.test(u.hostname)) return u.origin + u.pathname;
+  } catch { /* */ }
+  return DEFAULT_LOGIN_URL;
+}
+// يرجّع null لو انرسل، أو سبب الفشل
+async function sendWelcomeEmail(to: string, name: string, username: string, password: string, url: string): Promise<string | null> {
+  if (!RESEND_KEY) return 'EMAIL_NOT_CONFIGURED';
+  const row = (k: string, v: string) => `<tr><td style="padding:6px 0;color:#5b6b8c">${k}</td><td style="padding:6px 12px;font-weight:bold;direction:ltr;text-align:left">${escHtml(v)}</td></tr>`;
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: EMAIL_FROM,
+        to: [to],
+        subject: 'حسابك في لاندريا جاهز',
+        html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;color:#0f1f3d;line-height:1.7">
+          <p>أهلاً ${escHtml(name)}،</p>
+          <p>انضاف لك حساب في لوحة لاندريا. هذي بيانات دخولك:</p>
+          <table style="border-collapse:collapse">${row('اسم المستخدم', username)}${row('كلمة المرور المؤقتة', password)}</table>
+          <p style="margin:18px 0"><a href="${escHtml(url)}" style="background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">دخول لاندريا</a></p>
+          <p>أول ما تدخل بيطلب منك تغيّر كلمة المرور. لا تشارك هالبيانات مع أحد.</p></div>`,
+      }),
+    });
+    if (!res.ok) return `EMAIL_FAILED_${res.status}`;
+    return null;
+  } catch { return 'EMAIL_FAILED'; }
+}
+
 // ---- تعديل حساب: البيانات، كلمة المرور، التفعيل ----
 async function updateAccount(me: Record<string, any>, target: Record<string, any>, input: Record<string, unknown>) {
   const patch: Record<string, unknown> = {};
@@ -237,6 +273,8 @@ async function updateAccount(me: Record<string, any>, target: Record<string, any
     if (target.id === me.id) throw new Fail('CANNOT_DISABLE_SELF');
     patch.active = Boolean(input.active);
   }
+  // الإدارة عطت موظف كلمة مرور جديدة: يغيّرها أول ما يدخل
+  if (input.password && target.role === 'staff' && target.id !== me.id) patch.must_change_password = true;
 
   const authPatch: Record<string, unknown> = {};
   if (input.password) authPatch.password = checkPassword(input.password);
@@ -368,9 +406,27 @@ Deno.serve(async (req) => {
       const perms = cleanPerms(input.perms) ?? role.perms;
       if (!perms.length) throw new Fail('BAD_PERMS');
       if (!grantable(perms)) throw new Fail('NOT_ALLOWED', 403);
-      return reply({ profile: await createAccount({ ...input, role: 'staff' }, {
+      const profile = await createAccount({ ...input, role: 'staff' }, {
         staff_perms: perms, staff_custom: !samePerms(perms, role.perms), staff_role: role.key, staff_title: clean(input.title, 60), staff_dept: optId(input.dept), staff_branch: optId(input.branch),
-      }) });
+        must_change_password: true,
+      });
+      // نرسل البيانات على إيميله. لو ما انرسل، الحساب ينحفظ عادي والصفحة تعرض البيانات للنسخ
+      const mailErr = await sendWelcomeEmail(email, profile.name, profile.username, String(input.password), loginUrl(input.login_url));
+      return reply({ profile, emailed: !mailErr, email_error: mailErr });
+    }
+
+    // ---- أي حساب: يغيّر كلمة مروره بنفسه (إجباري أول دخول للموظف الجديد) ----
+    if (action === 'change_own_password') {
+      const password = checkPassword(input.password);
+      // ما تكون نفس كلمة المرور الحالية (المؤقتة). نجرّب الدخول بعميل منفصل عشان ما تتغير صلاحيات العميل الأساسي
+      const probe = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { error: same } = await probe.auth.signInWithPassword({ email: `${me.username}@${EMAIL_DOMAIN}`, password });
+      // نقفل جلسة التجربة هذي بس (local)، مو كل جلسات الموظف
+      if (!same) { await probe.auth.signOut({ scope: 'local' }).catch(() => {}); throw new Fail('SAME_PASSWORD'); }
+      const { error } = await sb.auth.admin.updateUserById(me.id, { password });
+      if (error) throw new Fail(`AUTH_ERROR: ${error.message}`, 500);
+      await sb.from('profiles').update({ must_change_password: false }).eq('id', me.id);
+      return reply({ ok: true });
     }
 
     // ---- فريق لاندريا: تعديل عضو (team.edit)، أو إيقاف/تفعيل مغسلة أو منشأة (laundries.edit / facilities.edit) ----
