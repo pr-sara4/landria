@@ -316,7 +316,9 @@ const ERRORS = {
   BAD_USERNAME: 'اسم المستخدم: حروف إنجليزية صغيرة وأرقام فقط، من 3 إلى 32',
   BAD_PASSWORD: 'كلمة المرور لازم تكون 8 أحرف على الأقل',
   SAME_PASSWORD: 'اختر كلمة مرور جديدة غير المؤقتة',
-  HAS_RECORDS: 'هالموظف له بيانات مسجلة (منشآت أو زيارات أو مصروفات أو حضور)، فما ينحذف عشان ما تضيع. أوقف حسابه بدل الحذف',
+  HAS_RECORDS: 'هالموظف له بيانات مسجلة (منشآت أو زيارات أو مصروفات أو حضور)',
+  BAD_TARGET: 'اختر موظف نشط تنتقل له البيانات',
+  SETUP_NEEDED: 'الحذف مع البيانات يحتاج تحديث قاعدة البيانات (ملف staff_remove)',
   CANNOT_DELETE_SELF: 'ما تقدر تحذف حسابك',
   USERNAME_TAKEN: 'اسم المستخدم مأخوذ، اختر اسم ثاني',
   CANNOT_DISABLE_SELF: 'ما تقدر توقف حسابك أنت',
@@ -575,9 +577,11 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
 async function callFunction(db, body) {
   const { data, error } = await db.functions.invoke('manage-users', { body });
   if (error) {
-    let code = '';
-    try { code = (await error.context.json()).error; } catch { /* لا شيء */ }
-    throw new Error(code || error.message);
+    let info = null;
+    try { info = await error.context.json(); } catch { /* لا شيء */ }
+    const err = new Error(info?.error || error.message);
+    err.data = info;   // تفاصيل إضافية من السيرفر (مثل عدد البيانات المسجلة)
+    throw err;
   }
   return data;
 }

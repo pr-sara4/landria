@@ -789,3 +789,18 @@ select.input {
 .icon-btn.st-del { color: #b42318; }
 .icon-btn.st-del:hover { background: #fdeceb; border-color: #f3b8b2; color: #8f1b13; }
 .team-table .head-actions { align-items: center; justify-content: flex-end; }
+/* حذف موظف له بيانات: الخيارين */
+.rm-counts { margin: 4px 0 14px; padding: 12px 16px; padding-inline-start: 30px; border-radius: 12px; background: #f6f8fc; display: grid; gap: 4px; font-size: 14.5px; }
+.rm-opts { display: grid; gap: 10px; }
+.rm-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1.5px solid var(--line-strong); border-radius: 12px; cursor: pointer; }
+.rm-opt:has(input:checked) { border-color: var(--blue-600); background: var(--blue-50); }
+.rm-opt.danger:has(input:checked) { border-color: #e0786e; background: #fdf1ef; }
+.rm-opt input[type="radio"] { margin-top: 4px; accent-color: var(--blue-700); }
+.rm-opt.danger input[type="radio"] { accent-color: #b42318; }
+.rm-opt > span { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.rm-opt small { color: var(--ink-3); font-size: 13px; line-height: 1.6; }
+.rm-opt.danger b { color: #b42318; }
+.rm-opt select { margin-top: 6px; }
+.rm-opt select:disabled { opacity: .5; }
+.btn-danger { background: #b42318; color: #fff; }
+.btn-danger:hover { background: #8f1b13; }

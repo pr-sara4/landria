@@ -100,12 +100,7 @@ Pages.team = {
             try { await callFunction(db, { action: 'staff_delete', id: x.id }); await this.refresh(); toast(`انحذف حساب ${x.name}`); }
             catch (ex) {
               if (errCode(ex) !== 'HAS_RECORDS') { toast(errText(ex)); return; }
-              // له بيانات مسجلة: نقترح الإيقاف بدل الحذف
-              const stop = await confirmAsk('ما ينحذف هالحساب', ERRORS.HAS_RECORDS + '.', x.active ? 'أوقف الحساب' : 'تمام');
-              if (stop && x.active) {
-                try { await callFunction(db, { action: 'staff_update', id: x.id, active: false }); await this.refresh(); toast(`تم إيقاف حساب ${x.name}`); }
-                catch (e2) { toast(errText(e2)); }
-              }
+              this.removeWithData(x, ex.data?.counts || {});   // له بيانات: يختار ينقلها أو تنحذف معه
             }
           });
           return;
@@ -120,6 +115,55 @@ Pages.team = {
         });
       });
     });
+  },
+
+  // حذف موظف له بيانات: تنتقل لموظف ثاني، أو تنحذف معه
+  removeWithData(x, c) {
+    const parts = [[c.leads, 'منشأة مسجلة', 'منشآت مسجلة'], [c.events, 'زيارة/ملاحظة', 'زيارات وملاحظات'], [c.expenses, 'مصروف', 'مصروفات'],
+      [c.attendance, 'سجل حضور', 'سجلات حضور'], [c.leaves, 'إجازة', 'إجازات']]
+      .filter(([n]) => n > 0).map(([n, one, many]) => `<li><b>${fmtNum(n)}</b> ${n === 1 ? one : many}</li>`).join('');
+    const others = Meta.staff.filter(s => s.active && s.id !== x.id);
+    const canMove = c.leads || c.events || c.expenses;
+    openView(`
+      <form id="formRm" novalidate>
+        <header class="dlg-head"><h2>حذف حساب ${esc(x.name)}</h2><p>هالموظف له بيانات مسجلة:</p></header>
+        <ul class="rm-counts">${parts}</ul>
+        <div class="rm-opts">
+          ${canMove ? `<label class="rm-opt"><input type="radio" name="mode" value="transfer" checked>
+            <span><b>انقل بياناته لموظف ثاني، واحذف الحساب</b>
+            <small>المنشآت والزيارات والمصروفات تنتقل للموظف اللي تختاره. ${c.attendance || c.leaves ? 'حضوره وإجازاته الشخصية تنحذف.' : ''}</small>
+            <select name="to" class="input">${others.map(s => `<option value="${s.id}"${s.id === me.id ? ' selected' : ''}>${esc(s.name)} (@${esc(s.username)})</option>`).join('')}</select></span></label>` : ''}
+          <label class="rm-opt danger"><input type="radio" name="mode" value="purge"${canMove ? '' : ' checked'}>
+            <span><b>احذف الحساب مع كل بياناته نهائيًا</b>
+            <small>كل البيانات اللي فوق تنحذف وما ترجع${c.leads ? '، والمنشآت تختفي من «جميع المنشآت» مع صورها' : ''}${c.expenses ? '، والمصروفات تنشال من التقارير المالية' : ''}.</small></span></label>
+        </div>
+        <p class="form-error" hidden></p>
+        <div class="dlg-actions" style="margin-top:18px">
+          <button type="submit" class="btn btn-danger">${icon('trash')}حذف الحساب</button>
+          <button type="button" class="btn btn-light" data-close>إلغاء</button>
+        </div>
+      </form>`);
+    const form = $('#formRm'), f = form.elements;
+    const sync = () => { if (f.to) f.to.disabled = f.mode.value !== 'transfer'; };
+    $$('input[name="mode"]', form).forEach(r => r.addEventListener('change', sync));
+    sync();
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const mode = f.mode.value;
+      if (mode === 'purge') {
+        const ok = await confirmAsk('متأكد؟', `بينحذف حساب ${x.name} وكل بياناته نهائيًا، وما يمديك ترجعها.`, 'احذف نهائيًا');
+        if (!ok) return;
+      }
+      const err = $('.form-error', form);
+      await busy(e.submitter, async () => {
+        try {
+          await callFunction(db, { action: 'staff_delete', id: x.id, mode, ...(mode === 'transfer' ? { to: f.to.value } : {}) });
+          $('#dlgView').close();
+          await this.refresh();
+          toast(mode === 'transfer' ? `انحذف حساب ${x.name} وانتقلت بياناته ✓` : `انحذف حساب ${x.name} مع بياناته`);
+        } catch (ex) { err.textContent = errText(ex); err.hidden = false; }
+      });
+    };
   },
 
   // نموذج الإضافة والتعديل (نفس النافذة)

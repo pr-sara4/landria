@@ -416,7 +416,8 @@ Deno.serve(async (req) => {
     }
 
     // ---- فريق لاندريا: حذف حساب موظف نهائيًا (team.edit) ----
-    // ما ينحذف لو له بيانات مسجلة (منشآت، زيارات، مصروفات، حضور، إجازات) عشان ما تضيع، وقتها يكفي الإيقاف
+    // لو له بيانات مسجلة (منشآت، زيارات، مصروفات، حضور، إجازات): يرجع العدد، واللي يحذف يختار
+    // mode=transfer (تنتقل لموظف ثاني to) أو mode=purge (تنحذف معه)
     if (action === 'staff_delete') {
       if (!can('team.edit')) throw new Fail('NOT_ALLOWED', 403);
       const id = typeof input.id === 'string' ? input.id : '';
@@ -424,15 +425,34 @@ Deno.serve(async (req) => {
       if (!target || target.role !== 'staff') throw new Fail('NOT_FOUND', 404);
       if (target.id === me.id) throw new Fail('CANNOT_DELETE_SELF');
       if (!grantable(target.staff_perms || [])) throw new Fail('NOT_ALLOWED', 403);
-      const refs: [string, string][] = [['field_leads', 'created_by'], ['lead_events', 'by_user'], ['expenses', 'created_by'],
-        ['staff_attendance', 'staff_id'], ['staff_attendance', 'recorded_by'], ['staff_leaves', 'staff_id'], ['staff_leaves', 'decided_by']];
-      for (const [t, c] of refs) {
-        const { count } = await sb.from(t).select(c, { count: 'exact', head: true }).eq(c, id);
-        if (count) throw new Fail('HAS_RECORDS', 409);
+      // بياناته المسجلة (تنعرض للي يحذف عشان يختار: ينقلها لموظف ثاني أو تنحذف معه)
+      const cnt = async (t: string, c: string) => (await sb.from(t).select(c, { count: 'exact', head: true }).eq(c, id)).count || 0;
+      const counts = {
+        leads: await cnt('field_leads', 'created_by'), events: await cnt('lead_events', 'by_user'), expenses: await cnt('expenses', 'created_by'),
+        attendance: await cnt('staff_attendance', 'staff_id'), leaves: await cnt('staff_leaves', 'staff_id'),
+      };
+      const hasData = Object.values(counts).some((n) => n > 0);
+      const mode = input.mode === 'transfer' || input.mode === 'purge' ? input.mode : null;
+      if (hasData && !mode) return reply({ error: 'HAS_RECORDS', counts }, 409);
+      if (hasData) {
+        const to = mode === 'transfer' && typeof input.to === 'string' ? input.to : null;
+        if (mode === 'transfer' && (!to || to === id)) throw new Fail('BAD_TARGET');
+        // كله في عملية وحدة في القاعدة (staff_remove)
+        const { data: r, error: e } = await sb.rpc('staff_remove', { p_id: id, p_mode: mode, p_to: to });
+        if (e) {
+          if (/BAD_TARGET/.test(e.message)) throw new Fail('BAD_TARGET');
+          if (/staff_remove/.test(e.message)) throw new Fail('SETUP_NEEDED', 503);
+          throw new Fail(`DB_ERROR: ${e.message}`, 500);
+        }
+        const files = (r?.files || []).filter((p: unknown) => typeof p === 'string');
+        if (files.length) await sb.storage.from('lead-files').remove(files);
+      } else {
+        // ما عنده بيانات: سجلات اعتمدها لغيره ينشال اسمه منها، ولو كان مدير قسم أو فرع يصير شاغر
+        await sb.from('staff_attendance').update({ recorded_by: null }).eq('recorded_by', id);
+        await sb.from('staff_leaves').update({ decided_by: null }).eq('decided_by', id);
+        await sb.from('staff_departments').update({ manager_id: null }).eq('manager_id', id);
+        await sb.from('landria_branches').update({ manager_id: null }).eq('manager_id', id);
       }
-      // لو كان مدير قسم أو فرع: يصير شاغر
-      await sb.from('staff_departments').update({ manager_id: null }).eq('manager_id', id);
-      await sb.from('landria_branches').update({ manager_id: null }).eq('manager_id', id);
       const { error } = await sb.auth.admin.deleteUser(id);   // يحذف الملف الشخصي معه (cascade)
       if (error) {
         if (/foreign key|violates/i.test(error.message)) throw new Fail('HAS_RECORDS', 409);
