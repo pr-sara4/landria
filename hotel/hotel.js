@@ -8,6 +8,7 @@ const db = makeClient('hotel');
 const PAGES = ['home', 'orders', 'new', 'invoices', 'facility', 'branches'];
 
 let me = null;
+let people = new Map();  // id → اسم (للي يقدر يشوفهم: الحساب الرئيسي يشوف حسابات فروعه)
 let facility = null;    // بيانات المنشأة
 let branches = [];      // الفروع
 let types = [];         // أنواع القطع
@@ -55,12 +56,14 @@ async function loadOrders() {
 }
 
 async function loadSetup() {
-  const [f, br, ty, st] = await Promise.all([
+  const [f, br, ty, st, pp] = await Promise.all([
     loadFacility(db, orgId()),
     loadBranches(db),
     db.from('price_items').select('id,name,sort').order('sort').order('id'),
     db.from('app_settings').select('urgent_hours').eq('id', 1).maybeSingle(),
+    db.from('profiles').select('id,name'),   // الحساب الرئيسي يشوف أسماء حسابات فروعه، وحساب الفرع يشوف نفسه
   ]);
+  people = new Map((pp.data || []).map(p => [p.id, p.name]));
   facility = f;
   branches = br;
   if (ty.error) throw ty.error;
@@ -104,7 +107,14 @@ function badgeOf(o) {
   if (st === 'delivered') return ['مكتمل', 'done', 'checkCircle'];
   return ['قيد التوصيل', 'deliv', 'truck'];
 }
-const badgeHTML = o => { const [t, tone, ic] = badgeOf(o); return `<span class="badge ${tone}">${icon(ic)}${t}</span>`; };
+// مين سوّى الطلب. الطلبات القديمة (قبل حسابات الفروع) ما فيها اسم، وكلها من الحساب الرئيسي
+function requesterOf(o) {
+  const id = o.orderedBy;
+  if (!id || id === orgId()) return 'الحساب الرئيسي';
+  if (id === me.id) return me.name;
+  return people.get(id) || 'حساب فرع';
+}
+const badgeHTML = o =>{ const [t, tone, ic] = badgeOf(o); return `<span class="badge ${tone}">${icon(ic)}${t}</span>`; };
 
 function statusText(o) {
   switch (tripStatus(o)) {
@@ -499,6 +509,7 @@ function renderOrderDetails() {
       <div><dt>نوع الخدمة</dt><dd>${o.urgent ? `مستعجل (خلال ${settings.urgent_hours} ساعات)` : 'عادي'}</dd></div>
       <div><dt>الكمية</dt><dd>${piecesText(o.items)}</dd></div>
       ${o.amount != null ? `<div><dt>المبلغ</dt><dd>${fmtMoney(o.amount)}</dd></div>` : ''}
+      <div><dt>طلبه</dt><dd>${esc(requesterOf(o))}</dd></div>
       ${d ? `<div><dt>المندوب</dt><dd>${esc(d.name)}${d.phone ? ` · <a href="${telHref(d.phone)}" dir="ltr">${esc(d.phone)}</a>` : ''}</dd></div>` : ''}
     </dl>
     ${o.lines?.length ? `

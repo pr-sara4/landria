@@ -399,6 +399,7 @@ function rowToOrder(r) {
     laundryId: r.laundry_id,
     branchId: r.branch_id,
     branchName: r.branch_name || '',
+    orderedBy: r.ordered_by || null,
     lat: r.lat,
     lng: r.lng,
     createdAt: tsOf(r.created_at),
