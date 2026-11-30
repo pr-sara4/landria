@@ -1,0 +1,44 @@
+# نشر صفحة الباحث على survey.lundria.com (هوستقيتر) تلقائيًا
+# كل ما يوصل تعديل لفرع main في admin/ أو shared/، يرفع النسخة الجديدة بالـ FTP.
+# يحتاج أسرار المستودع: FTP_SERVER و FTP_USERNAME و FTP_PASSWORD
+# (حساب FTP مجلده public_html/survey.lundria.com)
+name: نشر صفحة الباحث
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'admin/**'
+      - 'shared/**'
+      - 'deploy/researcher/**'
+      - '.github/workflows/deploy-researcher.yml'
+  workflow_dispatch:   # تشغيل يدوي من تبويب Actions
+
+concurrency:
+  group: deploy-researcher
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: تجهيز الملفات (الإدارة والمشترك وصفحة الدخول بس)
+        run: |
+          mkdir -p site
+          cp -r admin shared site/
+          cp deploy/researcher/index.html site/index.html
+          find site -type f | sort
+
+      - name: الرفع على هوستقيتر
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          security: loose
+          local-dir: ./site/
+          server-dir: ./
