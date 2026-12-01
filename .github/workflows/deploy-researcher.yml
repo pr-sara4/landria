@@ -38,6 +38,15 @@ jobs:
           cp deploy/researcher/index.html site/index.html
           cp deploy/researcher/admin-redirect.html site/admin/index.html
           cp deploy/invitation/index.html site/invitation/index.html
+          mkdir -p site/researcher-old
+          cp deploy/researcher/sub-redirect.html site/researcher-old/index.html
+          # كلاودفلير يخزّن ملفات js/css 4 ساعات: نضيف رقم النسخة لروابطها في الصفحات
+          # عشان كل نشر يوصل للمستخدمين على طول (الصفحات نفسها ما تتخزن)
+          V="${GITHUB_SHA::8}"
+          for f in site/researcher/*.html; do
+            sed -i -E "s#((src|href)=\"[^\"]+\.(js|css))\"#\1?v=${V}\"#g; s#((src|href)=\"https?://[^\"]+)\?v=${V}\"#\1\"#g" "$f"
+          done
+          grep -ho 'src="[^"]*"' site/researcher/index.html
           find site -type f | sort
 
       - name: الرفع على هوستقيتر (cPanel)
@@ -74,4 +83,7 @@ jobs:
           upload "$ROOT/shared" site/shared/*
           upload "$ROOT/admin" site/admin/index.html
           upload "$ROOT/invitation" site/invitation/index.html
+          # نسخة قديمة مرفوعة يدويًا في researcher/admin: صفحتها تحوّل للحالية
+          "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=${ROOT}/researcher&name=admin" > /dev/null || true
+          upload "$ROOT/researcher/admin" site/researcher-old/index.html
           echo "تم النشر على https://survey.lundria.com"
