@@ -850,3 +850,10 @@ select.input {
 .qa-q.tiles-l { display: block; margin: 12px 0 8px; }
 /* تحويل المنشأة لعميل: قائمة الناقص */
 .conv-miss { margin: 12px 0; padding: 12px 16px; padding-inline-start: 32px; border-radius: 12px; background: #fff6e6; color: #8a4b08; display: grid; gap: 4px; }
+
+/* صندوق الصادر (منشآت محفوظة على الجهاز بدون نت) */
+.obx-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; background: #fdf1dc; color: #7a4300; font-size: 14px; }
+.obx-bar > span:first-of-type { flex: 1; min-width: 200px; }
+.obx-bar .i { width: 18px; height: 18px; flex: none; }
+.obx-bar.bad { background: #fdecec; color: #9b1c1c; }
+.obx-bar .sel-acts { display: inline-flex; gap: 8px; align-items: center; }

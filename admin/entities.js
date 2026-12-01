@@ -352,7 +352,8 @@ Pages.orders = {
         ${dvRow('الفرع', esc(o.branchName))}
         ${dvRow('العنوان', esc(o.address))}
         ${dvRow('جوال التواصل', telLink(o.phone))}
-        ${dvRow('المغسلة', esc(this.laundries.get(o.laundryId) || 'غير موزع'))}
+        ${dvRow('المغسلة', esc(this.laundries.get(o.laundryId) || 'غير موزع') + (o.rejectedCount ? ` <span class="tag gray">رفضته ${fmtNum(o.rejectedCount)} ${o.rejectedCount === 1 ? 'مغسلة' : 'مغاسل'} قبلها</span>` : ''))}
+        ${o.cancelledAt && o.cancelReason ? dvRow('سبب الإلغاء', { hotel: 'ألغته المنشأة', laundry: 'ألغته المغسلة', no_laundry: 'رفضته كل المغاسل القريبة' }[o.cancelReason] || '') : ''}
         ${dvRow('مندوب الاستلام', `${esc(o.pickupAgent || '—')}${o.pickupDriverPhone ? ` · ${telLink(o.pickupDriverPhone)}` : ''}`)}
         ${dvRow('مندوب التوصيل', `${esc(o.returnDriverName || '—')}${o.returnDriverPhone ? ` · ${telLink(o.returnDriverPhone)}` : ''}`)}
         ${dvRow('المبلغ', o.amount == null ? 'بانتظار التسعير' : fmtMoney(o.amount))}

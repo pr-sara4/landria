@@ -399,6 +399,8 @@ function rowToOrder(r) {
     returnAcceptedAt: tsOf(r.return_accepted_at),
     deliveredAt: tsOf(r.delivered_at),
     cancelledAt: tsOf(r.cancelled_at),
+    cancelReason: r.cancel_reason || null,          // hotel | laundry | no_laundry
+    rejectedCount: Array.isArray(r.rejected_by) ? r.rejected_by.length : 0,   // كم مغسلة رفضته
     lines: Array.isArray(r.lines) ? r.lines.map(l => ({ ...l, price: l.price == null ? null : Number(l.price), qty: Number(l.qty) })) : null,
     amount: r.amount == null ? null : Number(r.amount),
     urgent: Boolean(r.urgent),

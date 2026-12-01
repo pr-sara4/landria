@@ -126,7 +126,7 @@ function statusText(o) {
     case 'return_assigned': return ['الغسيل جاهز', `المندوب ${o.returnDriverName} بيستلمه من المغسلة ويوصله لكم`];
     case 'out': return [`المندوب ${o.returnDriverName || o.pickupAgent} في الطريق إليكم بالغسيل`, `طلع من المغسلة ${ago(o.times[4])}`];
     case 'delivered': return ['تم التسليم', fmtDateTime(o.deliveredAt)];
-    case 'cancelled': return ['الطلب ملغي', fmtDateTime(o.cancelledAt)];
+    case 'cancelled': return ['الطلب ملغي', o.cancelReason === 'no_laundry' ? `ما توفرت مغسلة قريبة تستقبله حاليًا · ${fmtDateTime(o.cancelledAt)}` : fmtDateTime(o.cancelledAt)];
     default: return ['', ''];
   }
 }

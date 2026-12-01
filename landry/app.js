@@ -47,6 +47,8 @@ function upsertRows(rows) {
   for (const r of rows) {
     const o = rowToOrder(r);
     const i = orders.findIndex(x => x.id === o.id);
+    // طلب رفضناه وراح لمغسلة ثانية: يطلع من عندنا
+    if (me && r.laundry_id && r.laundry_id !== me.id) { if (i !== -1) orders.splice(i, 1); continue; }
     if (i === -1) orders.push(o); else orders[i] = o;
     if (o.updatedAt > lastSync) lastSync = o.updatedAt;
   }
@@ -384,7 +386,7 @@ function incomingCard(o) {
       <div class="oc-trip">${line}</div>
       <div class="oc-actions">
         <button class="btn ${st === 'to_laundry' ? 'btn-primary' : 'btn-light'} btn-sm" data-inc="receive">${icon('check')}وصل المغسلة</button>
-        ${st !== 'to_laundry' ? `<button class="icon-btn" data-inc="cancel" title="إلغاء الطلب" aria-label="إلغاء الطلب">${icon('x')}</button>` : ''}
+        ${st !== 'to_laundry' ? `<button class="btn btn-light btn-sm inc-reject" data-inc="cancel" title="رفض الطلب">${icon('x')}رفض</button>` : ''}
       </div>
     </article>`;
 }
@@ -398,8 +400,15 @@ $('#incoming').addEventListener('click', async e => {
     run(btn, () => rpc(db, 'receive_at_laundry', { p_id: o.id }),
       x => `الطلب #${x.id} وصل المغسلة ← ${STAGES[0].name}`);
   } else {
-    const ok = await confirmAsk('إلغاء الطلب', `إلغاء الطلب #${o.id} من ${o.customer}؟ بيختفي من عند المناديب، والعميل بيشوفه ملغي.`, 'إلغاء الطلب');
-    if (ok) run(null, () => rpc(db, 'admin_cancel', { p_id: o.id }), `تم إلغاء الطلب #${o.id}`);
+    const ok = await confirmAsk('رفض الطلب', `ترفض الطلب #${o.id} من ${o.customer}؟ بيروح تلقائيًا لأقرب مغسلة ثانية، ويختفي من عندكم ومن عند مناديبكم.`, 'رفض الطلب');
+    if (!ok) return;
+    run(null, async () => {
+      try { return await rpc(db, 'laundry_reject', { p_id: o.id }); } catch (ex) {
+        // قاعدة البيانات ما تحدّثت بعد: نرجع للإلغاء القديم
+        if (/laundry_reject|PGRST202/.test(`${ex.code} ${ex.message}`)) return rpc(db, 'admin_cancel', { p_id: o.id });
+        throw ex;
+      }
+    }, x => (x.cancelledAt ? `تم إلغاء الطلب #${x.id} (ما فيه مغسلة ثانية قريبة)` : `رفضتوا الطلب #${x.id} وراح لمغسلة ثانية`));
   }
 });
 

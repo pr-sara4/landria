@@ -232,14 +232,50 @@ Pages.leads = {
     el.innerHTML = skeleton(2);
     await this.load();
     this.draw();
+    flushOutbox();
   },
   async refresh() { await this.load(); this.draw(); },
+  // المنشآت المحفوظة على الجهاز وما انرسلت
+  async drawOutbox() {
+    const box = $('#lOutbox', this.el);
+    if (!box) return;
+    const items = await OBX.leads();
+    const wait = items.filter(x => !x.error), bad = items.filter(x => x.error);
+    box.innerHTML = (wait.length ? `<div class="obx-bar">${icon('clock')}<span><b>${fmtNum(wait.length)}</b> ${wait.length === 1 ? 'منشأة محفوظة' : 'منشآت محفوظة'} على جهازك ${navigator.onLine ? 'وجاري إرسالها' : 'وبتنرسل لحالها أول ما يرجع النت'}:
+        ${wait.slice(0, 3).map(x => `«${esc(x.row.name)}»`).join('، ')}${wait.length > 3 ? ' …' : ''}</span>
+        <button type="button" class="btn btn-light btn-sm" id="obxSend">${icon('refresh')}أرسل الحين</button></div>` : '')
+      + bad.map(x => `<div class="obx-bar bad">${icon('alert')}<span>«${esc(x.row.name)}» ما انرسلت: ${esc(x.error)}</span>
+        <span class="sel-acts"><button type="button" class="btn btn-primary btn-sm" data-obx-open="${x.key}">افتحها وعدّلها</button>
+        <button type="button" class="link-btn" data-obx-del="${x.key}">حذف</button></span></div>`).join('');
+    $('#obxSend', box)?.addEventListener('click', e => busy(e.currentTarget, async () => {
+      if (!navigator.onLine) { toast('ما فيه نت للحين'); return; }
+      await flushOutbox();
+    }));
+    $$('[data-obx-open]', box).forEach(b => b.addEventListener('click', async () => {
+      const x = items.find(i => String(i.key) === b.dataset.obxOpen);
+      // نرجّعها للنموذج (الحفظ التلقائي) ونشيلها من الصادر
+      try { localStorage.setItem('ld-auto-' + (x.editId || 'new'), JSON.stringify(x.snap)); } catch { toast('ما قدرنا نفتحها'); return; }
+      await OBX.delLead(x.key).catch(() => {});
+      location.hash = '#newlead' + (x.editId ? '/' + x.editId : '');
+    }));
+    $$('[data-obx-del]', box).forEach(b => b.addEventListener('click', async () => {
+      const x = items.find(i => String(i.key) === b.dataset.obxDel);
+      if (!await confirmAsk('حذف المنشأة من الجهاز؟', `«${x.row.name}» ما انرسلت للنظام، وبتنحذف من جهازك مع صورها.`, 'حذف')) return;
+      for (const f of x.row.details?.files || []) if (f.pending) await OBX.delPhoto(f.path).catch(() => {});
+      await OBX.delLead(x.key).catch(() => {});
+      this.drawOutbox();
+    }));
+  },
   async load() {
+    if (!navigator.onLine) { this.offline = true; this.rows = this.rows || []; return; }
     const [l, p] = await Promise.all([
       db.from('field_leads').select('*').order('created_at', { ascending: false }).limit(3000),
       has('research') ? db.from('profiles').select('id,name').eq('role', 'staff').limit(500) : Promise.resolve({ data: [] }),
     ]);
-    if (l.error) throw l.error;
+    // بدون نت: نعرض آخر قائمة وصلتنا (والمحفوظ على الجهاز يطلع فوق)
+    this.offline = Boolean(l.error && isNetErr(l.error));
+    if (l.error && !this.offline) throw l.error;
+    if (this.offline) { this.rows = this.rows || []; return; }
     this.rows = l.data;
     this.names = new Map([[me.id, me.name], ...(p.data || []).map(x => [x.id, x.name])]);
   },
@@ -290,6 +326,8 @@ Pages.leads = {
       <td><button type="button" class="btn-details" data-id="${l.id}">التفاصيل${icon('chevron')}</button></td></tr>`).join('');
 
     this.el.innerHTML = `
+      <div id="lOutbox"></div>
+      ${this.offline ? '<div class="obx-bar bad"><span>ما فيه اتصال بالنت. القائمة هذي آخر نسخة وصلتك، وتقدر تسجّل منشآت جديدة وتنرسل لحالها لما يرجع النت.</span></div>' : ''}
       <div class="kpi-grid">${kpis}</div>
       <div class="a-row"><section class="card a-card"><div class="card-body">
         ${f.day || f.byName ? `<div class="q-bar">المنشآت المعروضة: ${[f.byName ? `الباحث «${esc(f.byName)}»` : '', f.day ? `المسجلة يوم ${esc(fmtDay(f.day))}` : ''].filter(Boolean).join(' · ')}
@@ -329,6 +367,7 @@ Pages.leads = {
         this.names.get(l.created_by) || '', fmtFull(Date.parse(l.created_at)), l.notes])));
     $$('[data-id]', this.el).forEach(b => { b.onclick = () => openLead(Number(b.dataset.id)); });
     if (canDel) this.bindSelection(all);
+    this.drawOutbox();
   },
 
   // التحديد والحذف
@@ -552,6 +591,102 @@ function convertLead(l) {
 }
 
 /* ============ نموذج رصد مغسلة (جديد / تعديل) ============ */
+/* ============ العمل بدون نت: صندوق صادر على الجهاز ============
+   المنشأة اللي تنرسل والنت مقطوع (وصورها) تنحفظ في IndexedDB على جهاز الباحث،
+   وتنرسل لحالها أول ما يرجع النت (أو كل دقيقة، أو من زر «أرسل الحين») */
+const OBX = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('landria-outbox', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('leads', { keyPath: 'key', autoIncrement: true }); r.result.createObjectStore('photos'); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => { dbp = null; rej(r.error); };
+  }));
+  const run = async (store, mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => {
+      const t = d.transaction(store, mode);
+      const req = fn(t.objectStore(store));
+      t.oncomplete = () => res(req?.result);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error);
+    });
+  };
+  return {
+    putPhoto: (path, blob) => run('photos', 'readwrite', s => s.put(blob, path)),
+    getPhoto: path => run('photos', 'readonly', s => s.get(path)),
+    delPhoto: path => run('photos', 'readwrite', s => s.delete(path)),
+    addLead: job => run('leads', 'readwrite', s => s.add(job)),
+    putLead: job => run('leads', 'readwrite', s => s.put(job)),
+    delLead: key => run('leads', 'readwrite', s => s.delete(key)),
+    leads: async () => { try { return (await run('leads', 'readonly', s => s.getAll())).filter(x => x.user === me?.id); } catch { return []; } },
+  };
+})();
+
+// خطأ بسبب النت (مو بسبب البيانات)
+const isNetErr = e => !navigator.onLine || /failed to fetch|networkerror|load failed|network request failed|offline/i.test(String(e?.message || e || ''));
+
+// يرفع الصور اللي انحفظت على الجهاز بدون نت
+async function uploadPending(files) {
+  for (const x of files || []) {
+    if (!x.pending) continue;
+    const blob = await OBX.getPhoto(x.path).catch(() => null);
+    if (blob) {
+      const { error } = await db.storage.from('lead-files').upload(x.path, blob, { contentType: 'image/jpeg' }).catch(e => ({ error: e }));
+      if (error && !/already exists|duplicate/i.test(String(error.message))) throw error;
+      await OBX.delPhoto(x.path).catch(() => {});
+    }
+    delete x.pending;
+  }
+}
+
+// حفظ المنشأة في النظام (من الصفحة الحين، أو من صندوق الصادر بعدين)
+async function saveLead(job) {
+  const { row } = job;
+  await uploadPending(row.details?.files);
+  if (job.editId) {
+    const { error } = await db.from('field_leads').update(row).eq('id', job.editId);
+    if (error) throw error;
+  } else {
+    const { data, error } = await db.from('field_leads').insert({ ...row, created_by: me.id }).select('id').single();
+    if (error) throw error;
+    job.editId = data.id;   // لو انقطع النت بعدها: المرة الجاية تعديل، مو منشأة مكررة
+  }
+  const id = job.editId;
+  if (job.event?.kind === 'visit') await db.from('lead_events').insert({ lead_id: id, by_user: me.id, kind: 'visit', note: job.event.note, status_after: row.status });
+  else if (job.event?.kind === 'status') await rpc(db, 'lead_log', { p_lead: id, p_kind: 'status', p_note: null, p_status: row.status, p_followup: null });
+  job.event = null;
+  if (job.removed?.length) { db.storage.from('lead-files').remove(job.removed); job.removed = []; }
+  return id;
+}
+
+// يرسل اللي في صندوق الصادر
+let obxBusy = false;
+async function flushOutbox() {
+  if (obxBusy || !me || !navigator.onLine) return;
+  obxBusy = true;
+  let sent = 0;
+  try {
+    for (const job of (await OBX.leads()).filter(x => !x.error)) {
+      try {
+        await saveLead(job);
+        await OBX.delLead(job.key);
+        sent++;
+      } catch (ex) {
+        if (isNetErr(ex)) { await OBX.putLead(job).catch(() => {}); break; }
+        // مشكلة في البيانات (مثلًا السجل مسجّل قبل): تبقى على الجهاز ويعدّلها الباحث
+        job.error = /field_leads_cr_unique|duplicate key/i.test(String(ex?.message)) ? 'السجل التجاري هذا مسجّل قبل' : errText(ex);
+        await OBX.putLead(job).catch(() => {});
+      }
+    }
+  } finally { obxBusy = false; }
+  if (sent) toast(`انرسلت ${fmtNum(sent)} ${sent === 1 ? 'منشأة كانت محفوظة' : 'منشآت كانت محفوظة'} على جهازك ✓`);
+  const pg = Pages.leads;
+  if (pg?.el?.isConnected && location.hash.startsWith('#leads')) { if (sent) pg.refresh().catch(() => {}); else pg.drawOutbox(); }
+}
+window.addEventListener('online', () => flushOutbox());
+setInterval(() => flushOutbox(), 60000);
+
 // نفس بيانات تسجيل المنشأة (أقسام التسجيل نفسها)، وكلها إجبارية
 let ldPicker = null;
 let ldFiles = [], ldRemoved = [];
@@ -563,8 +698,13 @@ const LEAD_DOCS = [['cr', 'السجل التجاري'], ['address', 'شهادة 
 const docLabel = k => (LEAD_DOCS.find(d => d[0] === k) || [0, 'مرفق'])[1];
 const ldThumbs = new Map();   // path → رابط العرض (ما ينحفظ مع البيانات)
 async function loadThumbs() {
-  const need = ldFiles.filter(x => (x.type || '').startsWith('image/') && !ldThumbs.has(x.path)).map(x => x.path);
-  if (!need.length) return;
+  // صور محفوظة على الجهاز (انصوّرت بدون نت): نعرضها من الجهاز
+  for (const x of ldFiles.filter(x => x.pending && !ldThumbs.has(x.path))) {
+    ldThumbs.set(x.path, '');
+    OBX.getPhoto(x.path).then(b => { if (b) { ldThumbs.set(x.path, URL.createObjectURL(b)); renderFiles(); } }).catch(() => {});
+  }
+  const need = ldFiles.filter(x => !x.pending && (x.type || '').startsWith('image/') && !ldThumbs.has(x.path)).map(x => x.path);
+  if (!need.length || !navigator.onLine) return;
   need.forEach(p => ldThumbs.set(p, ''));
   const { data } = await db.storage.from('lead-files').createSignedUrls(need, 3600);
   (data || []).forEach(d => d.signedUrl && ldThumbs.set(d.path, d.signedUrl));
@@ -588,7 +728,8 @@ function renderFiles() {
   $$('[data-rmf]', box).forEach(b => {
     b.onclick = () => {
       const x = ldFiles.splice(Number(b.dataset.rmf), 1)[0];
-      if (x.fresh) db.storage.from('lead-files').remove([x.path]); else ldRemoved.push(x.path);
+      if (x.pending) OBX.delPhoto(x.path).catch(() => {});
+      else if (x.fresh) db.storage.from('lead-files').remove([x.path]); else ldRemoved.push(x.path);
       renderFiles();
     };
   });
@@ -605,11 +746,18 @@ async function uploadLeadPhoto(blob) {
   const path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
   const n = ldFiles.length + 1;
   msg.textContent = `جاري رفع الصورة ${n}…`;
-  const { error } = await db.storage.from('lead-files').upload(path, blob, { contentType: 'image/jpeg' });
-  if (error) { msg.textContent = `ما انرفعت الصورة: ${errText(error)}`; return false; }
+  const { error } = navigator.onLine
+    ? await db.storage.from('lead-files').upload(path, blob, { contentType: 'image/jpeg' }).catch(e => ({ error: e }))
+    : { error: new Error('offline') };
+  // النت مقطوع: الصورة تنحفظ على الجهاز وتنرفع لما يرجع
+  let pending = false;
+  if (error) {
+    if (!isNetErr(error)) { msg.textContent = `ما انرفعت الصورة: ${errText(error)}`; return false; }
+    try { await OBX.putPhoto(path, blob); pending = true; } catch { msg.textContent = 'ما فيه نت، وما قدرنا نحفظ الصورة على الجهاز'; return false; }
+  }
   ldThumbs.set(path, URL.createObjectURL(blob));
-  ldFiles.push({ path, name: `صورة ${n}.jpg`, size: blob.size, type: 'image/jpeg', doc: 'photo', fresh: true });
-  msg.textContent = '';
+  ldFiles.push({ path, name: `صورة ${n}.jpg`, size: blob.size, type: 'image/jpeg', doc: 'photo', fresh: true, ...(pending ? { pending: true } : {}) });
+  msg.textContent = pending ? 'ما فيه نت: الصورة محفوظة على جهازك وبتنرفع لحالها لما يرجع النت' : '';
   renderFiles();
   return true;
 }
@@ -1047,8 +1195,9 @@ function buildLeadForm(host) {
   });
   $('#ldCancel').onclick = () => {
     form._autoClear();
-    const fresh = ldFiles.filter(x => x.fresh).map(x => x.path);
+    const fresh = ldFiles.filter(x => x.fresh && !x.pending).map(x => x.path);
     if (fresh.length) db.storage.from('lead-files').remove(fresh);
+    ldFiles.filter(x => x.pending).forEach(x => OBX.delPhoto(x.path).catch(() => {}));
     location.hash = '#leads';
   };
 }
@@ -1178,8 +1327,9 @@ async function setupLeadForm(host, lead) {
       for (const k of Object.keys(det)) if (Number.isNaN(det[k])) det[k] = null;
     }
     if (showFieldErrors(form, errors, err)) { form._markErrors(); return; }
-    if (!navigator.onLine) {
-      err.textContent = 'ما فيه اتصال بالنت. بياناتك محفوظة على جهازك، ولما يرجع النت اضغط «' + (draft ? 'حفظ كمسودة' : 'إرسال المنشأة') + '» مرة ثانية.';
+    // المسودة بدون نت: تبقى محفوظة على الجهاز (الحفظ التلقائي) ويكمّل بعدين
+    if (!navigator.onLine && draft) {
+      err.textContent = 'ما فيه اتصال بالنت. بياناتك محفوظة على جهازك، ولما يرجع النت اضغط «حفظ كمسودة» مرة ثانية.';
       err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' });
       form._autoSave?.();
       return;
@@ -1214,9 +1364,31 @@ async function setupLeadForm(host, lead) {
       if (!/^3\d{13}3$/.test(row.vat_number || '')) row.vat_number = null;
     }
     const wasDraft = form.dataset.draft === '1';
+    const editId = Number(form.dataset.id) || null;
+    // الحفظ كـ«مهمة»: نفسها تنرسل الحين، أو تنحفظ على الجهاز وتنرسل لما يرجع النت
+    const job = {
+      editId, row, draft, removed: [...ldRemoved],
+      event: !editId || (!draft && wasDraft) ? { kind: 'visit', note: draft ? 'بدأ التسجيل (مسودة)' : 'رصد أولي' }
+        : old && old.status !== row.status ? { kind: 'status' } : null,
+    };
+    const toOutbox = async () => {
+      try {
+        form._autoSave();
+        await OBX.addLead({ ...job, user: me.id, at: Date.now(), snap: form._autoRead() });
+      } catch {
+        err.textContent = 'ما فيه اتصال بالنت، وما قدرنا نحفظ على الجهاز. لا تقفل الصفحة، ولما يرجع النت اضغط «إرسال المنشأة» مرة ثانية.';
+        err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
+      form._autoClear();
+      ldFiles = []; ldRemoved = [];
+      toast(`ما فيه نت: «${row.name}» محفوظة على جهازك وبتنرسل لحالها أول ما يرجع النت`);
+      location.hash = '#leads';
+    };
+    if (!navigator.onLine) { await toOutbox(); return; }
     await busy(e.submitter, async () => {
       try {
-        let id = Number(form.dataset.id) || null;
+        let id = editId;
         if (!id && !draft) {
           const chk = await rpc(db, 'lead_check', { p_cr: row.cr_number, p_vat: row.vat_number, p_phone: row.phone, p_lat: row.lat, p_lng: row.lng });
           if (chk && (chk.match === 'cr' || chk.match === 'vat')) {
@@ -1236,25 +1408,15 @@ async function setupLeadForm(host, lead) {
             return;
           }
         }
-        if (id) {
-          const { error } = await db.from('field_leads').update(row).eq('id', id);
-          if (error) throw error;
-          if (!draft && wasDraft) await db.from('lead_events').insert({ lead_id: id, by_user: me.id, kind: 'visit', note: 'رصد أولي', status_after: row.status });
-          else if (old && old.status !== row.status) await rpc(db, 'lead_log', { p_lead: id, p_kind: 'status', p_note: null, p_status: row.status, p_followup: null });
-        } else {
-          const { data, error } = await db.from('field_leads').insert({ ...row, created_by: me.id }).select('id').single();
-          if (error) throw error;
-          id = data.id;
-          await db.from('lead_events').insert({ lead_id: id, by_user: me.id, kind: 'visit', note: draft ? 'بدأ التسجيل (مسودة)' : 'رصد أولي', status_after: row.status });
-        }
-        if (ldRemoved.length) { db.storage.from('lead-files').remove(ldRemoved); ldRemoved = []; }
+        id = await saveLead(job);
+        ldRemoved = [];
         form._autoClear();
         form._autoAt = null;
         if (draft) {
           // تبقى في الصفحة: المسودة انحفظت وتقدر تكمّل
           form.dataset.id = id;
           form.dataset.draft = '1';
-          ldFiles.forEach(x => { x.fresh = false; });
+          ldFiles.forEach(x => { x.fresh = false; delete x.pending; });
           history.replaceState(null, '', '#newlead/' + id);
           form._steps();
           $('#ldStatus').textContent = `تم الحفظ كمسودة ${new Date().toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' })} ✓`;
@@ -1265,6 +1427,8 @@ async function setupLeadForm(host, lead) {
         ldFiles = [];
         location.hash = '#leads';
       } catch (ex) {
+        // انقطع النت في النص (وما هي مسودة): تنحفظ على الجهاز وتكمل لحالها
+        if (isNetErr(ex) && !draft) { await toOutbox(); return; }
         if (/field_leads_cr_unique|duplicate key/i.test(String(ex?.message))) { showFieldErrors(form, [{ name: 'cr_number', msg: 'السجل التجاري هذا مسجّل قبل' }], err); form._markErrors(); }
         else { err.textContent = errText(ex); err.hidden = false; }
       }
