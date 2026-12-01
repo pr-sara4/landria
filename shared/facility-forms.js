@@ -207,7 +207,7 @@ function renderFacilityForm(container, { db, me, types, onSaved }) {
 
 const pinIcon = () => window.L.divIcon({
   className: 'map-pin',
-  html: '<svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 22s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 15.9 12 22 12 22z" fill="#1d4ed8" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="10.5" r="2.6" fill="#fff"/></svg>',
+  html: '<svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 22s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 15.9 12 22 12 22z" fill="#1162B4" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="10.5" r="2.6" fill="#fff"/></svg>',
   iconSize: [34, 34],
   iconAnchor: [17, 32],
 });
@@ -555,7 +555,7 @@ function openSignupPage({ db, kind }) {
   page.innerHTML = `
     <div class="signup-inner">
       <header class="signup-head">
-        <div class="auth-logo">${icon('washer')}</div>
+        <img class="auth-brand" src="../shared/brand/logo-blue.png" alt="لاندريا LUNDRIA" width="720" height="190">
         <div>
           <h1>${laundry ? 'إنشاء حساب مغسلة في لاندريا' : 'إنشاء حساب منشأة في لاندريا'}</h1>
           <p>${laundry ? 'عبّوا بيانات المغسلة كاملة، وأول فرع، وبيانات الدخول. الطلبات توصلكم من المنشآت القريبة من فروعكم.' : 'عبّوا بيانات منشأتكم كاملة، وأول فرع، وبيانات الدخول. بعدها تقدرون تطلبون على طول.'}</p>

@@ -584,8 +584,8 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
   wrap.className = 'auth';
   wrap.innerHTML = `
     <form class="auth-card" novalidate>
-      <div class="auth-logo">${icon('washer')}</div>
-      <h1>لاندريا</h1>
+      <img class="auth-brand" src="../shared/brand/logo-blue.png" alt="لاندريا LUNDRIA — Laundry in one click" width="720" height="190">
+      <h1 class="sr-only">لاندريا</h1>
       <p class="auth-sub">${esc(subtitle)}</p>
       <label class="field">
         <span>اسم المستخدم</span>

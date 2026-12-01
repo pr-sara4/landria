@@ -381,8 +381,8 @@ function invoiceDocHTML(m) {
     <article class="invoice-doc">
       <header class="iv-head">
         <div class="iv-brand">
-          <div class="iv-logo">${icon('washer')}</div>
-          <div><b>لاندريا</b><span>Landria · خدمات الغسيل للأعمال</span></div>
+          <img class="iv-logo" src="../shared/brand/wordmark-blue.png" alt="لاندريا LUNDRIA" width="560" height="101">
+          <div><span>Laundry in one click · خدمات الغسيل للأعمال</span></div>
         </div>
         <div class="iv-title">
           <h1>${taxReady ? 'فاتورة ضريبية' : 'فاتورة'}</h1>

@@ -520,7 +520,7 @@ function printInvoice(o) {
     </table>` : '';
   $('#printArea').innerHTML = `
     <div class="inv">
-      <div class="inv-brand">لاندريا</div>
+      <div class="inv-brand"><img src="../shared/brand/wordmark-blue.png" alt="لاندريا LUNDRIA"></div>
       <div class="inv-title">بيان الطلب</div>
       ${code ? `<div class="inv-qr">${code}</div>` : ''}
       <div class="inv-no">#${o.id}</div>

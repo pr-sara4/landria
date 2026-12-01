@@ -81,7 +81,10 @@ jobs:
           upload "$ROOT" site/index.html
           upload "$ROOT/researcher" site/researcher/*
           upload "$ROOT/researcher" site/researcher/.htaccess
-          upload "$ROOT/shared" site/shared/*
+          upload "$ROOT/shared" $(find site/shared -maxdepth 1 -type f | sort)
+          # شعار الهوية والأيقونات
+          "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=${ROOT}/shared&name=brand" > /dev/null || true
+          upload "$ROOT/shared/brand" site/shared/brand/*
           upload "$ROOT/admin" site/admin/index.html
           upload "$ROOT/invitation" site/invitation/index.html
           # نسخة قديمة مرفوعة يدويًا في researcher/admin: صفحتها تحوّل للحالية

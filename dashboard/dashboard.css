@@ -723,7 +723,7 @@ select.input {
 .pm-tab:hover { border-color: var(--blue-400, #60a5fa); }
 .pm-tab.sel { background: var(--blue-700); border-color: var(--blue-700); color: #fff; }
 .pm-c { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: #f1f5f9; color: var(--ink-3); }
-.pm-c.on { background: #dbeafe; color: #1e40af; }
+.pm-c.on { background: var(--blue-100); color: var(--blue-800); }
 .pm-tab.sel .pm-c { background: rgba(255,255,255,.2); color: #fff; }
 .pm-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
 .pm-table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 520px; }
@@ -731,7 +731,7 @@ select.input {
 .pm-table thead th { position: sticky; top: 0; background: #f8fafc; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
 .pm-table thead th:first-child, .pm-table tbody th[scope="row"] { text-align: start; padding-inline-start: 14px; }
 .pm-table tbody th[scope="row"] { font-weight: 600; color: var(--ink-2, #334155); }
-.pm-table tr.on th[scope="row"] { color: var(--blue-800, #1e3a8a); }
+.pm-table tr.on th[scope="row"] { color: var(--blue-800); }
 .pm-table tr.pm-g th { text-align: start; padding: 8px 14px; background: #f1f5f9; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
 .pm-table tbody tr:not(.pm-g):hover { background: #f8fbff; }
 .pm-table tbody tr:last-child td, .pm-table tbody tr:last-child th { border-bottom: 0; }

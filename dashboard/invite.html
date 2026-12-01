@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1e3a8a">
-  <meta name="robots" content="noindex, nofollow">
+    <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#1162B4">
+  <link rel="icon" type="image/png" href="../shared/brand/icon-64.png">
+  <link rel="apple-touch-icon" href="../shared/brand/icon-180.png">
   <title>تسجيل المنشأة · لاندريا</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
   <link rel="stylesheet" href="../shared/style.css">
   <link rel="stylesheet" href="dashboard.css">
@@ -17,7 +19,8 @@
     body { background: #f5f7fb; }
     .invite-shell { max-width: 1120px; margin: 24px auto; padding: 0 16px; }
     .invite-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
-    .invite-head .brand-logo { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--blue-700); color: #fff; }
+    .invite-head { flex-wrap: wrap; }
+    .invite-logo { width: 170px; height: auto; }
     .invite-head h1 { font-size: 22px; margin: 0 0 4px; }
     .invite-head p { color: var(--ink-3); margin: 0; }
     .invite-msg { max-width: 620px; margin: 60px auto; padding: 30px; text-align: center; }
@@ -27,7 +30,7 @@
 <body>
   <main class="invite-shell">
     <header class="invite-head">
-      <div class="brand-logo" data-icon="washer"></div>
+      <img class="invite-logo" src="../shared/brand/logo-blue.png" alt="لاندريا LUNDRIA" width="720" height="190">
       <div><h1>تسجيل بيانات المنشأة</h1><p>عبّوا بيانات منشأتكم، وتوصل لفريق لاندريا مباشرة.</p></div>
     </header>
     <div id="invitationForm"><section class="card invite-msg">جاري التحقق من الرابط…</section></div>
