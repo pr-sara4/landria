@@ -396,7 +396,7 @@ async function openLead(id) {
       <form class="log-form" id="formLog" novalidate>
         <div class="row">
           <label class="field"><span>النوع</span><select name="kind" class="input"><option value="visit">زيارة ميدانية</option><option value="call">اتصال</option><option value="note">ملاحظة</option></select></label>
-          <label class="field"><span>الحالة بعد هذي المتابعة</span><select name="status" class="input"><option value="interested">مهتم</option></select></label>
+          <label class="field"><span>الحالة بعد هذي المتابعة</span><select name="status" class="input"><option value="interested">مهتم</option><option value="rejected">غير مهتم</option></select></label>
         </div>
         <div class="row">
           <label class="field"><span>موعد المتابعة القادمة <span class="field-hint">اختياري</span></span><input name="followup" type="date" class="input" dir="ltr" value="${l.next_followup || ''}"></label>
