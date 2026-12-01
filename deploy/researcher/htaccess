@@ -1,0 +1,7 @@
+# صفحات HTML: المتصفح يتأكد من النسخة كل مرة (عشان أي نشر يوصل على طول)
+# ملفات js/css روابطها فيها رقم النسخة (?v=) فتتحدث لحالها
+<IfModule mod_headers.c>
+  <FilesMatch "\.html?$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>

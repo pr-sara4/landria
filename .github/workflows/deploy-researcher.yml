@@ -38,6 +38,7 @@ jobs:
           cp deploy/researcher/index.html site/index.html
           cp deploy/researcher/admin-redirect.html site/admin/index.html
           cp deploy/invitation/index.html site/invitation/index.html
+          cp deploy/researcher/htaccess site/researcher/.htaccess
           mkdir -p site/researcher-old
           cp deploy/researcher/sub-redirect.html site/researcher-old/index.html
           # كلاودفلير يخزّن ملفات js/css 4 ساعات: نضيف رقم النسخة لروابطها في الصفحات
@@ -80,6 +81,7 @@ jobs:
           }
           upload "$ROOT" site/index.html
           upload "$ROOT/researcher" site/researcher/*
+          upload "$ROOT/researcher" site/researcher/.htaccess
           upload "$ROOT/shared" site/shared/*
           upload "$ROOT/admin" site/admin/index.html
           upload "$ROOT/invitation" site/invitation/index.html
