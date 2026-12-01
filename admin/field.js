@@ -334,7 +334,6 @@ async function openLead(id) {
   const KIND = { visit: 'زيارة', call: 'اتصال', note: 'ملاحظة', status: 'تغيير حالة' };
   const svc = (l.services || []).map(s => `<span class="tag">${esc(LEAD_SERVICES[s] || s)}</span>`).join(' ') || '—';
   const yn = v => (v ? '<span class="tag green">نعم</span>' : '<span class="tag gray">لا</span>');
-  const statusOpts = Object.entries(LEAD_STATUS).map(([k, [t]]) => `<option value="${k}"${l.status === k ? ' selected' : ''}>${t}</option>`).join('');
 
   let filesHTML = '';
   const fl = l.details?.files || [];
@@ -395,11 +394,12 @@ async function openLead(id) {
     <div class="dv-actions" style="margin-top:14px;padding-top:0;border:0">${mapLink(l.lat, l.lng, 'افتح الموقع')}
       <button type="button" class="btn btn-light btn-sm" id="btnEditLead">${icon('edit')}تعديل البيانات</button></div>
 
-    <div class="dv-sec"><h4>${icon('clipboard')}تسجيل زيارة أو متابعة</h4>
+    ${l.status === 'rejected' ? `<div class="dv-sec"><h4>${icon('clipboard')}تسجيل زيارة أو متابعة</h4>
+      <p class="field-hint" style="margin:-4px 0 10px">المنشأة كانت غير مهتمة. لو رجعت تابعت معها وصارت مهتمة، سجّل المتابعة هنا.</p>
       <form class="log-form" id="formLog" novalidate>
         <div class="row">
           <label class="field"><span>النوع</span><select name="kind" class="input"><option value="visit">زيارة ميدانية</option><option value="call">اتصال</option><option value="note">ملاحظة</option></select></label>
-          <label class="field"><span>الحالة بعد هذي المتابعة</span><select name="status" class="input">${statusOpts}</select></label>
+          <label class="field"><span>الحالة بعد هذي المتابعة</span><select name="status" class="input"><option value="interested">مهتم</option></select></label>
         </div>
         <div class="row">
           <label class="field"><span>موعد المتابعة القادمة <span class="field-hint">اختياري</span></span><input name="followup" type="date" class="input" dir="ltr" value="${l.next_followup || ''}"></label>
@@ -408,7 +408,7 @@ async function openLead(id) {
         <label class="field"><span>وش صار؟</span><textarea name="note" class="input" rows="2" maxlength="500" placeholder="مثال: قابلت المالك، مهتم بالتعاقد، يبي عرض أسعار"></textarea></label>
         <p class="form-error" hidden></p>
         <div><button class="btn btn-primary" type="submit">${icon('check')}حفظ</button></div>
-      </form></div>
+      </form></div>` : ''}
 
     <div class="dv-sec"><h4>${icon('clock')}سجل المتابعات (${events.length})</h4>
       ${events.length ? `<ul class="timeline">${events.map(e => `<li><b>${KIND[e.kind] || e.kind}</b>${e.status_after ? ` ${leadBadge(e.status_after)}` : ''}${e.note ? `<span> — ${esc(e.note)}</span>` : ''}
@@ -416,6 +416,7 @@ async function openLead(id) {
 
   $('#btnEditLead').onclick = () => { $('#dlgView').close(); openLeadForm(l); };
   const form = $('#formLog');
+  if (!form) return;   // تسجيل المتابعة بس للمنشأة غير المهتمة
   form.onsubmit = async e => {
     e.preventDefault();
     const err = $('.form-error', form);
