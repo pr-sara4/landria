@@ -255,6 +255,13 @@ async function sendWelcomeEmail(to: string, name: string, username: string, pass
   } catch { return 'EMAIL_FAILED'; }
 }
 
+// ---- سجل التدقيق: حركات السيرفر باسم اللي سوّاها (لو الجدول مو موجود يتجاهل بهدوء) ----
+async function audit(me: Record<string, any>, action: string, entity: string, entityId: string | number | null, summary: string, details: unknown = null) {
+  try {
+    await sb.from('audit_log').insert({ actor: me.id, actor_name: me.name, action, entity, entity_id: entityId == null ? null : String(entityId), summary, details });
+  } catch { /* السجل ما يوقف الحركة */ }
+}
+
 // ---- تعديل حساب: البيانات، كلمة المرور، التفعيل ----
 async function updateAccount(me: Record<string, any>, target: Record<string, any>, input: Record<string, unknown>) {
   const patch: Record<string, unknown> = {};
@@ -412,6 +419,7 @@ Deno.serve(async (req) => {
       });
       // نرسل البيانات على إيميله. لو ما انرسل، الحساب ينحفظ عادي والصفحة تعرض البيانات للنسخ
       const mailErr = await sendWelcomeEmail(email, profile.name, profile.username, String(input.password), loginUrl(input.login_url));
+      await audit(me, 'staff_create', 'staff', profile.id, `أضاف الموظف «${profile.name}» (@${profile.username})`, { role: role.key, perms });
       return reply({ profile, emailed: !mailErr, email_error: mailErr });
     }
 
@@ -458,6 +466,12 @@ Deno.serve(async (req) => {
         if (/foreign key|violates/i.test(error.message)) throw new Fail('HAS_RECORDS', 409);
         throw new Fail(`AUTH_ERROR: ${error.message}`, 500);
       }
+      let how = '';
+      if (hasData && mode === 'transfer') {
+        const { data: t } = await sb.from('profiles').select('name').eq('id', input.to as string).maybeSingle();
+        how = ` ونقل بياناته لـ«${t?.name || 'موظف'}»`;
+      } else if (hasData) how = ' مع بياناته';
+      await audit(me, 'staff_delete', 'staff', id, `حذف حساب الموظف «${target.name}» (@${target.username})${how}`, { counts, mode });
       return reply({ ok: true });
     }
 
@@ -469,9 +483,11 @@ Deno.serve(async (req) => {
         ? [...new Set(input.ids.map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 2000) : [];
       if (!ids.length) throw new Fail('MISSING_FIELDS');
       let deleted = 0;
+      const gone: string[] = [];
       for (let i = 0; i < ids.length; i += 200) {
         const part = ids.slice(i, i + 200);
-        const { data: rows, error: e1 } = await sb.from('field_leads').select('id,details').in('id', part);
+        const { data: rows, error: e1 } = await sb.from('field_leads').select('id,name,details').in('id', part);
+        (rows || []).forEach((r) => gone.push(r.name));
         if (e1) throw new Fail(`DB_ERROR: ${e1.message}`, 500);
         const files = (rows || []).flatMap((r) => (Array.isArray(r.details?.files) ? r.details.files : []))
           .map((x: { path?: unknown }) => x?.path).filter((p: unknown): p is string => typeof p === 'string');
@@ -480,6 +496,8 @@ Deno.serve(async (req) => {
         deleted += count || 0;
         if (files.length) await sb.storage.from('lead-files').remove(files);
       }
+      if (deleted) await audit(me, 'leads_delete', 'field_leads', null,
+        `حذف ${deleted === 1 ? `منشأة «${gone[0]}»` : `${deleted} منشآت: ${gone.slice(0, 5).map((n) => `«${n}»`).join('، ')}${gone.length > 5 ? ' …' : ''}`}`, { ids, names: gone });
       return reply({ deleted });
     }
 
@@ -494,6 +512,7 @@ Deno.serve(async (req) => {
       const { error } = await sb.auth.admin.updateUserById(me.id, { password });
       if (error) throw new Fail(`AUTH_ERROR: ${error.message}`, 500);
       await sb.from('profiles').update({ must_change_password: false }).eq('id', me.id);
+      if (me.role === 'staff') await audit(me, 'own_password', 'staff', me.id, 'غيّر كلمة مروره');
       return reply({ ok: true });
     }
 
@@ -528,6 +547,19 @@ Deno.serve(async (req) => {
         }
         const row = await updateAccount(me, target, input);
         const { data: fresh } = await sb.from('profiles').select('*').eq('id', row.id).single();
+        // وش تغيّر (للسجل)
+        const did: string[] = [];
+        if ('active' in input && Boolean(input.active) !== target.active) did.push(input.active ? 'فعّل الحساب' : 'أوقف الحساب');
+        if (input.password) did.push('عطاه كلمة مرور جديدة');
+        if (patch.staff_perms && !samePerms(patch.staff_perms as string[], target.staff_perms || [])) {
+          const add = (patch.staff_perms as string[]).filter((p) => !(target.staff_perms || []).includes(p));
+          const rm = (target.staff_perms || []).filter((p: string) => !(patch.staff_perms as string[]).includes(p));
+          did.push(`عدّل الصلاحيات${add.length ? ` (+${add.length})` : ''}${rm.length ? ` (−${rm.length})` : ''}`);
+        }
+        if (patch.staff_role && patch.staff_role !== target.staff_role) did.push('غيّر الدور');
+        if (['name', 'email', 'phone', 'title', 'dept'].some((k) => k in input && String((input as any)[k] ?? '') !== String((k === 'title' ? target.staff_title : k === 'dept' ? target.staff_dept : target[k]) ?? ''))) did.push('عدّل البيانات');
+        if (did.length) await audit(me, 'staff_update', 'staff', target.id, `${did.join('، ')} — «${target.name}»`,
+          { role: patch.staff_role ?? null, perms: patch.staff_perms ?? null, active: 'active' in input ? input.active : null });
         return reply({ profile: fresh });
       }
       // مغسلة (ومناديبها) أو منشأة (وحسابات فروعها): تفعيل / إيقاف، أو كلمة مرور جديدة
@@ -542,6 +574,9 @@ Deno.serve(async (req) => {
         const { data: kids } = await sb.from('profiles').select('*').or(`org_id.eq.${target.id},laundry_id.eq.${target.id}`).eq('active', true);
         for (const k of kids || []) await updateAccount(me, k, { active: false });
       }
+      const kind = target.role === 'hotel' ? 'المنشأة' : target.role === 'driver' ? 'المندوب' : 'المغسلة';
+      await audit(me, 'account_update', target.role === 'hotel' ? 'facilities' : 'laundries', target.id,
+        `${'active' in input ? (input.active ? 'فعّل' : 'أوقف') : 'عطى كلمة مرور جديدة لـ'} حساب ${kind} «${target.name}»`);
       return reply({ profile: row });
     }
 

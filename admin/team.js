@@ -19,6 +19,36 @@ async function loadMeta() {
   for (const x of [r, d, s]) if (x.error) throw x.error;
   Meta.roles = r.data; Meta.depts = d.data; Meta.staff = s.data;
 }
+// ---- سجل التدقيق: وصف الحركة بالعربي ----
+const AUDIT_ENT = {
+  price_items: ['صنف', 'coins'], app_settings: ['إعدادات المستعجل', 'clock'], staff_roles: ['دور', 'shield'], staff_departments: ['قسم', 'layers'],
+  coverage_zones: ['منطقة تغطية', 'map'], field_leads: ['منشأة', 'target'], expenses: ['مصروف', 'receipt'], invoice_payments: ['فاتورة', 'receipt'],
+};
+const AUDIT_FIELD = {
+  name: 'الاسم', price: 'السعر', sort: 'الترتيب', urgent_multiplier: 'معامل المستعجل', urgent_hours: 'مدة المستعجل', perms: 'الصلاحيات', note: 'الوصف',
+  active: 'التفعيل', districts: 'الأحياء', hours: 'الساعات', manager_id: 'المدير', status: 'الحالة', paid: 'السداد', amount: 'المبلغ', category: 'البند',
+  spent_on: 'التاريخ', is_draft: 'مسودة', details: 'البيانات', phone: 'الجوال', district: 'الحي', notes: 'الملاحظات',
+};
+const auditVal = v => (v == null || v === '' ? '—' : typeof v === 'boolean' ? (v ? 'نعم' : 'لا') : Array.isArray(v) ? `${v.length}` : typeof v === 'object' ? 'تغيّر' : String(v).slice(0, 40));
+function auditText(a) {
+  if (a.summary) return { ic: /delete/.test(a.action) ? 'trash' : /staff|password/.test(a.action) ? 'users' : 'shield', title: esc(a.summary), sub: '' };
+  const [label, ic] = AUDIT_ENT[a.entity] || [a.entity, 'edit'];
+  const d = a.details || {};
+  if (a.entity === 'invoice_payments') return { ic, title: a.action === 'delete' ? 'ألغى سداد فاتورة' : 'سجّل سداد فاتورة', sub: d.month ? `شهر ${esc(String(d.month).slice(0, 7))}` : '' };
+  const nm = d._name?.to ?? d.name ?? (a.entity === 'expenses' ? EXP_CAT[d.category] : null);
+  const named = nm ? ` «${esc(nm)}»` : '';
+  if (a.action === 'insert') return { ic, title: `أضاف ${label}${named}`, sub: a.entity === 'price_items' && d.price != null ? `السعر ${esc(d.price)} ر.س` : '' };
+  if (a.action === 'delete') return { ic: 'trash', title: `حذف ${label}${named}`, sub: a.entity === 'expenses' ? esc(fmtMoney(Number(d.amount || 0))) : '' };
+  const parts = Object.entries(d).filter(([k]) => k !== '_name').map(([k, v]) => {
+    if (k === 'perms' && Array.isArray(v?.from) && Array.isArray(v?.to)) {
+      const add = v.to.filter(p => !v.from.includes(p)).length, rm = v.from.filter(p => !v.to.includes(p)).length;
+      return `الصلاحيات${add ? ` +${add}` : ''}${rm ? ` −${rm}` : ''}`;
+    }
+    return `${AUDIT_FIELD[k] || k}: ${auditVal(v?.from)} ← ${auditVal(v?.to)}`;
+  });
+  return { ic, title: `عدّل ${label}${named}`, sub: esc(parts.slice(0, 4).join(' · ')) + (parts.length > 4 ? ' …' : '') };
+}
+
 const roleOf = key => Meta.roles.find(r => r.key === key);
 const deptOf = id => Meta.depts.find(d => d.id === id);
 const staffOf = id => Meta.staff.find(s => s.id === id);
@@ -117,20 +147,25 @@ Pages.team = {
   },
 
   // نشاط الموظف: وش سوّى، حسب صلاحياته (والأقسام اللي أقدر أنا أشوفها)
+  // + سجل التدقيق: كل تعديل باسمه (الأسعار، الصلاحيات، الأقسام، المناطق، الحسابات…)
   async activity(x) {
     const ep = new Set(x.staff_perms || []);
     const doesField = ep.has('field') || ep.has('research'), doesExp = ep.has('expenses.create');
     const seeLeads = has('research') || x.id === me.id, seeExp = has('expenses'), seeHR = has('hr') || x.id === me.id;
     openView(`<div class="act-load">${skeleton(1)}</div>`);
     const none = Promise.resolve({ data: [] });
-    const [L, E, X, A, V] = await Promise.all([
+    const seeAudit = hasAny('team', 'reports') || x.id === me.id;
+    const [L, E, X, A, V, G] = await Promise.all([
       doesField && seeLeads ? db.from('field_leads').select('id,name,created_at,status,is_draft,facility_type,district').eq('created_by', x.id).order('created_at', { ascending: false }).limit(500) : none,
       doesField && seeLeads ? db.from('lead_events').select('id,lead_id,kind,note,status_after,created_at').eq('by_user', x.id).order('created_at', { ascending: false }).limit(500) : none,
       seeExp ? db.from('expenses').select('id,spent_on,category,amount,note,created_at').eq('created_by', x.id).order('created_at', { ascending: false }).limit(500) : none,
       seeHR ? db.from('staff_attendance').select('id,day,check_in,check_out,status,late_min,created_at').eq('staff_id', x.id).order('day', { ascending: false }).limit(200) : none,
       seeHR ? db.from('staff_leaves').select('id,type,from_date,to_date,days,status,created_at').eq('staff_id', x.id).order('created_at', { ascending: false }).limit(200) : none,
+      // سجل التدقيق (لو الجدول مو موجود للحين يرجع خطأ ونتجاهله)
+      seeAudit ? db.from('audit_log').select('*').eq('actor', x.id).order('at', { ascending: false }).limit(300) : none,
     ]);
     const leads = L.data || [], events = E.data || [], exps = X.data || [], att = A.data || [], lvs = V.data || [];
+    const audits = G.error ? [] : (G.data || []).filter(a => !(a.action === 'insert' && ['field_leads', 'expenses'].includes(a.entity)));   // التسجيل والمصروف ظاهرين من فوق
     // أسماء المنشآت للزيارات (بعضها على منشآت سجّلها غيره)
     const names = new Map(leads.map(l => [l.id, l.name]));
     const miss = [...new Set(events.map(e => e.lead_id).filter(id => !names.has(id)))];
@@ -147,6 +182,7 @@ Pages.team = {
       ...att.map(a => ({ k: 'hr', t: Date.parse(a.check_in || a.created_at), ic: 'clock', title: `حضور ${fmtDay(a.day)}`,
         sub: [a.check_in ? `دخل ${fmtTime(Date.parse(a.check_in))}` : '', a.check_out ? `طلع ${fmtTime(Date.parse(a.check_out))}` : '', a.late_min ? `متأخر ${a.late_min} دقيقة` : ''].filter(Boolean).join(' · ') })),
       ...lvs.map(v => ({ k: 'hr', t: Date.parse(v.created_at), ic: 'calendar', title: `طلب إجازة ${fmtNum(v.days || 0)} يوم`, sub: `${fmtDay(v.from_date)} ← ${fmtDay(v.to_date)} · ${esc(v.status === 'approved' ? 'مقبولة' : v.status === 'rejected' ? 'مرفوضة' : 'بانتظار الرد')}` })),
+      ...audits.map(a => ({ k: 'audit', t: Date.parse(a.at), ...auditText(a) })),
     ].filter(i => Number.isFinite(i.t)).sort((a, b) => b.t - a.t);
 
     const role = roleOf(x.staff_role), d = deptOf(x.staff_dept);
@@ -157,7 +193,7 @@ Pages.team = {
       doesExp || exps.length ? [`مصروفات أضافها`, seeExp ? fmtNum(exps.length) : '—', seeExp ? fmtMoney(exps.reduce((s, r) => s + Number(r.amount || 0), 0)) : 'ما عندك صلاحية تشوفها'] : null,
       att.length ? [`أيام حضور`, fmtNum(att.length), ''] : null,
     ].filter(Boolean);
-    const groups = [['all', 'الكل'], ['leads', 'المنشآت'], ['events', 'الزيارات'], ['exps', 'المصروفات'], ['hr', 'الحضور والإجازات']]
+    const groups = [['all', 'الكل'], ['audit', 'التعديلات'], ['leads', 'المنشآت'], ['events', 'الزيارات'], ['exps', 'المصروفات'], ['hr', 'الحضور والإجازات']]
       .filter(([k]) => k === 'all' || items.some(i => i.k === k));
     const last = items[0]?.t;
 
