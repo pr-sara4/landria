@@ -31,7 +31,7 @@ const TYPE_DETAILS = {
   furnished_apartments: { title: 'بيانات الشقق المفروشة', sub: 'عدد الوحدات وكيف يغسلون حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'الوحدات', sub: 'عدد الوحدات والمباني ونوعها.', keys: ['units', 'buildings', 'unit_types'] },
     { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'guest_service', 'guest_service_by', 'external', 'freq'] },
-    { title: 'العقد والتعاقد', sub: 'وضع العقد ورغبتهم.', half: 1, keys: ['linen_service', 'contract', 'contract_len', 'interest'] },
+    { title: 'العقد والتعاقد', sub: 'وضع العقد ورغبتهم.', half: 1, keys: ['linen_service', 'contract', 'interest'] },
   ], fields: [
     { t: 'num', k: 'units', l: 'عدد الوحدات', max: 5000 }, { t: 'num', k: 'buildings', l: 'عدد المباني', max: 500 },
     { t: 'tiles', k: 'unit_types', l: 'نوع الوحدات', opts: [['studio', 'استوديو'], ['one', 'شقق غرفة'], ['two', 'غرفتين'], ['multi', 'متعددة']] },
@@ -43,12 +43,11 @@ const TYPE_DETAILS = {
     { t: 'seg', k: 'freq', l: 'عدد مرات الغسيل', opts: FREQ },
     { t: 'switch', k: 'linen_service', l: 'يحتاجون خدمة غسيل المفروشات' },
     { t: 'switch', k: 'contract', l: 'يوجد عقد حالي' },
-    { t: 'text', k: 'contract_len', showIf: 'contract', l: 'مدة العقد', ph: 'مثال: سنة', full: 1 },
     { t: 'seg', k: 'interest', l: 'الرغبة بالتعاقد', opts: [['yes', 'مهتم'], ['no', 'غير مهتم'], ['follow', 'يحتاج متابعة']] }] },
   restaurant: { title: 'بيانات المطعم', sub: 'حجم المطعم وكيف يغسل حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'حجم المطعم', sub: 'الفروع والموظفين.', keys: ['branches', 'staff'] },
     { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'volume', 'freq'] },
-    { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'contract_len', 'wants_new'] },
+    { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'wants_new'] },
   ], fields: [
     { t: 'num', k: 'branches', l: 'عدد الفروع', max: 500 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', max: 5000 },
     { t: 'switch', k: 'inhouse', l: 'يوجد غسيل داخلي' },
@@ -58,7 +57,6 @@ const TYPE_DETAILS = {
     { t: 'seg', k: 'freq', l: 'عدد مرات الغسيل', opts: FREQ },
     { t: 'tiles', k: 'needs', l: 'وش يحتاجون', opts: [['uniforms', 'ملابس الموظفين'], ['tablecloths', 'مفارش الطاولات'], ['napkins', 'المناديل'], ['kitchen', 'مناشف المطبخ'], ['aprons', 'المرايل']] },
     { t: 'switch', k: 'contract', l: 'يوجد عقد حالي' },
-    { t: 'text', k: 'contract_len', l: 'مدة العقد ومع مين', ph: 'مثال: سنة مع مغسلة النخبة', showIf: 'contract', full: 1 },
     { t: 'seg', k: 'wants_new', l: 'هل يرغب بالتعامل مع مغسلة جديدة؟', opts: WANT }] },
   laundry: { title: 'التعامل والأسعار', sub: 'شروط التعامل وأسعار الخدمات إن وُجدت. كل الخانات اختيارية.', groups: [
     { title: 'شروط التعامل', sub: 'متى يُسلَّم الطلب، وأقل طلب تقبله المغسلة.', keys: ['turnaround', 'min_order'] },
