@@ -548,7 +548,7 @@ Deno.serve(async (req) => {
       const profile = await createAccount({
         role: kind === 'laundry' ? 'admin' : 'hotel', username: input.username, password: input.password,
         name: facility.brand_name, phone: facility.contact_phone, email: facility.contact_email,
-      });
+      }, { must_change_password: true });   // كلمة مرور مؤقتة من الموظف: العميل يغيّرها أول دخول
       const { error: e1 } = await sb.from('facilities').insert({ id: profile.id, ...facility });
       const { error: e2 } = e1 ? { error: null } : await sb.from('branches').insert({ owner_id: profile.id, ...branch });
       if (e1 || e2) {

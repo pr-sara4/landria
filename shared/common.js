@@ -481,6 +481,54 @@ async function loadProfile(db, uid) {
   return data;
 }
 
+// أول دخول بكلمة مرور مؤقتة (من الإدارة أو حساب جديد للمنشأة): لازم يغيّرها قبل ما يكمل
+function askNewPassword(db, me) {
+  if ($('#dlgNewPass')) return;
+  document.body.insertAdjacentHTML('beforeend', `
+    <dialog id="dlgNewPass" class="dialog dialog-sm">
+      <form id="formNewPass" novalidate>
+        <header class="dlg-head"><h2>غيّر كلمة المرور</h2>
+          <p>أهلاً ${esc(me.name)}، دخلتوا بكلمة مرور مؤقتة. اختاروا كلمة مرور جديدة خاصة فيكم قبل ما تكملون.</p></header>
+        <label class="field"><span>كلمة المرور الجديدة <span class="field-hint">8 أحرف على الأقل</span></span>
+          <input name="pass" type="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password"></label>
+        <input type="text" name="uname" autocomplete="username" value="${esc(me.username)}" readonly hidden>
+        <label class="field" style="margin-top:12px"><span>أعد كتابتها</span>
+          <input name="pass2" type="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password"></label>
+        <p class="form-error" hidden></p>
+        <footer class="dlg-foot">
+          <button type="button" class="btn btn-light" id="npLogout">خروج</button>
+          <button type="submit" class="btn btn-primary">${icon('check')}حفظ كلمة المرور</button>
+        </footer>
+      </form>
+    </dialog>`);
+  const dlg = $('#dlgNewPass'), form = $('#formNewPass'), f = form.elements;
+  dlg.addEventListener('cancel', e => e.preventDefault());   // ما تنقفل بزر Esc
+  $('#npLogout').onclick = () => signOut(db);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const err = $('.form-error', form);
+    const errors = [];
+    if (f.pass.value.length < 8) errors.push({ name: 'pass', msg: ERRORS.BAD_PASSWORD });
+    else if (f.pass2.value !== f.pass.value) errors.push({ name: 'pass2', msg: 'كلمتين المرور مو متطابقات' });
+    if (showFieldErrors(form, errors, err)) return;
+    await busy(e.submitter, async () => {
+      try {
+        await callFunction(db, { action: 'change_own_password', password: f.pass.value });
+        rememberLogin(me.username, f.pass.value, me.name);   // يحدّث كلمة المرور المحفوظة في المتصفح (بالخلفية)
+        me.must_change_password = false;
+        dlg.close();
+        dlg.remove();
+        toast('تم تغيير كلمة المرور ✓');
+      } catch (ex) {
+        if (errCode(ex) === 'SAME_PASSWORD') showFieldErrors(form, [{ name: 'pass', msg: ERRORS.SAME_PASSWORD }], err);
+        else { err.textContent = errText(ex); err.hidden = false; }
+      }
+    });
+  };
+  dlg.showModal();
+  setTimeout(() => f.pass.focus(), 50);
+}
+
 // يعرض شاشة الدخول لين يدخل حساب بالدور المطلوب، ثم ينادي onReady(profile)
 async function startApp({ db, role, subtitle, onReady, onSignup, help }) {
   document.body.classList.add('booting');
@@ -488,7 +536,7 @@ async function startApp({ db, role, subtitle, onReady, onSignup, help }) {
   let ready = false;
   db.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT' && ready) location.reload(); });
   const done = onReady;
-  onReady = p => { ready = true; done(p); };
+  onReady = p => { ready = true; done(p); if (p.must_change_password) askNewPassword(db, p); };
   let note = '';
   try {
     const { data: { session } } = await db.auth.getSession();
@@ -572,7 +620,7 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
           await db.auth.signOut({ scope: 'local' });
           throw new Error('banned');
         }
-        await rememberLogin(user, pass, p.name);
+        rememberLogin(user, pass, p.name);   // بالخلفية: ما ننتظر نافذة «حفظ كلمة المرور»
         if (p.role !== role) {
           btn.textContent = 'جاري التحويل لصفحتك…';
           if (await sendToRoleHome(db, p.role)) return;

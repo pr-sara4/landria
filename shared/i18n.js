@@ -184,12 +184,16 @@ const AR_EN = {
   // ---- أنواع القطع الشائعة ----
   'مفارش أسرّة': 'Bed sheets', 'أغطية مخدات': 'Pillow covers', 'مناشف': 'Towels', 'مناشف كبيرة': 'Large towels', 'مناشف صغيرة': 'Small towels', 'مناشف حمام': 'Bath towels',
   'روب حمام': 'Bathrobe', 'مناديل قماشية': 'Cloth napkins', 'أغطية كراسي': 'Chair covers', 'ملابس موظفين': 'Staff uniforms', 'شراشف': 'Sheets', 'أرواب حمام': 'Bathrobes',
+  // تغيير كلمة المرور المؤقتة (أول دخول)
+  'غيّر كلمة المرور': 'Change your password', 'كلمة المرور الجديدة 8 أحرف على الأقل': 'New password (at least 8 characters)', 'أعد كتابتها': 'Type it again',
+  'كلمتين المرور مو متطابقات': "The passwords don't match", 'تم تغيير كلمة المرور ✓': 'Password changed ✓', 'اختر كلمة مرور جديدة غير المؤقتة': 'Choose a new password, not the temporary one',
   'يظهر آخر': 'showing the last', 'طلب منتهي': 'finished orders', 'بطانيات': 'Blankets', 'ستائر': 'Curtains', 'مفارش طاولات': 'Tablecloths', 'مناديل قماش': 'Cloth napkins', 'زي موظفين': 'Staff uniforms', 'دواسات': 'Bath mats', 'مخدات': 'Pillows', 'لحاف': 'Duvet', 'لحافات': 'Duvets',
 };
 
 // نصوص فيها أرقام أو بيانات
 const EN_PATTERNS = [
   [/^الطلب #(\d+)$/, (m, a) => `Order #${a}`],
+  [/^أهلاً (.+?)، دخلتوا بكلمة مرور مؤقتة.*$/, (m, a) => `Hi ${a}, you logged in with a temporary password. Please choose your own new password before you continue.`],
   [/^زيادة (.+)$/, (m, a) => `Increase ${tr(a)}`],
   [/^إنقاص (.+)$/, (m, a) => `Decrease ${tr(a)}`],
   [/^عدد (.+)$/, (m, a) => `Quantity of ${tr(a)}`],

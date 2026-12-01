@@ -84,16 +84,12 @@ function openLeadImportDialog() {
   dlg.id = 'dlgLeadImport'; dlg.className = 'dialog dialog-lg';
   dlg.innerHTML = `
     <form method="dialog" id="leadImportForm">
-      <header class="dlg-head"><h2>استيراد بيانات المنشآت</h2><p>الصقي قائمة المنشآت أو ارفعي كشف PDF. راجعي البيانات قبل إضافتها.</p></header>
+      <header class="dlg-head"><h2>استيراد قائمة منشآت</h2><p>الصق قائمة المنشآت (الاسم والجوال ورابط الموقع)، وراجع البيانات قبل إضافتها. تنحفظ كمسودات تكمّلها بعدين.</p></header>
       <div class="dialog-body">
-        <div class="tabs" style="display:flex;gap:8px;margin-bottom:14px">
-          <button type="button" class="btn btn-primary btn-sm" data-import-tab="text">لصق نص</button>
-          <button type="button" class="btn btn-light btn-sm" data-import-tab="pdf">رفع PDF</button>
-        </div>
         <section data-import-panel="text">
           <label class="field"><span>نص الكشف</span><textarea class="input" id="leadImportText" rows="8" style="min-height:180px;resize:vertical" placeholder="الصقي أسماء المنشآت وأرقام التواصل وروابط المواقع…"></textarea></label>
         </section>
-        <section data-import-panel="pdf" hidden>
+        <section data-import-panel="pdf" hidden style="display:none">
           <label class="field"><span>ملف PDF</span><input class="input" type="file" id="leadImportPdf" accept="application/pdf,.pdf"></label>
           <p class="field-hint">يدعم ملفات PDF النصية والمصوّرة. الحد الأقصى 15 ميجابايت و30 صفحة.</p>
         </section>

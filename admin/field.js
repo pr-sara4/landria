@@ -547,14 +547,16 @@ function convertLead(l) {
     $('#cvEdit').onclick = () => { $('#dlgView').close(); openLeadForm(l); };
     return;
   }
-  const pass = typeof genPassword === 'function' ? genPassword() : Math.random().toString(36).slice(2, 12);
+  // الافتراضي: اسم المستخدم = رقم السجل التجاري، وكلمة المرور 12345678 (يغيّرها العميل أول ما يدخل)
+  const DEFAULT_PASS = '12345678';
+  const crUser = /^\d{10}$/.test(l.cr_number || '') ? l.cr_number : '';
   openView(`
     <form id="formConvert" novalidate>
       <header class="dlg-head"><h2>حوّل «${esc(l.name)}» لعميل</h2>
-        <p>ينفتح لها حساب في ${l.facility_type === 'laundry' ? 'تطبيق المغاسل' : 'بوابة المنشآت'} ببياناتها المسجلة، وفرعها الأول من العنوان والموقع. أعطوا العميل بيانات الدخول.</p></header>
+        <p>ينفتح لها حساب في ${l.facility_type === 'laundry' ? 'تطبيق المغاسل' : 'بوابة المنشآت'} ببياناتها المسجلة، وفرعها الأول من العنوان والموقع. أعطوا العميل بيانات الدخول، وأول ما يدخل يطلب منه يغيّر كلمة المرور.</p></header>
       <div class="form-grid">
-        <label class="field"><span>اسم المستخدم * <span class="field-hint">إنجليزي صغير وأرقام</span></span><input name="username" class="input" dir="ltr" maxlength="32" autocapitalize="none" placeholder="مثال: alnakheel-hotel"></label>
-        <label class="field"><span>كلمة المرور *</span><input name="password" class="input" dir="ltr" maxlength="72" value="${esc(pass)}"></label>
+        <label class="field"><span>اسم المستخدم * <span class="field-hint">إنجليزي صغير وأرقام</span></span><input name="username" class="input" dir="ltr" maxlength="32" autocapitalize="none" placeholder="مثال: alnakheel-hotel" value="${esc(crUser)}"></label>
+        <label class="field"><span>كلمة المرور * <span class="field-hint">مؤقتة، يغيّرها أول دخول</span></span><input name="password" class="input" dir="ltr" maxlength="72" value="${DEFAULT_PASS}"></label>
       </div>
       <p class="form-error" hidden></p>
       <div class="dlg-actions" style="margin-top:16px">
@@ -578,10 +580,11 @@ function convertLead(l) {
         if (current === 'leads') Pages.leads.draw();
         const url = l.facility_type === 'laundry' ? 'landry/index.html' : 'hotel/index.html';
         $('#viewBody').innerHTML = `
-          <div class="dlg-head"><h2>صارت «${esc(l.name)}» عميل في لاندريا ✓</h2><p>أعطوهم بيانات الدخول، وكلمة المرور ما تنعرض مرة ثانية.</p></div>
+          <div class="dlg-head"><h2>صارت «${esc(l.name)}» عميل في لاندريا ✓</h2><p>أعطوهم بيانات الدخول. أول ما يدخلون يطلب منهم يغيّرون كلمة المرور.</p></div>
           <dl class="dv-grid" style="margin-top:14px">${dvRow('اسم المستخدم', `<b dir="ltr">${esc(username)}</b>`)}${dvRow('كلمة المرور', `<b dir="ltr">${esc(password)}</b>`)}</dl>
           <div class="dv-actions"><button type="button" class="btn btn-primary" id="cvCopy">${icon('copy')}نسخ البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`;
-        $('#cvCopy').onclick = () => copyText(`لاندريا — ${l.name}\nاسم المستخدم: ${username}\nكلمة المرور: ${password}\n(${url})`).then(() => toast('تم النسخ ✓'));
+        const link = new URL(`../${url}`, location.href).href;
+        $('#cvCopy').onclick = () => copyText(`لاندريا — ${l.name}\nاسم المستخدم: ${username}\nكلمة المرور المؤقتة: ${password}\n(تتغيّر أول ما تدخلون)\n${link}`).then(() => toast('تم النسخ ✓'));
       } catch (ex) {
         if (errCode(ex) === 'USERNAME_TAKEN') showFieldErrors(form, [{ name: 'username', msg: ERRORS.USERNAME_TAKEN }], err);
         else { err.textContent = errText(ex); err.hidden = false; }
@@ -839,10 +842,9 @@ function buildLeadForm(host) {
           <div class="lead-main">
           <div class="auto-banner" id="ldAutoBanner" hidden></div>
           <div class="pdf-fill" id="ldPdfBar">${icon('upload')}
-            <span class="pdf-fill-t"><b>بيانات المنشأة عندك جاهزة؟</b> ارفع ملف PDF أو الصق النص، ونعبّي الخانات قدامك. اللي ما لقيناه يبقى فاضي تكمّله أو تحفظ مسودة.</span>
+            <span class="pdf-fill-t"><b>بيانات المنشأة عندك جاهزة؟</b> الصق النص ونعبّي الخانات قدامك. اللي ما لقيناه يبقى فاضي تكمّله أو تحفظ مسودة.</span>
             <span class="pdf-fill-acts">
               <button type="button" class="btn btn-light btn-sm" id="ldPasteBtn">${icon('clipboard')}لصق نص</button>
-              <label class="btn btn-light btn-sm">${icon('upload')}ملف PDF<input type="file" id="ldPdf" accept="application/pdf,.pdf" hidden></label>
             </span>
             <div class="pdf-paste" id="ldPasteBox" hidden>
               <textarea class="input" id="ldPasteText" rows="6" placeholder="الصق هنا بيانات المنشأة، مثلًا:
@@ -1191,14 +1193,6 @@ function buildLeadForm(host) {
       return true;
     } catch (ex) { msg.textContent = ex.message || errText(ex); msg.classList.add('bad'); return false; }
   };
-  $('#ldPdf').addEventListener('change', async e => {
-    e.stopPropagation();
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-    await runFill(async say => parseFacilitySheet(await pdfText(file, say)),
-      'ما لقينا بيانات واضحة في الملف. لازم يكون فيه عناوين مثل «رقم السجل التجاري» و«الرقم الضريبي» و«الجوال».');
-  });
   // لصق نص (من واتساب أو إيميل…)
   const pasteBox = $('#ldPasteBox'), pasteText = $('#ldPasteText');
   $('#ldPasteBtn').onclick = () => { pasteBox.hidden = !pasteBox.hidden; if (!pasteBox.hidden) pasteText.focus(); };
