@@ -14,6 +14,7 @@ on:
       - 'admin/**'
       - 'shared/**'
       - 'deploy/researcher/**'
+      - 'deploy/invitation/**'
       - '.github/workflows/deploy-researcher.yml'
   workflow_dispatch:   # تشغيل يدوي من تبويب Actions
 
@@ -31,11 +32,12 @@ jobs:
       - name: تجهيز الملفات (صفحة الباحث والمشترك وصفحة الدخول بس)
         # على الموقع مجلد الإدارة اسمه researcher، والرابط القديم /admin/ يحوّل له
         run: |
-          mkdir -p site/admin
+          mkdir -p site/admin site/invitation
           cp -r admin site/researcher
           cp -r shared site/
           cp deploy/researcher/index.html site/index.html
           cp deploy/researcher/admin-redirect.html site/admin/index.html
+          cp deploy/invitation/index.html site/invitation/index.html
           find site -type f | sort
 
       - name: الرفع على هوستقيتر (cPanel)
@@ -54,7 +56,7 @@ jobs:
           check() { echo "$1" | jq -e '.status == 1' > /dev/null || { echo "$1" | jq -c '.errors // .'; return 1; }; }
 
           # المجلدات (لو موجودة يتجاهل الخطأ)
-          for d in researcher shared admin; do
+          for d in researcher shared admin invitation; do
             "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=${ROOT}&name=${d}" > /dev/null || true
           done
 
@@ -71,4 +73,5 @@ jobs:
           upload "$ROOT/researcher" site/researcher/*
           upload "$ROOT/shared" site/shared/*
           upload "$ROOT/admin" site/admin/index.html
+          upload "$ROOT/invitation" site/invitation/index.html
           echo "تم النشر على https://survey.lundria.com"

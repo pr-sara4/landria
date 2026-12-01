@@ -227,7 +227,11 @@ Pages.leads = {
 
   async show(el) {
     this.el = el;
-    $('#pageTools').innerHTML = `<button type="button" class="btn btn-primary" id="btnNewLead">${icon('plus')}تسجيل منشأة جديدة</button>`;
+    $('#pageTools').innerHTML = `<button type="button" class="btn btn-light" id="btnInviteLead">${icon('link')}رابط تعبئة لمنشأة</button>
+      <button type="button" class="btn btn-light" id="btnImportLeads">${icon('upload')}استيراد قائمة (PDF أو نص)</button>
+      <button type="button" class="btn btn-primary" id="btnNewLead">${icon('plus')}تسجيل منشأة جديدة</button>`;
+    $('#btnInviteLead').onclick = () => openLeadInvitationDialog();
+    $('#btnImportLeads').onclick = () => openLeadImportDialog();
     $('#btnNewLead').onclick = () => openLeadForm(null);
     el.innerHTML = skeleton(2);
     await this.load();
@@ -315,7 +319,7 @@ Pages.leads = {
 
     const body = shown.map(l => `<tr${sel.has(l.id) ? ' class="row-sel"' : ''}>
       ${canDel ? `<td class="sel-cell"><input type="checkbox" class="sel-box" data-sel="${l.id}"${sel.has(l.id) ? ' checked' : ''} aria-label="تحديد ${esc(l.name)}"></td>` : ''}
-      <td><span class="cell-name">${esc(l.name)}${l.is_draft ? ' <span class="tag amber">مسودة</span>' : ''}</span><span class="sub-cell">${l.cr_number ? `س.ت <span dir="ltr">${esc(l.cr_number)}</span>` : esc(l.owner_name || '')}</span></td>
+      <td><span class="cell-name">${esc(l.name)}${l.filled_by_facility ? ' <span class="tag blue">عبّتها المنشأة</span>' : ''}${l.is_draft ? ' <span class="tag amber">مسودة</span>' : ''}</span><span class="sub-cell">${l.cr_number ? `س.ت <span dir="ltr">${esc(l.cr_number)}</span>` : esc(l.owner_name || '')}</span></td>
       <td data-label="الجوال">${telLink(l.phone)}</td>
       <td data-label="الحي">${esc(l.district || '—')}</td>
       <td>${l.status === 'signed' ? leadBadge(l.status) : l.status === 'rejected' ? '<span class="badge off">غير مهتم</span>' : '<span class="badge done">مهتم</span>'}</td>
@@ -838,6 +842,11 @@ function buildLeadForm(host) {
           </aside>
           <div class="lead-main">
           <div class="auto-banner" id="ldAutoBanner" hidden></div>
+          <div class="pdf-fill" id="ldPdfBar">${icon('upload')}
+            <span class="pdf-fill-t"><b>بيانات المنشأة عندك في ملف PDF؟</b> ارفعه ونعبّي الخانات تلقائيًا، وبعدها راجعها.</span>
+            <label class="btn btn-light btn-sm">اختيار ملف PDF<input type="file" id="ldPdf" accept="application/pdf,.pdf" hidden></label>
+            <p class="pdf-msg" id="ldPdfMsg" aria-live="polite"></p>
+          </div>
 
         <section class="card fac-card">
           <header class="card-head"><div><h3>الحالة</h3><p>هل المنشأة مهتمة بالتعاقد مع لاندريا؟</p></div></header>
@@ -1052,7 +1061,7 @@ function buildLeadForm(host) {
     const ft = form.querySelector('input[name="ftype"]:checked')?.value;
     const typeTxt = ft === 'other' ? (form.elements.ftype_other.value.trim() || 'أخرى') : FACILITY_TYPES[ft];
     nav.innerHTML = `
-      <div class="ld-side-head"><b>${form.dataset.id && form.dataset.draft !== '1' ? 'تعديل منشأة' : 'إضافة منشأة'}</b><span dir="ltr">${active + 1} / ${n}</span></div>
+      <div class="ld-side-head"><b>${form.dataset.invitation === '1' ? 'تسجيل المنشأة' : form.dataset.id && form.dataset.draft !== '1' ? 'تعديل منشأة' : 'إضافة منشأة'}</b><span dir="ltr">${active + 1} / ${n}</span></div>
       <div class="ld-bar"><i style="width:${((active + 1) / n) * 100}%"></i></div>
       <small class="ld-type">نوع المنشأة: ${esc(typeTxt || '')}${form.dataset.draft === '1' ? ' · <span class="tag amber">مسودة</span>' : ''}</small>
       ${vis.map((c, i) => {
@@ -1135,7 +1144,7 @@ function buildLeadForm(host) {
     form._sync();
     if (s.pt) ldPicker.show(s.pt);
   };
-  const queueAuto = () => { clearTimeout(autoT); autoT = setTimeout(form._autoSave, 1200); };
+  const queueAuto = () => { if (form.dataset.invitation === '1') return; clearTimeout(autoT); autoT = setTimeout(form._autoSave, 1200); };
   form.addEventListener('input', queueAuto);
   form.addEventListener('change', queueAuto);
 
@@ -1155,6 +1164,28 @@ function buildLeadForm(host) {
       const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
       if (blob) await uploadLeadPhoto(blob);
     } catch { $('#ldFileMsg').textContent = 'ما قدرنا نقرأ الصورة'; }
+  });
+
+  // تعبئة الخانات من ملف PDF فيه بيانات المنشأة (pdf-read.js)
+  $('#ldPdf').addEventListener('change', async e => {
+    e.stopPropagation();
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const msg = $('#ldPdfMsg');
+    msg.className = 'pdf-msg';
+    try {
+      const { filled, kept } = await fillLeadFormFromPdf(form, file, t => { msg.textContent = t; });
+      if (!filled.length) {
+        msg.textContent = kept.length ? 'البيانات اللي في الملف موجودة في الخانات من قبل، ما غيّرنا شي.'
+          : 'ما لقينا بيانات واضحة في الملف. لازم يكون فيه عناوين مثل «رقم السجل التجاري» و«الرقم الضريبي» و«الجوال».';
+        msg.classList.add('bad');
+        return;
+      }
+      const names = filled.map(k => SHEET_FIELD_NAMES[k]).filter(Boolean);
+      msg.innerHTML = `${icon('checkCircle')}تعبّت ${fmtNum(filled.length)} ${filled.length === 1 ? 'خانة' : 'خانات'} من الملف (${esc(names.join('، '))}). الخانات المعبّاة ملوّنة، راجعها قبل الإرسال${kept.length ? `. وما غيّرنا ${fmtNum(kept.length)} ${kept.length === 1 ? 'خانة كانت معبّاة' : 'خانات كانت معبّاة'}` : ''}.`;
+      msg.classList.add('ok');
+    } catch (ex) { msg.textContent = ex.message || errText(ex); msg.classList.add('bad'); }
   });
 
   form._markErrors = () => {
@@ -1205,9 +1236,11 @@ function buildLeadForm(host) {
 // يفتح صفحة التسجيل (جديد) أو التعديل
 function openLeadForm(lead) { location.hash = '#newlead' + (lead ? `/${lead.id}` : ''); }
 
-async function setupLeadForm(host, lead) {
+// invitation: لما المنشأة نفسها تعبّي من رابط الدعوة ({ token_hash, facility_type, name })
+async function setupLeadForm(host, lead, invitation = null) {
   buildLeadForm(host);
   const form = $('#formLead');
+  if (invitation) form.dataset.invitation = '1';
   form.reset();
   clearFieldErrors(form);
   form._typed.clear();
@@ -1241,7 +1274,7 @@ async function setupLeadForm(host, lead) {
     ['district', 'street', 'postal_code', 'building_no'].forEach(n => { if (f[n].value) form._typed.add(n); });
   }
   form._sync();
-  const pre = !lead && window._ldPrefill;
+  const pre = !lead && !invitation && window._ldPrefill;
   window._ldPrefill = null;
   if (pre) {
     f.brand_name.value = pre.name || '';
@@ -1251,10 +1284,21 @@ async function setupLeadForm(host, lead) {
   const startPt = lead && lead.lat != null ? { lat: lead.lat, lng: lead.lng } : pre && pre.lat != null ? { lat: pre.lat, lng: pre.lng } : null;
   ldPicker.show(startPt);
   if (pre && startPt) setTimeout(() => ldAutofill && ldAutofill(startPt), 400);
-  else if (!lead) setTimeout(() => ldPicker.locate(true), 300);
+  else if (!lead && !invitation) setTimeout(() => ldPicker.locate(true), 300);
+  if (invitation) {
+    f.brand_name.value = invitation.name || '';
+    const chosen = form.querySelector(`input[name="ftype"][value="${invitation.facility_type}"]`);
+    if (chosen) chosen.checked = true;
+    form.querySelectorAll('input[name="ftype"]').forEach(x => { x.disabled = true; });
+    form.querySelector('.ld-info')?.remove();
+    $('#ldFilesCard')?.setAttribute('hidden', '');
+    $('#ldDraft')?.setAttribute('hidden', '');
+    $('#ldCancel')?.setAttribute('hidden', '');
+    form._sync();
+  }
   if (!lead) f.brand_name.focus();
   // بيانات محفوظة على الجهاز وما انرسلت؟
-  const saved = form._autoRead();
+  const saved = invitation ? null : form._autoRead();
   if (saved && saved.vals?.length) {
     const b = $('#ldAutoBanner');
     b.innerHTML = `${icon('bell')}<span>فيه بيانات محفوظة على الجهاز من ${esc(new Date(saved.at).toLocaleString('ar-SA-u-nu-latn', { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} ما انحفظت في النظام.</span>
@@ -1362,6 +1406,22 @@ async function setupLeadForm(host, lead) {
     if (draft) {
       if (!/^\d{10}$/.test(row.cr_number || '')) row.cr_number = null;
       if (!/^3\d{13}3$/.test(row.vat_number || '')) row.vat_number = null;
+    }
+    if (invitation) {
+      if (draft) return;
+      row.interest = ni ? 'no' : 'yes';
+      await busy(e.submitter, async () => {
+        try {
+          await rpc(db, 'submit_lead_invitation', { p_token_hash: invitation.token_hash, p_lead: row });
+          host.innerHTML = `<section class="card invite-done"><div class="invite-ok">${icon('checkCircle')}</div><h2>وصلتنا بياناتكم ✓</h2><p>شكرًا لكم. فريق لاندريا بيتواصل معكم قريب.</p></section>`;
+          window.scrollTo(0, 0);
+        } catch (ex) {
+          err.textContent = /INVITATION_INVALID_OR_USED/.test(String(ex?.message)) ? 'هذا الرابط منتهي أو انستخدم قبل. تواصلوا مع اللي أرسله لكم.' : errText(ex);
+          err.hidden = false;
+          err.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+      });
+      return;
     }
     const wasDraft = form.dataset.draft === '1';
     const editId = Number(form.dataset.id) || null;

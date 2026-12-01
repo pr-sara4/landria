@@ -857,3 +857,17 @@ select.input {
 .obx-bar .i { width: 18px; height: 18px; flex: none; }
 .obx-bar.bad { background: #fdecec; color: #9b1c1c; }
 .obx-bar .sel-acts { display: inline-flex; gap: 8px; align-items: center; }
+
+/* تعبئة نموذج المنشأة من ملف PDF */
+.pdf-fill { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; padding: 12px 14px; border: 1px dashed #b9cdf0; border-radius: 14px; background: #f5f9ff; color: var(--ink-2); font-size: 14px; }
+.pdf-fill > .i { width: 20px; height: 20px; color: var(--blue-700); flex: none; }
+.pdf-fill-t { flex: 1; min-width: 220px; }
+.pdf-msg { flex-basis: 100%; margin: 0; font-size: 13.5px; }
+.pdf-msg:empty { display: none; }
+.pdf-msg.ok { color: #1d7a3a; }
+.pdf-msg.bad { color: #b42318; }
+.pdf-msg .i { width: 16px; height: 16px; vertical-align: -3px; margin-inline-end: 4px; }
+.input.from-pdf { background: #f0fdf4; border-color: #86d39b; }
+/* صفحة رابط التعبئة (المنشأة تعبّي بياناتها) */
+.invite-done { max-width: 620px; margin: 40px auto; padding: 36px 24px; text-align: center; }
+.invite-ok .i { width: 52px; height: 52px; color: #1d7a3a; }

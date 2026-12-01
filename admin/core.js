@@ -243,9 +243,9 @@ function openView(html) {
   if (!d.open) d.showModal();
 }
 document.addEventListener('click', e => {
-  if (e.target.closest('[data-close]')) $('#dlgView').close();
+  if (e.target.closest('[data-close]')) $('#dlgView')?.close();
 });
-$('#dlgView').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$('#dlgView')?.addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 const dvRow = (label, value) => `<div><dt>${esc(label)}</dt><dd>${value == null || value === '' ? '—' : value}</dd></div>`;
 const mapLink = (lat, lng, label = 'فتح في الخريطة') =>
