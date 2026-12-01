@@ -505,6 +505,15 @@ async function startApp({ db, role, subtitle, onReady, onSignup, help }) {
   showLogin({ db, role, subtitle, note, onReady, onSignup, help });
 }
 
+// نطلب من المتصفح (قوقل كروم وغيره) يحفظ اسم المستخدم وكلمة المرور، ويعبّيها تلقائيًا المرة الجاية
+async function rememberLogin(user, pass, name) {
+  try {
+    if (window.PasswordCredential && navigator.credentials?.store) {
+      await navigator.credentials.store(new PasswordCredential({ id: user, password: pass, name: name || user }));
+    }
+  } catch { /* المتصفح ما يدعمها أو المستخدم رفض: عادي */ }
+}
+
 function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
   const wrap = document.createElement('div');
   wrap.className = 'auth';
@@ -557,6 +566,7 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
           await db.auth.signOut({ scope: 'local' });
           throw new Error('banned');
         }
+        await rememberLogin(user, pass, p.name);
         if (p.role !== role) {
           btn.textContent = 'جاري التحويل لصفحتك…';
           if (await sendToRoleHome(db, p.role)) return;

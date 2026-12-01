@@ -38,7 +38,7 @@ function entityPage(kind) {
   const isL = kind === 'laundry';
   const role = isL ? 'admin' : 'hotel';
   const perm = isL ? 'laundries' : 'facilities';
-  const state = { q: '', status: '', sort: 'new' };
+  const state = { q: '', status: '', sort: 'new', sel: new Set() };   // sel: الحسابات المحددة
   const page = {
     icon: isL ? 'washer' : 'building',
     group: 'التشغيل',
@@ -70,6 +70,12 @@ function entityPage(kind) {
       let rows = all.filter(r => (!state.status || r.state[0] === state.status)
         && (!q || norm(`${r.f.brand_name || ''} ${r.p.name} ${r.p.username} ${r.p.phone || ''} ${r.f.cr_number || ''}`).includes(q)));
       rows.sort((a, b) => (state.sort === 'orders' ? nz(b.st.orders) - nz(a.st.orders) : Date.parse(b.p.created_at) - Date.parse(a.p.created_at)));
+      // التحديد (لمن عنده صلاحية التعديل): نشيل اللي ما عاد يطلع بالفلتر
+      const canSel = has(perm + '.edit'), sel = state.sel, shownIds = new Set(rows.map(r => r.p.id));
+      for (const id of [...sel]) if (!shownIds.has(id)) sel.delete(id);
+      const allOn = canSel && rows.length > 0 && rows.every(r => sel.has(r.p.id));
+      const selBox = r => (canSel ? `<td class="sel-cell"><input type="checkbox" class="sel-box" data-sel="${r.p.id}"${sel.has(r.p.id) ? ' checked' : ''} aria-label="تحديد ${esc(r.f.brand_name || r.p.name)}"></td>` : '');
+      const selHead = canSel ? `<th class="sel-cell"><input type="checkbox" class="sel-box" id="entSelHead"${allOn ? ' checked' : ''} aria-label="تحديد الكل" title="تحديد الكل"></th>` : '';
 
       const active = all.filter(r => r.state[1] === 'done').length;
       const incomplete = all.filter(r => r.state[1] === 'wait').length;
@@ -84,8 +90,8 @@ function entityPage(kind) {
 
       const statusOpts = ['نشطة', 'بياناتها ناقصة', 'موقوفة'].map(s => `<option value="${s}"${state.status === s ? ' selected' : ''}>${s}</option>`).join('');
       const head = isL
-        ? '<th>المغسلة</th><th>الحالة</th><th>الفروع</th><th>المناديب</th><th>الطلبات</th><th>القطع</th><th>متوسط الزمن</th><th>آخر طلب</th><th>التسجيل</th><th></th>'
-        : '<th>المنشأة</th><th>النوع</th><th>الحالة</th><th>الفروع</th><th>الطلبات</th><th>المستعجلة</th><th>القطع</th><th>آخر طلب</th><th>التسجيل</th><th></th>';
+        ? selHead + '<th>المغسلة</th><th>الحالة</th><th>الفروع</th><th>المناديب</th><th>الطلبات</th><th>القطع</th><th>متوسط الزمن</th><th>آخر طلب</th><th>التسجيل</th><th></th>'
+        : selHead + '<th>المنشأة</th><th>النوع</th><th>الحالة</th><th>الفروع</th><th>الطلبات</th><th>المستعجلة</th><th>القطع</th><th>آخر طلب</th><th>التسجيل</th><th></th>';
       const body = rows.map(r => {
         const common = `<td data-label="الطلبات" class="num">${fmtNum(nz(r.st.orders))}${nz(r.st.active) ? `<span class="sub-cell">${r.st.active} جارية</span>` : ''}</td>`;
         const last = `<td data-label="آخر طلب" class="h-date">${r.st.last_order ? ago(Date.parse(r.st.last_order)) : '—'}</td>`;
@@ -94,9 +100,9 @@ function entityPage(kind) {
         const name = `<td><span class="cell-name">${esc(r.f.brand_name || r.p.name)}</span><span class="sub-cell" dir="ltr" style="text-align:start">@${esc(r.p.username)}</span></td>`;
         const badge = `<td><span class="badge ${r.state[1]}">${r.state[0]}</span></td>`;
         return isL
-          ? `<tr>${name}${badge}<td data-label="الفروع" class="num">${r.branches}</td><td data-label="المناديب" class="num">${r.people}</td>${common}
+          ? `<tr${sel.has(r.p.id) ? ' class="row-sel"' : ''}>${selBox(r)}${name}${badge}<td data-label="الفروع" class="num">${r.branches}</td><td data-label="المناديب" class="num">${r.people}</td>${common}
              <td data-label="القطع" class="num">${fmtNum(nz(r.st.pieces))}</td><td data-label="متوسط الزمن" class="num">${fmtHours(r.st.avg_hours)}</td>${last}${reg}${open}</tr>`
-          : `<tr>${name}<td><span class="tag">${esc(typeName(r.f))}</span></td>${badge}<td data-label="الفروع" class="num">${r.branches}</td>${common}
+          : `<tr${sel.has(r.p.id) ? ' class="row-sel"' : ''}>${selBox(r)}${name}<td><span class="tag">${esc(typeName(r.f))}</span></td>${badge}<td data-label="الفروع" class="num">${r.branches}</td>${common}
              <td data-label="المستعجلة" class="num">${fmtNum(nz(r.st.urgent))}</td><td data-label="القطع" class="num">${fmtNum(nz(r.st.pieces))}</td>${last}${reg}${open}</tr>`;
       }).join('');
 
@@ -109,6 +115,11 @@ function entityPage(kind) {
             <select class="input" id="entSort"><option value="new"${state.sort === 'new' ? ' selected' : ''}>الأحدث تسجيلًا</option><option value="orders"${state.sort === 'orders' ? ' selected' : ''}>الأكثر طلبات</option></select>
             <span class="grow"></span><span class="count">${rows.length} من ${all.length}</span>
           </div>
+          ${canSel && sel.size ? `<div class="sel-bar"><span>${icon('checkCircle')}محدد <b>${fmtNum(sel.size)}</b> ${isL ? 'مغسلة' : 'منشأة'}</span>
+            <span class="sel-acts"><button type="button" class="link-btn" id="entSelNone">إلغاء التحديد</button>
+            <button type="button" class="btn btn-light btn-sm" data-bulk="on">${icon('power')}تفعيل</button>
+            <button type="button" class="btn btn-light btn-sm br-off" data-bulk="off">${icon('power')}إيقاف</button>
+            <button type="button" class="btn btn-danger btn-sm" data-bulk="del">${icon('trash')}حذف</button></span></div>` : ''}
           ${rows.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`
             : emptyHTML(page.icon, all.length ? 'ما فيه نتائج' : (isL ? 'ما فيه مغاسل مسجلة بعد' : 'ما فيه منشآت مسجلة بعد'), all.length ? 'غيّر البحث أو الفلتر' : 'تظهر هنا أول ما يسجّلون')}
         </div></section></div>`;
@@ -118,6 +129,51 @@ function entityPage(kind) {
       $('#entStatus', this.el).onchange = e => { state.status = e.target.value; this.draw(); };
       $('#entSort', this.el).onchange = e => { state.sort = e.target.value; this.draw(); };
       $$('[data-open]', this.el).forEach(b => { b.onclick = () => this.open(b.dataset.open); });
+      if (canSel) this.bindSelection(rows);
+    },
+    bindSelection(rows) {
+      const sel = state.sel;
+      const head = $('#entSelHead', this.el);
+      if (head) head.indeterminate = sel.size > 0 && !head.checked;
+      head?.addEventListener('change', () => { if (head.checked) rows.forEach(r => sel.add(r.p.id)); else sel.clear(); this.draw(); });
+      $$('[data-sel]', this.el).forEach(b => b.addEventListener('change', () => { if (b.checked) sel.add(b.dataset.sel); else sel.delete(b.dataset.sel); this.draw(); }));
+      $('#entSelNone', this.el)?.addEventListener('click', () => { sel.clear(); this.draw(); });
+      $$('[data-bulk]', this.el).forEach(b => b.addEventListener('click', e => this.bulk(b.dataset.bulk, e.currentTarget)));
+    },
+    // إيقاف / تفعيل / حذف المحدد
+    async bulk(act, btn) {
+      const ids = [...state.sel];
+      const list = ids.map(id => this.rows().find(r => r.p.id === id)).filter(Boolean);
+      const names = list.slice(0, 3).map(r => r.f.brand_name || r.p.name).join('، ') + (list.length > 3 ? ` و${list.length - 3} غيرها` : '');
+      const what = isL ? 'مغاسل' : 'منشآت';
+      if (act === 'del') {
+        const ok = await confirmAsk(`حذف ${fmtNum(list.length)} ${what} نهائيًا؟`,
+          `${names}. ينحذف الحساب مع بياناته وفروعه و${isL ? 'مناديبه' : 'حسابات فروعه'}، وما يرجع. اللي عنده طلبات ما ينحذف عشان ما تضيع الفواتير، وتقدر توقفه بدل الحذف.`, 'حذف نهائي');
+        if (!ok) return;
+        await busy(btn, async () => {
+          try {
+            const r = await callFunction(db, { action: 'accounts_delete', ids });
+            state.sel.clear();
+            await this.refresh();
+            if (r.skipped?.length) await confirmAsk(`انحذف ${fmtNum(r.deleted)}، وما انحذف ${fmtNum(r.skipped.length)}`, `عندهم طلبات مسجلة، فما ينحذفون عشان ما تضيع الفواتير: ${r.skipped.join('، ')}. تقدر توقفهم بدل الحذف.`, 'تمام');
+            else toast(`انحذف ${fmtNum(r.deleted)} ${what}`);
+          } catch (ex) { toast(errText(ex)); }
+        });
+        return;
+      }
+      const on = act === 'on';
+      const todo = list.filter(r => r.p.active !== on);
+      if (!todo.length) { toast(on ? 'كلها مفعّلة' : 'كلها موقوفة'); return; }
+      const ok = await confirmAsk(on ? `تفعيل ${fmtNum(todo.length)} ${what}؟` : `إيقاف ${fmtNum(todo.length)} ${what}؟`,
+        on ? `${names}. يرجعون يدخلون، والحسابات التابعة يفعّلها صاحب الحساب.` : `${names}. ما راح يقدرون يدخلون ولا يستقبلون طلبات، ومعهم حساباتهم التابعة.`, on ? 'تفعيل' : 'إيقاف');
+      if (!ok) return;
+      await busy(btn, async () => {
+        let done = 0;
+        for (const r of todo) { try { await callFunction(db, { action: 'staff_update', id: r.p.id, active: on }); done++; } catch { /* نكمل الباقي */ } }
+        state.sel.clear();
+        await this.refresh();
+        toast(on ? `تم تفعيل ${fmtNum(done)}` : `تم إيقاف ${fmtNum(done)}`);
+      });
     },
     open(id) {
       const r = this.rows().find(x => x.p.id === id);

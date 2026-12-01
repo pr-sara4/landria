@@ -501,6 +501,32 @@ Deno.serve(async (req) => {
       return reply({ deleted });
     }
 
+    // ---- المنشآت والمغاسل: حذف حسابات محددة (facilities.edit / laundries.edit) ----
+    // اللي عنده طلبات ما ينحذف (عشان الفواتير والسجل)، ويرجع اسمه في skipped
+    if (action === 'accounts_delete') {
+      const ids = Array.isArray(input.ids) ? [...new Set(input.ids.filter((x): x is string => typeof x === 'string'))].slice(0, 500) : [];
+      if (!ids.length) throw new Fail('MISSING_FIELDS');
+      let deleted = 0;
+      const skipped: string[] = [], gone: string[] = [];
+      for (const id of ids) {
+        const { data: t } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
+        if (!t || t.org_id || t.laundry_id || !['hotel', 'admin'].includes(t.role)) continue;
+        if (!can(t.role === 'hotel' ? 'facilities.edit' : 'laundries.edit')) continue;
+        const { data: f } = await sb.from('facilities').select('brand_name').eq('id', id).maybeSingle();
+        const name = f?.brand_name || t.name;
+        const { count } = await sb.from('orders').select('id', { count: 'exact', head: true }).eq(t.role === 'hotel' ? 'hotel_id' : 'laundry_id', id);
+        if (count) { skipped.push(name); continue; }
+        const { data: kids } = await sb.from('profiles').select('id').or(`org_id.eq.${id},laundry_id.eq.${id}`);
+        for (const k of kids || []) await sb.auth.admin.deleteUser(k.id);   // حسابات الفروع / المناديب
+        const { error } = await sb.auth.admin.deleteUser(id);              // يحذف البيانات والفروع معه (cascade)
+        if (error) { skipped.push(name); continue; }
+        deleted++;
+        gone.push(name);
+      }
+      if (deleted) await audit(me, 'accounts_delete', 'accounts', null, `حذف ${deleted === 1 ? `حساب «${gone[0]}»` : `${deleted} حسابات: ${gone.slice(0, 5).map((n) => `«${n}»`).join('، ')}${gone.length > 5 ? ' …' : ''}`}`, { names: gone });
+      return reply({ deleted, skipped });
+    }
+
     // ---- جميع المنشآت: تحويل منشأة مرصودة لعميل (حساب + بيانات المنشأة + أول فرع) ----
     if (action === 'lead_convert') {
       if (!can('research')) throw new Fail('NOT_ALLOWED', 403);

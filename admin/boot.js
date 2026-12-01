@@ -36,6 +36,7 @@ function askNewPassword() {
           <p>أهلاً ${esc(me.name)}، دخلت بكلمة مرور مؤقتة. اختر كلمة مرور جديدة خاصة فيك قبل ما تكمل.</p></header>
         <label class="field"><span>كلمة المرور الجديدة <span class="field-hint">8 أحرف على الأقل</span></span>
           <input name="pass" type="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password"></label>
+        <input type="text" name="uname" autocomplete="username" value="${esc(me.username)}" readonly hidden>
         <label class="field" style="margin-top:12px"><span>أعد كتابتها</span>
           <input name="pass2" type="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password"></label>
         <p class="form-error" hidden></p>
@@ -58,6 +59,7 @@ function askNewPassword() {
     await busy(e.submitter, async () => {
       try {
         await callFunction(db, { action: 'change_own_password', password: f.pass.value });
+        await rememberLogin(me.username, f.pass.value, me.name);   // يحدّث كلمة المرور المحفوظة في المتصفح
         me.must_change_password = false;
         dlg.close();
         dlg.remove();
