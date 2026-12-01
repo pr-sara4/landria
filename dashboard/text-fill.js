@@ -1,126 +1,15 @@
 'use strict';
 /* =====================================================
-   قراءة ملفات PDF (نصية أو مصوّرة) واستخراج بيانات المنشأة منها
-   - pdfText: يطلع النص سطر سطر بالترتيب الصحيح للعربي
-     (يصلّح أشكال الحروف الخاصة اللي تطلع من بعض الملفات، والكلام المقلوب)
-   - الملف المصوّر (سكان): يتعرّف على النص بـ OCR
-   - parseFacilitySheet: يطلع بيانات منشأة وحدة (السجل، الضريبي، المدير، العنوان…)
+   تعبئة نموذج تسجيل المنشأة من نص ملصوق (واتساب، إيميل…)
+   parseFacilitySheet: يطلع بيانات المنشأة من النص (السجل، الضريبي، المدير، العنوان…)
+   fillLeadFormFromData: يعبّي الخانات الفاضية بس، واللي ما لقيناه يبقى فاضي
    ===================================================== */
 
-const PDF_LIB = {
-  src: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
-  sri: 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e',
-  worker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
-};
-const OCR_LIB = {
-  src: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
-  sri: 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F',
-};
-const PDF_MAX_MB = 15, PDF_MAX_PAGES = 30;
-
-const pdfLibLoads = new Map();
-function pdfLoadScript({ src, sri }, ready) {
-  if (ready()) return Promise.resolve();
-  if (!pdfLibLoads.has(src)) {
-    pdfLibLoads.set(src, new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = src; s.integrity = sri; s.crossOrigin = 'anonymous'; s.async = true;
-      s.onload = () => resolve();
-      s.onerror = () => { pdfLibLoads.delete(src); reject(new Error('ما قدرنا نحمّل أداة قراءة الملف. تأكد من النت وحاول مرة ثانية.')); };
-      document.head.append(s);
-    }));
-  }
-  return pdfLibLoads.get(src);
-}
-
 // أشكال الحروف الخاصة (ﻓﻨﺪق) ← حروف عادية، ونشيل التطويل وعلامات الاتجاه، والأرقام العربية ← إنجليزية
-const pdfNorm = s => String(s || '').normalize('NFKC')
+const normText = s => String(s || '').normalize('NFKC')
   .replace(/[‎‏‪-‮⁦-⁩ـ]/g, '')
   .replace(/[یى](?=[ء-ي])/g, 'ي').replace(/ی/g, 'ي').replace(/ک/g, 'ك').replace(/[ھہ]/g, 'ه')   // ی ک ھ ← ي ك ه
   .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0));
-const AR_LETTER = /[ء-ي]/;
-// بعض الملفات تحفظ العربي مقلوب (قدنف بدل فندق): نقلب كل كلمة عربية
-const flipArabic = s => s.replace(/[ء-ٰٟ]+/g, w => [...w].reverse().join(''));
-const PDF_WORDS = ['السجل', 'التجاري', 'الرقم', 'الضريبي', 'اسم', 'المنشأة', 'فندق', 'شقق', 'الحي', 'الشارع', 'جوال', 'الجوال', 'المدير', 'رقم', 'العنوان', 'البريد', 'الرياض', 'المسؤول', 'مطعم', 'شركة', 'مؤسسة'];
-const pdfScore = t => PDF_WORDS.reduce((n, w) => n + (t.split(w).length - 1), 0);
-
-// يرجّع النص (سطور) من ملف PDF
-async function pdfText(file, progress = () => {}) {
-  if (file.size > PDF_MAX_MB * 1048576) throw new Error(`حجم الملف أكبر من ${PDF_MAX_MB} ميغا.`);
-  if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) throw new Error('الملف لازم يكون PDF.');
-  progress('جاري فتح الملف…');
-  await pdfLoadScript(PDF_LIB, () => !!window.pdfjsLib);
-  pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_LIB.worker;
-  let pdf;
-  try { pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise; } catch (e) {
-    if (/password/i.test(String(e?.name || e?.message))) throw new Error('الملف محمي بكلمة مرور. افتحه واحفظه بدون حماية وارفعه مرة ثانية.');
-    throw new Error('ما قدرنا نفتح الملف. تأكد إنه PDF سليم.');
-  }
-  if (pdf.numPages > PDF_MAX_PAGES) throw new Error(`الملف أكثر من ${PDF_MAX_PAGES} صفحة. قسّمه لملفات أصغر.`);
-  const lines = [];
-  for (let i = 1; i <= pdf.numPages; i++) {
-    progress(`قراءة الصفحة ${i} من ${pdf.numPages}…`);
-    const page = await pdf.getPage(i);
-    const { items } = await page.getTextContent();
-    // نجمع الكلمات اللي على نفس الارتفاع في سطر، ونرتبها من اليمين لليسار لو السطر عربي
-    const rows = [];
-    for (const it of items) {
-      const str = pdfNorm(it.str);
-      if (!str.trim()) continue;
-      const y = it.transform[5], x = it.transform[4];
-      let row = rows.find(r => Math.abs(r.y - y) <= Math.max(2, (it.height || 10) * 0.4));
-      if (!row) rows.push(row = { y, parts: [] });
-      row.parts.push({ x, w: it.width || 0, h: Math.abs(it.transform[0]) || it.height || 10, str });
-    }
-    rows.sort((a, b) => b.y - a.y);
-    for (const r of rows) {
-      const ar = r.parts.filter(p => AR_LETTER.test(p.str)).length >= r.parts.length / 2;
-      r.parts.sort((a, b) => (ar ? b.x - a.x : a.x - b.x));
-      // بعض الملفات تحفظ كل حرف لحاله: نلصق الأجزاء المتلاصقة، ونحط مسافة بس لو فيه فراغ فعلي بينها
-      let line = '', prev = null;
-      for (const p of r.parts) {
-        if (prev) {
-          const gap = ar ? prev.x - (p.x + p.w) : p.x - (prev.x + prev.w);
-          if (gap > p.h * 0.18 && !/\s$/.test(line) && !/^\s/.test(p.str)) line += ' ';
-        }
-        line += p.str;
-        prev = p;
-      }
-      lines.push(line.replace(/\s+/g, ' ').trim());
-    }
-    lines.push('');
-  }
-  let text = lines.join('\n');
-  // الملف مصوّر (ما فيه نص): نقرأه بـ OCR
-  if (text.replace(/\s/g, '').length < 25) text = await pdfOcr(pdf, progress);
-  if (text.replace(/\s/g, '').length < 5) throw new Error('ما قدرنا نقرأ نص من الملف. جرّب نسخة أوضح، أو الصق النص بنفسك.');
-  // العربي مقلوب؟
-  const flipped = flipArabic(text);
-  if (pdfScore(flipped) > pdfScore(text)) text = flipped;
-  return text;
-}
-
-async function pdfOcr(pdf, progress) {
-  progress('الملف مصوّر، جاري التعرّف على النص… (أول مرة تاخذ شوي)');
-  await pdfLoadScript(OCR_LIB, () => !!window.Tesseract);
-  const worker = await Tesseract.createWorker('ara+eng');
-  let text = '';
-  try {
-    for (let i = 1; i <= pdf.numPages; i++) {
-      progress(`التعرّف على الصفحة ${i} من ${pdf.numPages}…`);
-      const page = await pdf.getPage(i);
-      const viewport = page.getViewport({ scale: 2 });
-      const c = document.createElement('canvas');
-      c.width = Math.ceil(viewport.width); c.height = Math.ceil(viewport.height);
-      await page.render({ canvasContext: c.getContext('2d'), viewport }).promise;
-      const { data } = await worker.recognize(c);
-      text += '\n' + pdfNorm(data.text) + '\n';
-      c.width = 0; c.height = 0;
-    }
-  } finally { await worker.terminate(); }
-  return text;
-}
-
 /* ---------- بيانات منشأة وحدة من النص ---------- */
 // العناوين اللي ممكن تجي قبل كل قيمة (الأطول أول)
 const SHEET_LABELS = [
@@ -149,7 +38,7 @@ const allLabelsRx = new RegExp(`\\s(?:${SHEET_LABELS.map(x => x[1]).join('|')})\
 
 // nameFromFirstLine: النص الملصوق غالبًا أول سطر فيه اسم المنشأة بدون عنوان
 function parseFacilitySheet(raw, { nameFromFirstLine = false } = {}) {
-  const text = pdfNorm(raw);
+  const text = normText(raw);
   const out = {};
   const put = (k, v) => { v = String(v || '').replace(/^[\s:：\-–|]+|[\s|،,.]+$/g, '').trim(); if (v && !out[k]) out[k] = v; };
   for (const line0 of text.split('\n')) {
@@ -240,7 +129,7 @@ function fillLeadFormFromData(form, data) {
     if (el.value.trim() && el.value.trim() !== v) { kept.push(k); continue; }
     if (el.value.trim() === v) continue;
     el.value = v;
-    el.classList.add('from-pdf');
+    el.classList.add('from-text');
     el.dispatchEvent(new Event('input', { bubbles: true }));
     filled.push(k);
   }

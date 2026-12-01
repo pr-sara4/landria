@@ -6,7 +6,6 @@
    (غير كذا يترفض: العنوان خارج التغطية). والتحقق يصير في قاعدة البيانات.
    ===================================================== */
 
-const MAP_STATUS_COLOR = s => (s === 'signed' ? '#1baf7a' : s === 'rejected' ? '#e34948' : s === 'new' ? '#898781' : '#eb6834');
 const TYPE_COLOR = { laundry: '#2a78d6', hotel: '#7c3aed', furnished_apartments: '#0e9aa7', restaurant: '#eb6834', other: '#898781' };
 const MAP_TYPES = ['laundry', 'hotel', 'furnished_apartments', 'restaurant'];
 const GOOGLE_BAD_MSG = 'مفتاح خرائط قوقل مرفوض من قوقل (ما عنده صلاحية). فعّلي «Places API (New)» في نفس مشروع المفتاح، وتأكدي إن المفتاح مو مقيّد على خدمات ثانية. للحين تشتغل الخريطة المجانية.';

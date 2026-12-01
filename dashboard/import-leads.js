@@ -1,20 +1,9 @@
 'use strict';
-/* استيراد جماعي للمنشآت من نص أو PDF — كل سجل يُحفظ كمسودة قابلة للاستكمال */
+/* استيراد قائمة منشآت من نص ملصوق — كل منشأة تنحفظ كمسودة تكمّلها بعدين */
 
-const IMPORT_TYPES = {
-  hotel: 'فندق',
-  furnished_apartments: 'شقق مفروشة',
-  restaurant: 'مطعم',
-  hospital: 'مستشفى / عيادة',
-  salon: 'صالون / سبا',
-  gym: 'نادي رياضي',
-  other: 'أخرى',
-  laundry: 'مغسلة',
-};
-const importNormDigits = s => String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
-const importClean = s => pdfNorm(s).trim();
+const importClean = s => normText(s).trim();
 const importPhone = s => {
-  const m = importNormDigits(s).match(/(?:\+?966\s?5|00966\s?5|05|5)\s?[0-9\s-]{8,13}/);
+  const m = normDigits(s).match(/(?:\+?966\s?5|00966\s?5|05|5)\s?[0-9\s-]{8,13}/);
   if (!m) return '';
   let p = m[0].replace(/[\s-]/g, '');
   if (p.startsWith('+966')) p = '0' + p.slice(4);
@@ -35,7 +24,7 @@ const importType = name => {
 };
 const importIsMeta = line => /^(?:رقم|رقم التواصل|رقم المسؤول|المسؤول|الجوال|الهاتف|التواصل|الموقع|رابط الموقع|العنوان|نوع المنشأة|اسم المنشأة|هاتف|جوال|phone|mobile|tel|website|location|address|name)\s*[:：-]?/i.test(line)
   || /^(?:https?:\/\/|www\.)/i.test(line)
-  || /(?:\+?966|05)[\d\s-]{7,}/.test(importNormDigits(line))
+  || /(?:\+?966|05)[\d\s-]{7,}/.test(normDigits(line))
   || /^[/\\_.\-\s]{3,}$/.test(line);
 
 function importParseText(raw, sourceName = 'نص') {
@@ -45,11 +34,11 @@ function importParseText(raw, sourceName = 'نص') {
   const pushBlock = block => {
     const lines = block.split('\n').map(importClean).filter(Boolean);
     if (!lines.length) return;
-    // نفصل السجلات المتتابعة حتى لو جاء PDF بدون أسطر فارغة بينها.
+    // نفصل السجلات المتتابعة حتى لو ما بينها أسطر فاضية
     const chunks = []; let current = [];
     for (const line of lines) {
       const hasMeta = current.some(x => importPhone(x) || /https?:\/\//i.test(x));
-      const isName = !importIsMeta(line) && !/^\d+$/.test(importNormDigits(line));
+      const isName = !importIsMeta(line) && !/^\d+$/.test(normDigits(line));
       if (isName && hasMeta) { chunks.push(current); current = [line]; }
       else current.push(line);
     }
@@ -59,7 +48,7 @@ function importParseText(raw, sourceName = 'نص') {
       const phones = [...joined.matchAll(/(?:\+?966\s?5|00966\s?5|05|5)\s?[0-9\s-]{8,13}/g)].map(m => importPhone(m[0])).filter(Boolean);
       const urls = [...joined.matchAll(/https?:\/\/[^\s<>"']+/gi)].map(m => m[0].replace(/[),،؛.]+$/, ''));
       const url = urls.find(u => /maps\.app\.goo\.gl|google\.[^/]+\/maps|maps\.google/i.test(u)) || urls[0] || '';
-      const nameLines = chunk.filter(line => !importIsMeta(line) && !/^\d+$/.test(importNormDigits(line)));
+      const nameLines = chunk.filter(line => !importIsMeta(line) && !/^\d+$/.test(normDigits(line)));
       if (nameLines.length > 1 && !phones.length && !urls.length) {
         nameLines.forEach(name => records.push({ name: name.replace(/^[-•*\d.)]+\s*/, '').trim(), phone: '', map_url: '', facility_type: importType(name), source: sourceName }));
         continue;
@@ -75,9 +64,6 @@ function importParseText(raw, sourceName = 'نص') {
   return records.filter(r => r.name);
 }
 
-// قراءة الملف من pdf-read.js (يصلّح الحروف العربية الخاصة والمقلوبة، ويقرأ الملفات المصوّرة)
-const importReadPdf = (file, progress) => pdfText(file, progress);
-
 function openLeadImportDialog() {
   document.getElementById('dlgLeadImport')?.remove();
   const dlg = document.createElement('dialog');
@@ -88,10 +74,6 @@ function openLeadImportDialog() {
       <div class="dialog-body">
         <section data-import-panel="text">
           <label class="field"><span>نص الكشف</span><textarea class="input" id="leadImportText" rows="8" style="min-height:180px;resize:vertical" placeholder="الصقي أسماء المنشآت وأرقام التواصل وروابط المواقع…"></textarea></label>
-        </section>
-        <section data-import-panel="pdf" hidden style="display:none">
-          <label class="field"><span>ملف PDF</span><input class="input" type="file" id="leadImportPdf" accept="application/pdf,.pdf"></label>
-          <p class="field-hint">يدعم ملفات PDF النصية والمصوّرة. الحد الأقصى 15 ميجابايت و30 صفحة.</p>
         </section>
         <div id="leadImportStatus" class="field-hint" style="margin:12px 0" aria-live="polite"></div>
         <div id="leadImportResults" hidden></div>
@@ -107,17 +89,12 @@ function openLeadImportDialog() {
   const $i = s => dlg.querySelector(s);
   const status = $i('#leadImportStatus'), results = $i('#leadImportResults'), error = $i('#leadImportError');
   let rows = [];
-  const switchTab = tab => {
-    dlg.querySelectorAll('[data-import-tab]').forEach(b => { b.className = `btn btn-sm ${b.dataset.importTab === tab ? 'btn-primary' : 'btn-light'}`; });
-    dlg.querySelectorAll('[data-import-panel]').forEach(p => p.hidden = p.dataset.importPanel !== tab);
-  };
-  dlg.querySelectorAll('[data-import-tab]').forEach(b => b.onclick = () => switchTab(b.dataset.importTab));
   $i('#leadImportClose').onclick = () => dlg.close();
   const markDuplicates = async list => {
     const { data, error: qErr } = await db.from('field_leads').select('name,phone,manager_phone,contact_phone').limit(3000);
     if (qErr) throw qErr;
     const normName = s => String(s || '').toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
-    const normPhone = s => { let p = importNormDigits(s).replace(/\D/g, ''); if (p.startsWith('9665')) p = '05' + p.slice(4); else if (p.startsWith('5') && p.length === 9) p = '0' + p; return p; };
+    const normPhone = s => { let p = normDigits(s).replace(/\D/g, ''); if (p.startsWith('9665')) p = '05' + p.slice(4); else if (p.startsWith('5') && p.length === 9) p = '0' + p; return p; };
     const existingNames = new Set((data || []).map(x => normName(x.name)));
     const existingPhones = new Set((data || []).flatMap(x => [x.phone, x.manager_phone, x.contact_phone]).filter(Boolean).map(normPhone));
     return list.map(r => ({ ...r, duplicate: existingNames.has(normName(r.name)) || (r.phone && existingPhones.has(normPhone(r.phone))), selected: !(existingNames.has(normName(r.name)) || (r.phone && existingPhones.has(normPhone(r.phone)))) }));
@@ -130,7 +107,7 @@ function openLeadImportDialog() {
       <table class="a-table" style="min-width:760px;width:100%"><thead><tr><th>اختيار</th><th>اسم المنشأة</th><th>النوع</th><th>رقم التواصل</th><th>رابط الموقع</th><th>الحالة</th></tr></thead><tbody>
       ${rows.map((r,i) => `<tr data-import-row="${i}"><td><input type="checkbox" data-import-check="${i}" ${r.selected ? 'checked' : ''}></td>
         <td><input class="input" data-import-name="${i}" value="${esc(r.name)}" maxlength="180" style="min-width:170px"></td>
-        <td><select class="input" data-import-type="${i}" style="min-width:145px">${Object.entries(IMPORT_TYPES).map(([v,t]) => `<option value="${v}"${r.facility_type===v?' selected':''}>${t}</option>`).join('')}</select></td>
+        <td><select class="input" data-import-type="${i}" style="min-width:145px">${Object.entries(FACILITY_TYPES).map(([v,t]) => `<option value="${v}"${r.facility_type===v?' selected':''}>${t}</option>`).join('')}</select></td>
         <td><input class="input" data-import-phone="${i}" value="${esc(r.phone)}" dir="ltr" placeholder="غير متوفر" style="min-width:125px"></td>
         <td><input class="input" data-import-url="${i}" value="${esc(r.map_url)}" dir="ltr" placeholder="غير متوفر" style="min-width:190px"></td>
         <td>${r.duplicate ? '<span class="tag amber">احتمال تكرار</span>' : '<span class="tag green">جديد</span>'}</td></tr>`).join('')}
@@ -147,16 +124,8 @@ function openLeadImportDialog() {
     $i('#leadImportAnalyze').disabled = true;
     try {
       let raw = '', source = 'نص';
-      if (!$i('[data-import-panel="text"]').hidden) {
-        raw = $i('#leadImportText').value.trim();
-        if (!raw) throw new Error('الصقي النص أولًا.');
-      } else {
-        const file = $i('#leadImportPdf').files[0];
-        if (!file) throw new Error('اختاري ملف PDF أولًا.');
-        if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) throw new Error('الملف لازم يكون PDF.');
-        source = `PDF: ${file.name}`;
-        raw = await importReadPdf(file, msg => { status.textContent = msg; });
-      }
+      raw = $i('#leadImportText').value.trim();
+      if (!raw) throw new Error('الصقي النص أولًا.');
       status.textContent = 'جاري تحليل النص واستخراج المنشآت…';
       const parsed = importParseText(raw, source);
       if (!parsed.length) throw new Error('ما قدرت أتعرف على منشآت. تأكدي أن النص يحتوي أسماء واضحة.');
@@ -170,13 +139,13 @@ function openLeadImportDialog() {
     error.hidden = true;
     const selected = rows.filter(x => x.selected && x.name.trim());
     if (!selected.length) { error.textContent = 'حددي منشأة واحدة على الأقل واكتبي اسمها.'; error.hidden = false; return; }
-    if (selected.some(x => x.phone && !/^05\d{8}$/.test(importNormDigits(x.phone).replace(/\s/g,'')))) { error.textContent = 'تأكدي من أرقام الجوال؛ الصيغة المطلوبة 05xxxxxxxx.'; error.hidden = false; return; }
+    if (selected.some(x => x.phone && !/^05\d{8}$/.test(normDigits(x.phone).replace(/\s/g,'')))) { error.textContent = 'تأكدي من أرقام الجوال؛ الصيغة المطلوبة 05xxxxxxxx.'; error.hidden = false; return; }
     if (selected.some(x => x.map_url && !/^https?:\/\//i.test(x.map_url))) { error.textContent = 'تأكدي أن روابط المواقع تبدأ بـ https:// أو http://.'; error.hidden = false; return; }
     if (!await confirmAsk(`استيراد ${selected.length} منشأة؟`, 'راح تُحفظ كسجلات مسودة ناقصة باسم الباحث الحالي، وتقدرين تفتحين كل سجل وتكملين نموذج الرصد لاحقًا.', 'استيراد')) return;
     const btn = $i('#leadImportSave'); btn.disabled = true;
     try {
       const payload = selected.map(r => {
-        const phone = importNormDigits(r.phone).replace(/\s/g, '') || null;
+        const phone = normDigits(r.phone).replace(/\s/g, '') || null;
         const details = { import_source: r.source, imported_at: new Date().toISOString(), imported_map_url: r.map_url || null };
         return {
           created_by: me.id, name: r.name.trim(), facility_type: r.facility_type || 'other',

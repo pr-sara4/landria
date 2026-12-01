@@ -1,13 +1,11 @@
 'use strict';
 /* =====================================================
-   الرصد الميداني — الباحث ينزل ويرصد المغاسل، والمدير يتابع الأداء
+   الباحث الميداني: «جميع المنشآت» و«تسجيل منشأة» (النموذج، العمل بدون نت، التحويل لعميل)
    الباحث (field) يشوف رصداته بس. من عنده (research) يشوف الكل.
    ===================================================== */
 
-const leadPhoneOk = p => /^(05\d{8}|\+?9665\d{8}|0?1[1-7]\d{7}|\+?9661[1-7]\d{7})$/.test(p);
 const starsHTML = n => `<span class="stars" aria-label="${n || 0} من 5">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= (n || 0) ? 'on' : ''}">${icon('star')}</span>`).join('')}</span>`;
 // بيانات خاصة بكل نوع منشأة (تتخزن في field_leads.details)
-const YN = [['', 'غير محدد'], ['yes', 'نعم'], ['no', 'لا']];
 const FREQ = [['', 'غير محدد'], ['daily', 'يومي'], ['weekly', 'أسبوعي'], ['as_needed', 'حسب الطلب']];
 const WANT = [['', 'غير محدد'], ['yes', 'نعم'], ['no', 'لا'], ['maybe', 'محتمل']];
 const BEST_TIME = [['morning', 'الصباح'], ['noon', 'الظهر'], ['evening', 'المساء']];
@@ -578,7 +576,7 @@ function convertLead(l) {
         await callFunction(db, { action: 'lead_convert', id: l.id, username, password });
         await Pages.leads.load();
         if (current === 'leads') Pages.leads.draw();
-        const url = l.facility_type === 'laundry' ? 'landry/index.html' : 'hotel/index.html';
+        const url = l.facility_type === 'laundry' ? 'laundry/index.html' : 'facility/index.html';
         $('#viewBody').innerHTML = `
           <div class="dlg-head"><h2>صارت «${esc(l.name)}» عميل في لاندريا ✓</h2><p>أعطوهم بيانات الدخول. أول ما يدخلون يطلب منهم يغيّرون كلمة المرور.</p></div>
           <dl class="dv-grid" style="margin-top:14px">${dvRow('اسم المستخدم', `<b dir="ltr">${esc(username)}</b>`)}${dvRow('كلمة المرور', `<b dir="ltr">${esc(password)}</b>`)}</dl>
@@ -693,7 +691,6 @@ setInterval(() => flushOutbox(), 60000);
 // نفس بيانات تسجيل المنشأة (أقسام التسجيل نفسها)، وكلها إجبارية
 let ldPicker = null;
 let ldFiles = [], ldRemoved = [];
-const fmtSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' ميغا' : Math.max(1, Math.round(n / 1024)) + ' كيلو');
 // صور المنشأة: تصوير مباشر من الكاميرا بس (بدون رفع من المعرض أو الملفات)
 const MAX_PHOTOS = 12;
 // مستندات قديمة (قبل ما تصير صور بس) تنعرض باسمها
@@ -841,21 +838,21 @@ function buildLeadForm(host) {
           </aside>
           <div class="lead-main">
           <div class="auto-banner" id="ldAutoBanner" hidden></div>
-          <div class="pdf-fill" id="ldPdfBar">${icon('upload')}
-            <span class="pdf-fill-t"><b>بيانات المنشأة عندك جاهزة؟</b> الصق النص ونعبّي الخانات قدامك. اللي ما لقيناه يبقى فاضي تكمّله أو تحفظ مسودة.</span>
-            <span class="pdf-fill-acts">
+          <div class="fill-bar" id="ldFillBar">${icon('upload')}
+            <span class="fill-text"><b>بيانات المنشأة عندك جاهزة؟</b> الصق النص ونعبّي الخانات قدامك. اللي ما لقيناه يبقى فاضي تكمّله أو تحفظ مسودة.</span>
+            <span class="fill-acts">
               <button type="button" class="btn btn-light btn-sm" id="ldPasteBtn">${icon('clipboard')}لصق نص</button>
             </span>
-            <div class="pdf-paste" id="ldPasteBox" hidden>
+            <div class="paste-box" id="ldPasteBox" hidden>
               <textarea class="input" id="ldPasteText" rows="6" placeholder="الصق هنا بيانات المنشأة، مثلًا:
 فندق الواحة
 رقم السجل التجاري: 1010123456
 الرقم الضريبي: 310123456700003
 المدير المفوض: خالد · جوال: 0551234567"></textarea>
-              <div class="pdf-paste-acts"><button type="button" class="btn btn-primary btn-sm" id="ldPasteFill">${icon('check')}عبّئ الخانات</button>
+              <div class="paste-acts"><button type="button" class="btn btn-primary btn-sm" id="ldPasteFill">${icon('check')}عبّئ الخانات</button>
                 <button type="button" class="link-btn" id="ldPasteCancel">إلغاء</button></div>
             </div>
-            <p class="pdf-msg" id="ldPdfMsg" aria-live="polite"></p>
+            <p class="fill-msg" id="ldFillMsg" aria-live="polite"></p>
           </div>
 
         <section class="card fac-card">
@@ -1176,10 +1173,10 @@ function buildLeadForm(host) {
     } catch { $('#ldFileMsg').textContent = 'ما قدرنا نقرأ الصورة'; }
   });
 
-  // تعبئة الخانات من ملف PDF فيه بيانات المنشأة (pdf-read.js)
+  // تعبئة الخانات من نص ملصوق فيه بيانات المنشأة (text-fill.js)
   const runFill = async (getData, emptyMsg) => {
-    const msg = $('#ldPdfMsg');
-    msg.className = 'pdf-msg';
+    const msg = $('#ldFillMsg');
+    msg.className = 'fill-msg';
     try {
       const { filled, kept } = fillLeadFormFromData(form, await getData(t => { msg.textContent = t; }));
       if (!filled.length) {

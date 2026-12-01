@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================
-   المغاسل والمنشآت والطلبات والخريطة
+   التشغيل: صفحات المغاسل والمنشآت (تحديد، إيقاف، حذف) والطلبات
    ===================================================== */
 
 /* ---------- بيانات المغاسل والمنشآت (تتحمل مرة وتتشارك بين الصفحات) ---------- */
@@ -391,7 +391,7 @@ async function resetAccountPassword(p) {
   try { await callFunction(db, { action: 'staff_update', id: p.id, password: pw }); }
   catch (ex) { toast(errText(ex)); return; }
   const base = location.href.replace(/\/admin\/.*$/, '');
-  const url = p.role === 'admin' ? `${base}/landry/index.html` : p.role === 'hotel' ? `${base}/hotel/index.html` : '';
+  const url = p.role === 'admin' ? `${base}/laundry/index.html` : p.role === 'hotel' ? `${base}/facility/index.html` : '';
   openView(`
     <div class="dlg-head"><h2>كلمة المرور الجديدة ✓</h2><p>أعطها لصاحب الحساب. ما تنعرض مرة ثانية.</p></div>
     <dl class="dv-grid" style="margin-top:16px">${dvRow('الاسم', esc(p.name))}${dvRow('اسم المستخدم', `<b dir="ltr">${esc(p.username)}</b>`)}${dvRow('كلمة المرور', `<b dir="ltr">${esc(pw)}</b>`)}${url ? dvRow('رابط الدخول', `<span dir="ltr">${esc(url)}</span>`) : dvRow('الدخول', 'من تطبيق المندوب')}</dl>

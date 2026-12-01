@@ -3,12 +3,9 @@
    لاندريا — صفحة المغسلة
    البيانات في Supabase وتتحدث لحظيًا بين كل الأجهزة
    (الأدوات المشتركة في shared/common.js)
-   كل مغسلة تشوف طلباتها بس (الطلب يروح لأقرب مغسلة لفرع المنشأة): تستلم، تجهّز،
-   تجهّز، وتطبع الفاتورة اللي يمسحها المندوب.
+   كل مغسلة تشوف طلباتها بس (الطلب يروح لأقرب مغسلة لفرع المنشأة): تستلم وتجهّز
+   وتطبع الفاتورة اللي يمسحها المندوب، أو ترفض الطلب فيروح لمغسلة ثانية.
    ===================================================== */
-
-const OLD_STORE_KEY = 'laundry-orders-v1';            // النسخة القديمة كانت تحفظ في المتصفح
-const IMPORTED_FLAG = 'laundry-orders-v1-imported';
 
 // الفترات بين المراحل (للإحصائيات)
 const STEP_NAMES = ['انتظار قبل الغسيل', 'الغسيل', 'الكوي والتغليف', 'انتظار المندوب'];
@@ -1086,11 +1083,6 @@ async function manageUsers(body) {
   return data;
 }
 
-function genPassword() {
-  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = crypto.getRandomValues(new Uint8Array(10));
-  return Array.from(bytes, b => chars[b % chars.length]).join('');
-}
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-gen-pass]');
   if (g) g.parentElement.querySelector('input').value = genPassword();
@@ -1226,42 +1218,6 @@ $('#formPassword').addEventListener('submit', async e => {
   });
 });
 
-/* ============ استيراد بيانات النسخة القديمة ============ */
-
-function oldOrders() {
-  try {
-    const d = JSON.parse(localStorage.getItem(OLD_STORE_KEY) || '[]');
-    return Array.isArray(d) ? d : [];
-  } catch { return []; }
-}
-function updateImportBtn() {
-  let done = false;
-  try { done = localStorage.getItem(IMPORTED_FLAG) === '1'; } catch { /* لا شيء */ }
-  $('#btnImport').hidden = done || !oldOrders().length;
-}
-
-$('#btnImport').addEventListener('click', async e => {
-  const btn = e.currentTarget;
-  const list = oldOrders();
-  if (!list.length) return;
-  const ok = await confirmAsk('استيراد الطلبات القديمة',
-    `فيه ${ordersText(list.length)} محفوظة في هذا المتصفح من النسخة السابقة. نرفعها لقاعدة البيانات عشان تظهر في السجل والإحصائيات؟`, 'استيراد');
-  if (!ok) return;
-  await busy(btn, async () => {
-    try {
-      let n = 0;
-      for (let i = 0; i < list.length; i += 500) {
-        n += await rpc(db, 'admin_import_orders', { p_rows: list.slice(i, i + 500) });
-      }
-      try { localStorage.setItem(IMPORTED_FLAG, '1'); } catch { /* لا شيء */ }
-      await loadAllOrders();
-      renderAll();
-      updateImportBtn();
-      toast(n === list.length ? `تم استيراد ${ordersText(n)} ✓` : `تم استيراد ${n} من ${list.length} (الباقي مستورد من قبل أو بياناته ناقصة)`);
-    } catch (ex) { toast(errText(ex)); }
-  });
-});
-
 /* ============ التشغيل ============ */
 
 initIcons();
@@ -1285,7 +1241,6 @@ startApp({
     }
     window.addEventListener('hashchange', route);
     route();
-    updateImportBtn();
     watchChanges(db, async () => { await syncOrders(); renderAll(); });
 
     // تحديث الأوقات ("منذ ...") كل 30 ثانية

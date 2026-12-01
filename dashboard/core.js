@@ -29,8 +29,6 @@ const PERM_SECTIONS = [
   ['roles', 'الأدوار والصلاحيات', 'الإدارة', { v: 'roles', e: 'roles.edit' }],
   ['reports', 'تقارير الأداء', 'الإدارة', { v: 'reports' }],
 ];
-// الإجراء يحتاج «العرض» (أو الصلاحية الأساسية للقسم)
-const viewPermOf = s => s[3].v || null;
 
 /* ============ الصفحات ============ */
 const Pages = {};                 // name → { icon, group, title(), sub(), allowed(), tools?(), show(el), refresh?() }
@@ -109,14 +107,6 @@ const LEAD_SERVICES = { wash: 'غسيل', iron: 'كوي', dry_clean: 'تنظيف
 const PRICE_LEVEL = { low: 'منخفضة', mid: 'متوسطة', high: 'مرتفعة' };
 
 /* ============ مكونات الرسوم ============ */
-function deltaChip(cur, prev) {
-  cur = nz(cur); prev = nz(prev);
-  if (!prev && !cur) return '<span class="delta">—</span>';
-  if (!prev) return `<span class="delta up">${icon('trendUp')}جديد</span>`;
-  const d = Math.round(((cur - prev) / prev) * 100);
-  if (d === 0) return '<span class="delta">ثابت</span>';
-  return `<span class="delta ${d > 0 ? 'up' : 'down'}">${icon(d > 0 ? 'trendUp' : 'trendDown')}${d > 0 ? '+' : ''}${d}%</span>`;
-}
 
 // خط صغير يوضح الاتجاه (من غير محاور)
 function spark(values) {

@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================
-   لاندريا — أدوات مشتركة بين صفحة المغسلة وبوابة المنشآت
+   لاندريا — أدوات مشتركة بين كل الصفحات (لوحة لاندريا، المغسلة، بوابة المنشآت)
    ===================================================== */
 
 const MIN = 60 * 1000;
@@ -281,9 +281,9 @@ const EMAIL_DOMAIN = 'laundria.local';
 const ROLE_NAMES = { admin: 'مغسلة', hotel: 'منشأة', driver: 'مندوب', staff: 'فريق لاندريا' };
 // صفحة كل نوع حساب (مجلدات متجاورة) ومفتاح جلسته
 const ROLE_HOME = {
-  admin: { app: 'admin', url: '../landry/index.html' },
-  hotel: { app: 'hotel', url: '../hotel/index.html' },
-  staff: { app: 'staff', url: '../admin/index.html' },
+  admin: { app: 'admin', url: '../laundry/index.html' },
+  hotel: { app: 'hotel', url: '../facility/index.html' },
+  staff: { app: 'staff', url: '../dashboard/index.html' },
 };
 // ينقل الجلسة لصفحة الدور الصحيح ويحوّل عليها. يرجع false لو ما فيه صفحة (مثل المندوب)
 async function sendToRoleHome(db, role) {
@@ -557,6 +557,17 @@ async function startApp({ db, role, subtitle, onReady, onSignup, help }) {
     note = errText(e);
   }
   showLogin({ db, role, subtitle, note, onReady, onSignup, help });
+}
+
+// كلمة مرور عشوائية (10 حروف وأرقام، بدون الحروف اللي تتلخبط مثل l و1 و0 وO)
+function genPassword() {
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from(crypto.getRandomValues(new Uint8Array(10)), b => chars[b % chars.length]).join('');
+}
+// بصمة sha256 (نص hex) — رابط التعبئة يحفظ بصمة الرمز بس
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
 // نطلب من المتصفح (قوقل كروم وغيره) يحفظ اسم المستخدم وكلمة المرور، ويعبّيها تلقائيًا المرة الجاية

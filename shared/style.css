@@ -124,14 +124,6 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .nav a.active .nav-badge { background: var(--blue-100); color: var(--blue-800); }
 
 .sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
-.btn-side {
-  padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, .22); border-radius: 10px;
-  background: transparent; color: var(--blue-100);
-  font-size: 13px; text-align: start;
-  cursor: pointer;
-}
-.btn-side:hover { background: rgba(255, 255, 255, .09); color: #fff; }
 
 /* ============ المحتوى ============ */
 .main { padding: 28px 32px 48px; min-width: 0; }
@@ -484,7 +476,6 @@ textarea.input { min-height: 64px; resize: vertical; }
   .nav a { flex: 1; justify-content: center; padding: 9px 6px; font-size: 14px; }
   .nav-badge { margin-inline-start: 0; }
   .sidebar-foot { order: 4; width: 100%; flex-direction: row; margin-top: 0; }
-  .btn-side { flex: 1; padding: 6px; font-size: 12px; text-align: center; }
   .main { padding: 20px 16px 40px; }
   .dash-grid { grid-template-columns: minmax(0, 1fr); }
 }

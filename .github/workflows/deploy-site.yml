@@ -11,11 +11,10 @@ on:
   push:
     branches: [main]
     paths:
-      - 'admin/**'
+      - 'dashboard/**'
       - 'shared/**'
-      - 'deploy/researcher/**'
-      - 'deploy/invitation/**'
-      - '.github/workflows/deploy-researcher.yml'
+      - 'deploy/**'
+      - '.github/workflows/deploy-site.yml'
   workflow_dispatch:   # تشغيل يدوي من تبويب Actions
 
 concurrency:
@@ -33,14 +32,14 @@ jobs:
         # على الموقع مجلد الإدارة اسمه researcher، والرابط القديم /admin/ يحوّل له
         run: |
           mkdir -p site/admin site/invitation
-          cp -r admin site/researcher
+          cp -r dashboard site/researcher
           cp -r shared site/
-          cp deploy/researcher/index.html site/index.html
-          cp deploy/researcher/admin-redirect.html site/admin/index.html
-          cp deploy/invitation/index.html site/invitation/index.html
-          cp deploy/researcher/htaccess site/researcher/.htaccess
+          cp deploy/site-root.html site/index.html
+          cp deploy/redirect-admin.html site/admin/index.html
+          cp deploy/redirect-invitation.html site/invitation/index.html
+          cp deploy/researcher.htaccess site/researcher/.htaccess
           mkdir -p site/researcher-old
-          cp deploy/researcher/sub-redirect.html site/researcher-old/index.html
+          cp deploy/redirect-researcher-admin.html site/researcher-old/index.html
           # كلاودفلير يخزّن ملفات js/css 4 ساعات: نضيف رقم النسخة لروابطها في الصفحات
           # عشان كل نشر يوصل للمستخدمين على طول (الصفحات نفسها ما تتخزن)
           V="${GITHUB_SHA::8}"

@@ -220,13 +220,6 @@ function branchDistrict(b) {
 }
 
 // تفاصيل العنوان الوطني للعرض
-function branchDetails(b) {
-  return [
-    b.building_no && `مبنى ${b.building_no}`,
-    b.postal_code && `الرمز البريدي ${b.postal_code}`,
-    b.additional_no && `الرقم الإضافي ${b.additional_no}`,
-  ].filter(Boolean).join(' · ');
-}
 
 // onAccounts(branch): زر «حسابات الفرع» (للحساب الرئيسي للمنشأة)
 function renderBranches(container, { db, onChange, onAccounts }) {

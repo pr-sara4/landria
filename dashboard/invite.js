@@ -5,11 +5,6 @@
    وينفع مرة وحدة خلال 7 أيام. البيانات تنحفظ في «جميع المنشآت» باسم اللي أرسل الرابط.
    ===================================================== */
 
-async function hashInviteToken(token) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, '0')).join('');
-}
-
 (async function startInvitation() {
   initIcons();
   const host = document.getElementById('invitationForm');
@@ -23,7 +18,7 @@ async function hashInviteToken(token) {
   if (!/^[a-f0-9]{64}$/i.test(token)) { fail('الرابط غير صحيح', 'تأكدوا من الرابط اللي وصلكم من فريق لاندريا.'); return; }
   if (!window.crypto?.subtle) { fail('المتصفح ما يدعم الصفحة', 'افتحوا الرابط من متصفح حديث (كروم أو سفاري).'); return; }
   try {
-    const tokenHash = await hashInviteToken(token.toLowerCase());
+    const tokenHash = await sha256Hex(token.toLowerCase());
     const { data, error } = await db.rpc('get_lead_invitation', { p_token_hash: tokenHash });
     if (error) throw error;
     if (!data?.valid) { fail('الرابط غير متاح', 'انتهت صلاحية الرابط أو انستخدم قبل. تواصلوا مع اللي أرسله لكم عشان يرسل رابط جديد.'); return; }
