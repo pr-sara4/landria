@@ -1273,3 +1273,12 @@ tr.row-off td { color: var(--ink-3); }
 /* رمز QR في الفاتورة الضريبية */
 .iv-qr { width: 120px; height: 120px; margin-top: 10px; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
 .iv-qr svg { width: 100%; height: 100%; display: block; }
+
+/* ===== الواجهة الإنجليزية (shared/i18n.js) ===== */
+.lang-btn { display: inline-flex; align-items: center; min-height: 34px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface, #fff); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.lang-btn:hover { border-color: var(--blue-500, #3b82f6); color: var(--blue-700, #1d4ed8); }
+.auth-card { position: relative; }
+.lang-float { position: absolute; top: 14px; inset-inline-end: 14px; }
+/* الأسهم تنقلب مع اتجاه الصفحة */
+[dir="ltr"] .i-chevron, [dir="ltr"] .i-logout { transform: scaleX(-1); }
+[dir="ltr"] body { font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif; }

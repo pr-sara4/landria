@@ -62,7 +62,9 @@ const toPrice = s => { const t = normDigits(s).replace(/[٫,]/g, '.').trim(); re
 
 // المبالغ بالريال: 1,250 ر.س أو 12.50 ر.س
 const fmtNum = n => Number(n).toLocaleString('en-US', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
-const fmtMoney = n => `${fmtNum(n)} ر.س`;
+// الواجهة الإنجليزية (shared/i18n.js) لو موجودة ومفعّلة
+const isEN = () => typeof UI_EN !== 'undefined' && UI_EN;
+const fmtMoney = n => (isEN() ? `SAR ${fmtNum(n)}` : `${fmtNum(n)} ر.س`);
 
 const avg = arr => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : NaN);
 
@@ -72,12 +74,12 @@ function addDays(ts, n) { const d = new Date(ts); d.setDate(d.getDate() + n); re
 function fmtTime(ts) {
   const d = new Date(ts);
   const h = d.getHours();
-  return `${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? 'ص' : 'م'}`;
+  return `${h % 12 || 12}:${pad(d.getMinutes())} ${isEN() ? (h < 12 ? 'AM' : 'PM') : (h < 12 ? 'ص' : 'م')}`;
 }
 function fmtDate(ts) { const d = new Date(ts); return `${d.getDate()}/${d.getMonth() + 1}`; }
 function fmtDateTime(ts) {
   const isToday = startOfDay(ts) === startOfDay(Date.now());
-  return `${isToday ? 'اليوم' : fmtDate(ts)} · ${fmtTime(ts)}`;
+  return `${isToday ? (isEN() ? 'Today' : 'اليوم') : fmtDate(ts)} · ${fmtTime(ts)}`;
 }
 // تاريخ كامل للمطبوعات: 23/11/2026 · 3:20 م
 function fmtFull(ts) {
@@ -89,17 +91,18 @@ function fmtFull(ts) {
 function durParts(ms) {
   if (!Number.isFinite(ms) || ms < 0) return null;
   const m = Math.round(ms / MIN);
+  const [uM, uH, uD] = isEN() ? ['min', 'h', 'd'] : ['د', 'س', 'ي'];
   if (m < 1) return [];
-  if (m < 60) return [[m, 'د']];
+  if (m < 60) return [[m, uM]];
   const h = Math.floor(m / 60), mm = m % 60;
-  if (h < 24) return mm ? [[h, 'س'], [mm, 'د']] : [[h, 'س']];
+  if (h < 24) return mm ? [[h, uH], [mm, uM]] : [[h, uH]];
   const d = Math.floor(h / 24), hh = h % 24;
-  return hh ? [[d, 'ي'], [hh, 'س']] : [[d, 'ي']];
+  return hh ? [[d, uD], [hh, uH]] : [[d, uD]];
 }
 function fmtDur(ms) {
   const p = durParts(ms);
   if (p === null) return '—';
-  if (!p.length) return 'أقل من دقيقة';
+  if (!p.length) return isEN() ? 'under a minute' : 'أقل من دقيقة';
   return p.map(([n, u]) => `${n} ${u}`).join(' ');
 }
 function fmtDurHTML(ms) {
@@ -111,6 +114,7 @@ function fmtDurHTML(ms) {
 // "منذ 5 د" — والوقت اللي أقل من دقيقة يصير "الآن"
 function ago(ts) {
   const p = durParts(Date.now() - ts);
+  if (isEN()) return p && p.length ? `${fmtDur(Date.now() - ts)} ago` : 'just now';
   return p && p.length ? `منذ ${fmtDur(Date.now() - ts)}` : 'الآن';
 }
 
@@ -185,7 +189,7 @@ const ICONS = {
   wallet: '<path d="M4 7h15a1 1 0 0 1 1 1v11H5a1 1 0 0 1-1-1z"/><path d="M4 7V6a2 2 0 0 1 2-2h11v3"/><circle cx="16" cy="13.5" r="1.2"/>',
 };
 function icon(name) {
-  return `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+  return `<svg class="i i-${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 }
 // إضافة الأيقونات للعناصر الثابتة في الصفحة
 function initIcons(root = document) {

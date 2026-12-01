@@ -1,0 +1,286 @@
+'use strict';
+/* =====================================================
+   الواجهة الإنجليزية (احتياط) لبوابة المنشآت
+   العربي هو الأصل. لو المستخدم اختار English: نترجم النصوص الظاهرة في الصفحة
+   (القاموس تحت + أنماط للنصوص اللي فيها أرقام)، والصفحة تصير من اليسار لليمين.
+   تشتغل بس في الصفحات اللي عليها <html data-i18n="1">
+   ===================================================== */
+
+const LANG_KEY = 'landria-lang';
+const UI_EN = (() => {
+  try { return document.documentElement.dataset.i18n === '1' && localStorage.getItem(LANG_KEY) === 'en'; } catch { return false; }
+})();
+if (UI_EN) { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; }
+
+function setLang(lang) {
+  try { localStorage.setItem(LANG_KEY, lang); } catch { /* */ }
+  location.reload();
+}
+
+const AR_EN = {
+  // ---- عام ----
+  'لاندريا': 'Landria', 'لاندريا · المنشآت': 'Landria · Facilities', 'Landria · خدمات الغسيل للأعمال': 'Landria · Laundry services for business',
+  'بوابة الأعمال': 'Business portal', 'بوابة الأعمال للمنشآت': 'Business portal for facilities', 'حساب أعمال': 'Business account', 'حساب أعمال –': 'Business account –',
+  'حساب الفرع': 'Branch account', 'حساب فرع': 'Branch account', 'حساب فرع –': 'Branch account –', 'الحساب الرئيسي': 'Main account',
+  'مرحباً،': 'Welcome,', 'أهلاً فيكم في لاندريا 👋': 'Welcome to Landria 👋', 'التنقل': 'Navigation', 'خروج': 'Log out',
+  'إغلاق': 'Close', 'إلغاء': 'Cancel', 'تأكيد': 'Confirm', 'رجوع': 'Back', 'تم': 'Done', 'تعديل': 'Edit', 'نسخ': 'Copy', 'عرض': 'View',
+  'تفاصيل': 'Details', 'التفاصيل': 'Details', 'الإجراءات': 'Actions', 'اختياري': 'Optional', '(اختياري)': '(optional)', 'الكل': 'All',
+  'جاري التحميل…': 'Loading…', 'متصل': 'Online', 'غير متصل': 'Offline', 'تم النسخ ✓': 'Copied ✓', 'آخر تحديث:': 'Last update:',
+  'نشط': 'Active', 'موقوف': 'Inactive', 'تفعيل': 'Activate', 'إيقاف': 'Deactivate', 'فيه': 'There are', 'الآن': 'now', 'الرياض': 'Riyadh',
+  'فضلاً عبّئ الحقول المطلوبة': 'Please fill in the required fields', 'تحتاج تعديل، موضحة باللون الأحمر.': 'need fixing, marked in red.',
+  'خانة وحدة': '1 field', 'خانتين': '2 fields', 'خانات': 'fields', 'خانة': 'field',
+  'صور': 'Photos', 'ر.س': 'SAR',
+
+  // ---- القائمة ----
+  'الرئيسية': 'Home', 'سجل الطلبات': 'Order history', 'طلب جديد': 'New order', 'الفواتير': 'Invoices', 'معلومات المنشأة': 'Facility info',
+  'إدارة الفروع': 'Branches', 'حسابات': 'Accounts', 'الفرع المعروض': 'Branch shown', 'كل الفروع': 'All branches',
+
+  // ---- الأشهر والأيام ----
+  'يناير': 'January', 'فبراير': 'February', 'مارس': 'March', 'أبريل': 'April', 'مايو': 'May', 'يونيو': 'June', 'يوليو': 'July',
+  'أغسطس': 'August', 'سبتمبر': 'September', 'أكتوبر': 'October', 'نوفمبر': 'November', 'ديسمبر': 'December',
+  'الأحد': 'Sunday', 'الاثنين': 'Monday', 'الثلاثاء': 'Tuesday', 'الأربعاء': 'Wednesday', 'الخميس': 'Thursday', 'الجمعة': 'Friday', 'السبت': 'Saturday',
+  'أحد': 'Sun', 'اثنين': 'Mon', 'ثلاثاء': 'Tue', 'أربعاء': 'Wed', 'خميس': 'Thu', 'جمعة': 'Fri', 'سبت': 'Sat',
+
+  // ---- الرئيسية ----
+  'إجمالي الطلبات': 'Total orders', 'الجارية': 'In progress', 'الجارية:': 'In progress:', 'المكتملة': 'Completed', 'الملغية': 'Cancelled',
+  'المستحق عليكم': 'Amount due', 'طلبات غير مسددة': 'Unpaid orders', 'مستعجلة جارية': 'Urgent in progress', 'لا طلبات غير مسددة': 'No unpaid orders', 'أحدث الطلبات': 'Latest orders',
+  'عرض جميع الطلبات ‹': 'View all orders ›', 'عرض الطلبات': 'View orders', 'إنشاء طلب غسيل جديد': 'Create a new laundry order',
+  'ما عندكم طلبات بعد': 'No orders yet', 'لما يصير عندكم غسيل، اضغطوا «إنشاء طلب غسيل جديد».': 'When you have laundry, press “Create a new laundry order”.',
+  'ما فيه طلبات هنا': 'No orders here', 'عندكم طلب بانتظار مندوب': 'You have an order waiting for a driver',
+  'ما زال بانتظار مندوب. تبون ترسلون طلب ثاني منفصل؟': 'is still waiting for a driver. Send another separate order?',
+  'أرسل طلب ثاني': 'Send another order', 'قبل ما تبدأون الطلب، كمّلوا بيانات المنشأة كاملة وأضيفوا فرع واحد على الأقل.': 'Before ordering, complete all facility details and add at least one branch.',
+  'اكتملت بياناتكم ✓ تقدرون تطلبون الحين': 'Your details are complete ✓ You can order now',
+  'كمّلوا بيانات المنشأة أول من «معلومات المنشأة»': 'Complete your facility details first in “Facility info”',
+
+  // ---- الطلبات ----
+  'الطلب': 'Order', 'الطلب #': 'Order #', 'رقم الطلب': 'Order no.', 'الطلبات': 'Orders', 'طلبات': 'orders', 'طلبه': 'Ordered by', 'طلب واحد': '1 order', 'طلبان': '2 orders', 'طلبًا': 'orders', 'لا طلبات': 'No orders',
+  'الحالة': 'Status', 'التاريخ': 'Date', 'تاريخ الطلب': 'Order date', 'تاريخ التسليم': 'Delivery date', 'الفرع': 'Branch', 'الفرع *': 'Branch *', 'الفروع': 'Branches',
+  'المنشأة': 'Facility', 'القطع': 'Items', 'القطعة': 'Item', 'الصنف': 'Item', 'الأصناف': 'Items', 'العدد': 'Qty', 'الكمية': 'Quantity', 'المبلغ': 'Amount',
+  'قطعة': 'pc', 'قطع': 'pcs', 'قطعة واحدة': '1 pc', 'قطعتان': '2 pcs', '0 قطعة': '0 pcs', 'إجمالي القطع:': 'Total items:', '· عدد القطع:': '· Items:',
+  'المندوب': 'Driver', 'اتصل بالمندوب': 'Call the driver', 'الاستلام': 'Pickup', 'التوصيل': 'Delivery', 'الغسيل': 'Laundry', 'ملاحظات': 'Notes',
+  'مستعجل': 'Urgent', '(مستعجل)': '(urgent)', 'عادي': 'Normal', 'مستعجل (خلال': 'Urgent (within', 'ساعات)': 'hours)', 'نوع الخدمة': 'Service type',
+  'يرجع خلال': 'Back within', 'ساعات أو أقل · سعره أعلى': 'hours or less · higher price', 'يرجع خلال 6 ساعات أو أقل · سعره أعلى': 'Back within 6 hours or less · higher price',
+  'حسب جدول المغسلة المعتاد': 'On the usual laundry schedule', 'بانتظار التسعير': 'Pending pricing', 'بانتظار التسعير:': 'Pending pricing:',
+  'المبالغ تظهر بعد ما تتحدد الأسعار من لاندريا.': 'Amounts appear once Landria sets the prices.',
+  'بانتظار الاستلام': 'Awaiting pickup', 'قيد التوصيل': 'In delivery', 'مكتمل': 'Completed', 'ملغي': 'Cancelled', 'طلب منتهي': 'Finished order',
+  'الطلب ملغي': 'The order is cancelled', 'بانتظار مندوب يقبل الطلب': 'Waiting for a driver to accept', 'أُرسل للمناديب': 'Sent to drivers',
+  'في الطريق إليكم': 'is on the way to you', 'قبل الطلب': 'Accepted', 'المندوب استلم الغسيل وهو في الطريق للمغسلة': 'The driver picked up the laundry and is heading to the laundry facility',
+  'استلمه': 'Picked up', 'الغسيل في المغسلة': 'The laundry is being washed', 'المرحلة الحالية:': 'Current stage:', 'الغسيل جاهز': 'The laundry is ready',
+  'بانتظار مندوب يستلمه من المغسلة ويوصله لكم': 'Waiting for a driver to collect it and deliver it to you', 'بيستلمه من المغسلة ويوصله لكم': 'will collect it and deliver it to you',
+  'في الطريق إليكم بالغسيل': 'is on the way to you with the laundry', 'طلع من المغسلة': 'Left the laundry', 'طلع من المغسلة وفي الطريق إليكم': 'Left the laundry and is on the way to you',
+  'تم التسليم': 'Delivered', 'وصل المغسلة': 'Arrived at the laundry', 'مراحل الطلب': 'Order progress', 'وهو في الطريق': 'and is on the way',
+  'قبل طلبكم #': 'accepted your order #', 'المندوب استلم الغسيل #': 'The driver picked up the laundry #', 'تم تسليم الطلب #': 'Order delivered #',
+  'ما توفرت مغسلة قريبة تستقبله حاليًا ·': 'No nearby laundry could take it right now ·',
+  'إلغاء الطلب': 'Cancel order', 'تم إلغاء الطلب #': 'Order cancelled #', 'اطلب نفس الطلب': 'Order the same again',
+  'وقت الاستلام': 'Pickup time', 'وقت الاستلام:': 'Pickup:', 'وقت الاستلام المفضل': 'Preferred pickup time', 'متى يناسبكم يجي المندوب؟': 'When should the driver come?',
+  'أي وقت': 'Any time', 'الصباح (8–12)': 'Morning (8–12)', 'الظهر (12–4)': 'Afternoon (12–4)', 'المساء (4–10)': 'Evening (4–10)', 'بعد الإغلاق': 'After closing',
+  'المندوب يستلم من هذا الفرع.': 'The driver collects from this branch.',
+  // طلب جديد
+  'طلب غسيل جديد': 'New laundry order', 'اختاروا الفرع ونوع الخدمة، واكتبوا عدد كل صنف. الطلب يوصل لمناديب لاندريا وأول واحد يقبل يجيكم.': 'Pick the branch and service type, and enter the count of each item. The order goes to Landria drivers and the first to accept comes to you.',
+  'أنواع القطع والكميات': 'Item types and quantities', 'حددوا عدد القطع من كل نوع:': 'Enter the number of pieces of each type:', 'تقدرون تكتبون العدد مباشرة': 'You can type the number directly',
+  'ما فيه أنواع قطع بعد.': 'No item types yet.', 'أضيفوا فرع أول من «إدارة الفروع».': 'Add a branch first in “Branches”.',
+  'مثال: الغسيل عند مكتب الاستقبال، الدخول من البوابة الخلفية': 'e.g. the laundry is at reception, enter from the back gate',
+  'إرسال الطلب للمندوبين': 'Send the order to drivers', 'تم إرسال الطلب #': 'Order sent #', 'للمندوبين ✓': 'to drivers ✓',
+  'اكتب عدد القطع لنوع واحد على الأقل': 'Enter a quantity for at least one item type', 'عدد القطع لازم يكون من 1 إلى 9999': 'Quantity must be between 1 and 9999',
+  // البلاغات
+  'بلّغ عن نقص أو تلف': 'Report missing or damaged items', 'بلاغ عن الطلب #': 'Report on order #', 'وش المشكلة؟': 'What is the problem?',
+  'وضّحوا المشكلة، وتوصل للمغسلة وفريق لاندريا.': 'Describe the problem; it goes to the laundry and the Landria team.', 'مثال: ناقص شرشفين من الطلب': 'e.g. two sheets are missing from the order',
+  'اختياري، حتى 3 صور': 'Optional, up to 3 photos', 'البلاغات': 'Reports', 'نقص قطع': 'Missing items', 'تلف قطعة': 'Damaged item', 'بقع ما راحت': 'Stains not removed', 'مشكلة ثانية': 'Other problem',
+  'قيد المراجعة': 'Under review', 'انحلّت': 'Resolved', 'تم الحل': 'Resolved',
+
+  // ---- الفواتير ----
+  'الفواتير الشهرية': 'Monthly invoices', 'فاتورة لكل شهر، فيها الطلبات اللي انسلمت لكم خلال الشهر.': 'One invoice per month, covering the orders delivered to you that month.',
+  'جميع الفواتير المستحقة': 'All outstanding invoices', 'الفاتورة تطلع لما ينسلم لكم أول طلب.': 'Your invoice appears once your first order is delivered.', 'ما فيه فواتير بعد': 'No invoices yet',
+  'الشهر': 'Month', 'الفترة': 'Period', 'عدد الطلبات': 'Orders', 'عدد الطلبات:': 'Orders:', 'مسددة': 'Paid', 'غير مسددة': 'Unpaid', 'الفواتير ‹': 'Invoices ›',
+  'فاتورة': 'Invoice', 'فاتورة ضريبية': 'Tax invoice', 'فاتورة إلى': 'Bill to', 'من': 'From', 'البائع': 'Seller', 'رقم الفاتورة': 'Invoice no.', 'تاريخ الإصدار': 'Issue date',
+  'المجموع قبل الضريبة': 'Subtotal before VAT', 'ضريبة القيمة المضافة (15%)': 'VAT (15%)', 'الإجمالي المستحق': 'Total due', 'رمز الفاتورة الضريبية': 'Tax invoice QR code',
+  'طباعة / حفظ PDF': 'Print / Save PDF', 'شكرًا لتعاملكم مع لاندريا': 'Thank you for choosing Landria', 'طلبات الغسيل': 'Laundry orders',
+
+  // ---- المنشأة والفروع ----
+  'بيانات منشأتكم. ما يشوفها غيركم.': 'Your facility details. Only you can see them.', 'نوع المنشأة': 'Facility type', 'نوع المنشأة *': 'Facility type *', 'وش نوع منشأتكم؟ *': 'What type is your facility? *',
+  'اختاروا نوع المنشأة': 'Choose the facility type', 'اكتبوا نوع المنشأة': 'Enter the facility type', 'مثال: مستشفى، صالون، نادي رياضي': 'e.g. hospital, salon, gym', 'وصف إضافي': 'Extra description',
+  'فندق': 'Hotel', 'شقق مفروشة': 'Furnished apartments', 'مطعم': 'Restaurant', 'مستشفى / عيادة': 'Hospital / clinic', 'صالون / سبا': 'Salon / spa', 'نادي رياضي': 'Gym', 'أخرى': 'Other', 'مغسلة': 'Laundry', 'منشأة': 'Facility',
+  'اسم العلامة التجارية': 'Brand name', 'العلامة التجارية': 'Brand', 'اسم السجل التجاري': 'Commercial registration name', 'كما هي في السجل التجاري.': 'As shown on the commercial registration.',
+  'رقم السجل التجاري': 'CR number', 'الرقم الضريبي': 'VAT number', '10 أرقام': '10 digits', '15 رقم': '15 digits', '4 أرقام': '4 digits', '5 أرقام': '5 digits', 'اختياري، 4 أرقام': 'Optional, 4 digits',
+  '. بيانات المنشأة': '. Facility details', '. بيانات التواصل': '. Contact details', '3. الفرع': '3. Branch', '4. بيانات الدخول': '4. Login details',
+  'المدير المفوض': 'Authorized manager', 'الشخص المسؤول': 'Responsible person', 'المدير المفوض والشخص المسؤول عن الطلبات.': 'The authorized manager and the person responsible for orders.',
+  'المسمى الوظيفي': 'Job title', 'مثال: مدير العمليات': 'e.g. Operations manager', 'الاسم': 'Name', 'الإيميل': 'Email', 'الجوال': 'Mobile', 'رقم الجوال': 'Mobile number', 'العنوان': 'Address',
+  'حفظ البيانات': 'Save details', 'تم حفظ بيانات المنشأة ✓': 'Facility details saved ✓',
+  'كل فرع بموقعه على الخريطة، عشان يعرف المندوب وين يروح.': 'Each branch with its location on the map, so the driver knows where to go.',
+  'ما عندكم فروع بعد. أضيفوا فرع (موقعه على الخريطة) عشان يعرف المندوب وين يروح.': 'No branches yet. Add a branch (with its map location) so the driver knows where to go.',
+  'إضافة فرع': 'Add branch', 'تعديل الفرع': 'Edit branch', 'حفظ الفرع': 'Save branch', 'تم حفظ الفرع ✓': 'Branch saved ✓', 'اسم الفرع': 'Branch name', 'مثال: الفرع الرئيسي': 'e.g. Main branch',
+  'مدير الفرع': 'Branch manager', 'مدير الفرع:': 'Branch manager:', 'اسم مدير الفرع': 'Branch manager name', 'جوال مدير الفرع': 'Branch manager mobile', 'ما تحدد مدير الفرع': 'No branch manager set',
+  'الفروع النشطة': 'Active branches', 'الفروع غير النشطة': 'Inactive branches', 'ما فيه فروع نشطة': 'No active branches', 'إيقاف الفرع': 'Deactivate branch', 'إيقاف «': 'Deactivate “',
+  '»؟ ما ينحذف، بس ينزل للفروع غير النشطة: ما ينطلب منه وحساباته ما تدخل، وتقدرون ترجعون تفعّلونه.': '”? It is not deleted, only moved to inactive branches: no orders, its accounts cannot log in, and you can reactivate it.',
+  'الفرع الموقوف ما ينطلب منه وما يدخل عليه حساباته. تقدرون ترجعون تفعّلونه متى ما تبون.': 'An inactive branch cannot order and its accounts cannot log in. You can reactivate it any time.',
+  'تم إيقاف': 'Deactivated', 'تم تفعيل': 'Activated', 'تمت إضافة': 'Added',
+  'الموقع على الخريطة *': 'Location on the map *', 'حددوا موقع الفرع على الخريطة': 'Set the branch location on the map',
+  'حددوا موقع الفرع على الخريطة، وخانات العنوان تتعبى تلقائيًا. راجعوها وكمّلوا الناقص.': 'Set the branch location on the map and the address fields fill in automatically. Review them and complete anything missing.',
+  'حدد موقع الفرع على الخريطة، وخانات العنوان تتعبى تلقائيًا. عشان يعرف المندوب وين يروح.': 'Set the branch location on the map and the address fields fill in automatically, so the driver knows where to go.',
+  'اضغطوا على مكان الفرع، أو اسحبوا الدبوس. العنوان يتعبى تلقائيًا': 'Tap the branch location or drag the pin. The address fills in automatically',
+  'موقعي الحالي': 'My location', 'عرض على الخريطة': 'View on map', 'ما تحدد الموقع بعد': 'Location not set yet', 'ما تحدد الموقع بعد. اضغطوا على الخريطة.': 'Location not set yet. Tap the map.', 'تم تحديد الموقع (': 'Location set (',
+  '· جاري تعبئة العنوان…': '· Filling in the address…', '· تعبّت خانات العنوان، راجعوها وكمّلوا الناقص': '· Address filled in; review it and complete anything missing', '· ما قدرنا نجيب العنوان، اكتبوه بأنفسكم': '· Could not get the address; please type it',
+  'المتصفح ما يدعم تحديد الموقع': 'Your browser does not support location', 'ما قدرنا نحدد موقعك. حدده على الخريطة بنفسك.': 'Could not find your location. Set it on the map yourself.',
+  'موقعك الحالي برا الرياض. حدد موقع الفرع على الخريطة.': 'Your current location is outside Riyadh. Set the branch location on the map.', 'الموقع لازم يكون داخل الرياض': 'The location must be inside Riyadh',
+  'تعذّر تحميل الخريطة. تأكد من الإنترنت وحاول مرة ثانية.': 'Could not load the map. Check your internet and try again.',
+  'الحي': 'District', 'حي': 'District', 'الشارع': 'Street', 'رقم المبنى': 'Building no.', 'الرمز البريدي': 'Postal code', 'الرقم الإضافي': 'Additional no.', 'المدينة': 'City', 'مبنى': 'Building', '· مبنى': '· Building',
+  'تتعبى من الخريطة': 'Filled from the map', 'مثال: المدخل الخلفي، بجانب الصيدلية': 'e.g. back entrance, next to the pharmacy', 'الحي ناقص': 'District missing',
+  'الطلبات تروح لأقرب فرع مغسلة لموقع المنشأة. تقدرون تضيفون فروع ثانية بعدين.': 'Orders go to the laundry branch nearest your facility. You can add more branches later.',
+  'المندوب يستلم الغسيل من هذا الفرع. تقدرون تضيفون فروع ثانية بعدين.': 'The driver collects laundry from this branch. You can add more branches later.',
+  // حسابات الفروع
+  'حسابات الفرع': 'Branch accounts', 'إضافة حساب للفرع': 'Add a branch account', 'إضافة حساب جديد': 'Add a new account', 'إضافة الحساب': 'Add account',
+  'الحسابات هذي تدخل على الفرع بس: تطلب له، وتشوف طلباته وفواتيره. ما تقدر تعدّل بيانات المنشأة أو الفروع.': 'These accounts only access the branch: they order for it and see its orders and invoices. They cannot edit facility or branch details.',
+  'ما فيه حسابات لهذا الفرع بعد. اضغطوا «إضافة حساب جديد».': 'No accounts for this branch yet. Press “Add a new account”.',
+  'الصلاحيات': 'Permissions', 'الصلاحيات *': 'Permissions *', 'وش يقدر يشوف ويسوي هذا الحساب': 'What this account can see and do', 'اضغط لتشغيل أو إيقاف الصلاحية': 'Tap to turn the permission on or off',
+  'يرسل طلبات ويلغيها': 'Sends and cancels orders', 'يشوف الطلبات ويتابعها': 'Sees and follows orders', 'يشوف الفواتير والمستحق': 'Sees invoices and amounts due',
+  'اختاروا صلاحية وحدة على الأقل': 'Choose at least one permission', 'لازم يبقى للحساب صلاحية وحدة على الأقل': 'The account must keep at least one permission', 'تم تعديل الصلاحيات ✓': 'Permissions updated ✓',
+  'إيقاف الحساب': 'Deactivate account', 'إيقاف حساب': 'Deactivate account', 'تفعيل الحساب': 'Activate account', 'تم إيقاف حساب': 'Deactivated account', 'تم تفعيل حساب': 'Activated account',
+  '؟ ما يقدر يدخل لين تفعّلونه.': '? It cannot log in until you reactivate it.', '؟ القديمة ما تشتغل بعدها.': '? The old one stops working.',
+  'كلمة مرور جديدة': 'New password', 'سوّ كلمة مرور جديدة': 'Create a new password', 'كلمة المرور الجديدة لحساب': 'New password for account', 'نسوي كلمة مرور جديدة لحساب': 'Create a new password for account',
+  'توليد': 'Generate', 'لاستعادة كلمة المرور': 'to recover the password',
+  'اكتبوا الاسم': 'Enter the name', 'اكتبوا الإيميل': 'Enter the email', 'الإيميل غير صحيح': 'Invalid email',
+
+  // ---- الدخول وإنشاء الحساب ----
+  'دخول': 'Log in', 'اسم المستخدم': 'Username', 'كلمة المرور': 'Password', 'كلمة المرور *': 'Password *', 'تأكيد كلمة المرور': 'Confirm password',
+  'إنجليزي صغير وأرقام': 'lowercase English and numbers', 'حروف إنجليزية صغيرة وأرقام، من 3 إلى 32': 'Lowercase English letters and numbers, 3 to 32',
+  '8 أحرف على الأقل': 'At least 8 characters', 'إظهار كلمة المرور': 'Show password', 'إخفاء كلمة المرور': 'Hide password', 'حفظ كلمة المرور': 'Save password',
+  'جاري الدخول…': 'Logging in…', 'جاري التحويل لصفحتك…': 'Taking you to your page…', 'تدخلون فيها كل مرة.': 'you will use every time.',
+  'ما عندكم حساب؟': 'No account?', 'إنشاء حساب جديد': 'Create a new account', 'عندكم حساب؟ تسجيل الدخول': 'Have an account? Log in', 'إنشاء الحساب': 'Create account', 'تم إنشاء الحساب ✓': 'Account created ✓',
+  'إنشاء حساب منشأة في لاندريا': 'Create a facility account in Landria', 'إنشاء حساب مغسلة في لاندريا': 'Create a laundry account in Landria',
+  'عبّوا بيانات منشأتكم كاملة، وأول فرع، وبيانات الدخول. بعدها تقدرون تطلبون على طول.': 'Fill in your full facility details, the first branch and the login details. Then you can order right away.',
+  'الحساب تنشئه لك المغسلة.': 'Your account is created by the laundry.', 'هذا حساب': 'This is an account for', '، وهذي صفحة': ', and this page is for',
+  'نسيت كلمة المرور؟': 'Forgot password?', 'نسيت كلمة المرور': 'Forgot password', 'اكتب اسم المستخدم، ونرسل رمز لإيميلك المسجّل في الحساب.': 'Enter your username and we will send a code to the email on the account.',
+  'أرسل الرمز': 'Send code', 'الرمز': 'Code', 'اكتب الرمز': 'Enter the code', 'أرسلنا رمز من 6 أرقام إلى': 'We sent a 6-digit code to', '. صالح 15 دقيقة.': '. Valid for 15 minutes.',
+  'ما وصلني الرمز؟ أرسله مرة ثانية': "Didn't get the code? Send it again", 'كلمة المرور الجديدة': 'New password', 'رجوع لتسجيل الدخول': 'Back to log in',
+  'تم تغيير كلمة المرور ✓ سجّل دخولك': 'Password changed ✓ Please log in', 'اختر كلمة مرور جديدة غير المؤقتة': 'Choose a new password other than the temporary one',
+  'اكتب اسم المستخدم': 'Enter your username', 'اكتب كلمة المرور': 'Enter your password', 'اكتبوا اسم المستخدم': 'Enter a username',
+  'اكتبوا اسم العلامة التجارية': 'Enter the brand name', 'اكتبوا اسم السجل التجاري': 'Enter the CR name', 'اكتبوا رقم السجل التجاري': 'Enter the CR number', 'اكتبوا الرقم الضريبي': 'Enter the VAT number',
+  'اكتبوا المسمى الوظيفي': 'Enter the job title', 'اكتبوا رقم الجوال': 'Enter the mobile number', 'اكتبوا اسم الفرع': 'Enter the branch name', 'اكتبوا اسم مدير الفرع': "Enter the branch manager's name",
+  'اكتبوا جوال مدير الفرع': "Enter the branch manager's mobile", 'اكتبوا الحي': 'Enter the district', 'اكتبوا الشارع': 'Enter the street', 'اكتبوا رقم المبنى': 'Enter the building number', 'اكتبوا الرمز البريدي': 'Enter the postal code',
+  'رقم الجوال مثل 05xxxxxxxx': 'Mobile like 05xxxxxxxx', 'رقم السجل التجاري 10 أرقام': 'CR number is 10 digits', 'الرقم الضريبي 15 رقم، يبدأ وينتهي بـ 3': 'VAT number is 15 digits, starting and ending with 3',
+  'رقم المبنى 4 أرقام': 'Building number is 4 digits', 'الرمز البريدي 5 أرقام': 'Postal code is 5 digits', 'الرقم الإضافي 4 أرقام': 'Additional number is 4 digits', 'الرمز 6 أرقام': 'The code is 6 digits',
+  'التاريخ غير صحيح': 'Invalid date',
+
+  // ---- الأخطاء ----
+  'اسم المستخدم أو كلمة المرور غير صحيحة': 'Wrong username or password', 'اسم المستخدم مأخوذ، اختر اسم ثاني': 'Username taken, choose another',
+  'اسم المستخدم: حروف إنجليزية صغيرة وأرقام فقط، من 3 إلى 32': 'Username: lowercase English letters and numbers only, 3 to 32',
+  'كلمة المرور لازم تكون 8 أحرف على الأقل': 'Password must be at least 8 characters', 'هذا الحساب موقوف. تواصل مع المغسلة': 'This account is deactivated. Contact the laundry',
+  'انتهت الجلسة. سجّل دخول مرة ثانية.': 'Session expired. Please log in again.', 'ما عندك صلاحية لهذا الإجراء': "You don't have permission for this action",
+  'تعذّر الاتصال بالإنترنت. حاول مرة ثانية': 'Could not connect to the internet. Try again', 'صار خطأ غير متوقع. حاول مرة ثانية': 'Something went wrong. Try again',
+  'الصفحة قديمة. حدّث الصفحة وحاول مرة ثانية': 'This page is outdated. Refresh and try again', 'الطلب تغيّر من جهاز ثاني. تم تحديث البيانات': 'The order changed on another device. Data refreshed',
+  'حالة الطلب تغيّرت. تم تحديث البيانات': 'The order status changed. Data refreshed', 'ما يمكن إلغاء الطلب بعد ما استلمه المندوب': 'The order cannot be cancelled after the driver picked it up',
+  'ما يمكن التراجع عن هذا الطلب الحين': 'This order cannot be undone now', 'سبقك مندوب ثاني وقبل هذا الطلب': 'Another driver already accepted this order',
+  'ما فيه مغسلة متاحة الحين. حاولوا بعد شوي أو تواصلوا مع لاندريا': 'No laundry is available right now. Try again shortly or contact Landria',
+  'عنوان الفرع خارج مناطق التغطية حاليًا. تواصلوا مع لاندريا': 'The branch address is outside our coverage for now. Contact Landria',
+  'بيانات المنشأة ناقصة أو غير صحيحة. راجعوها وحاولوا مرة ثانية': 'Facility details are missing or invalid. Review them and try again',
+  'الحساب غير موجود': 'Account not found', 'ما لقينا حساب بهذا الاسم': 'No account with this username', 'الرمز غير صحيح': 'Wrong code', 'الرمز انتهت صلاحيته. اطلبوا رمز جديد': 'The code expired. Request a new one',
+  'أرسلنا رمز قبل شوي. انتظروا دقيقة وحاولوا مرة ثانية': 'We just sent a code. Wait a minute and try again', 'ما قدرنا نرسل الإيميل. حاولوا بعد شوي': 'Could not send the email. Try again shortly',
+  'ما فيه إيميل مسجّل لهذا الحساب. اطلبوا من مسؤول الحساب يغيّر كلمة المرور': 'No email on this account. Ask the account admin to change the password',
+  'إرسال الإيميلات ما تفعّل بعد. تواصلوا مع لاندريا لتغيير كلمة المرور': 'Email is not enabled yet. Contact Landria to change your password',
+  'نوع الحساب غير صحيح': 'Invalid account type', 'نوع غير صحيح': 'Invalid type', 'حالة غير صحيحة': 'Invalid status', 'ما تقدر توقف حسابك أنت': "You can't deactivate your own account", 'ما تقدر تحذف حسابك': "You can't delete your own account",
+  'حساب المندوب يدخل من تطبيق المندوب مو من هذي الصفحة.': 'Driver accounts log in from the driver app, not this page.',
+  'فريق لاندريا': 'Landria team', 'مندوب': 'Driver',
+
+  // ---- أنواع القطع الشائعة ----
+  'مفارش أسرّة': 'Bed sheets', 'أغطية مخدات': 'Pillow covers', 'مناشف': 'Towels', 'مناشف كبيرة': 'Large towels', 'مناشف صغيرة': 'Small towels', 'مناشف حمام': 'Bath towels',
+  'روب حمام': 'Bathrobe', 'مناديل قماشية': 'Cloth napkins', 'أغطية كراسي': 'Chair covers', 'ملابس موظفين': 'Staff uniforms', 'شراشف': 'Sheets', 'أرواب حمام': 'Bathrobes',
+  'يظهر آخر': 'showing the last', 'طلب منتهي': 'finished orders', 'بطانيات': 'Blankets', 'ستائر': 'Curtains', 'مفارش طاولات': 'Tablecloths', 'مناديل قماش': 'Cloth napkins', 'زي موظفين': 'Staff uniforms', 'دواسات': 'Bath mats', 'مخدات': 'Pillows', 'لحاف': 'Duvet', 'لحافات': 'Duvets',
+};
+
+// نصوص فيها أرقام أو بيانات
+const EN_PATTERNS = [
+  [/^الطلب #(\d+)$/, (m, a) => `Order #${a}`],
+  [/^زيادة (.+)$/, (m, a) => `Increase ${tr(a)}`],
+  [/^إنقاص (.+)$/, (m, a) => `Decrease ${tr(a)}`],
+  [/^عدد (.+)$/, (m, a) => `Quantity of ${tr(a)}`],
+  [/^تحديد (.+)$/, (m, a) => `Select ${tr(a)}`],
+  [/^([\d,]+) (?:قطع|قطعة)$/, (m, a) => `${a} ${a === '1' ? 'pc' : 'pcs'}`],
+  [/^(حساب أعمال|حساب فرع) – (.+)$/, (m, a, b) => `${AR_EN[a]} – ${tr(b)}`],
+  [/^طلبات (\S+)$/, (m, a) => `${tr(a)} orders`],
+  [/^(\S+) (\d{4})$/, (m, a, b) => `${tr(a)} ${b}`],
+  [/^(.+?) \*$/, (m, a) => `${tr(a)} *`],
+  [/^الجارية: (.+)$/, (m, a) => `In progress: ${tr(a)}`],
+];
+// أسماء القطع (كلمة وحدة) تنترجم حتى لو جات داخل قائمة: «مفارش، مناشف»
+const EN_ITEMS = new Set(['مناشف', 'بطانيات', 'ستائر', 'مخدات', 'لحاف', 'لحافات', 'دواسات', 'شراشف']);
+
+const AR_RX = /[؀-ۿ]/;
+let EN_RX = null;
+function enRegex() {
+  if (EN_RX) return EN_RX;
+  // داخل الجمل: العبارات (أكثر من كلمة) وأسماء القطع بس. الكلمة الوحدة (فندق، الفرع…) تنترجم بس لو النص كله هي،
+  // عشان ما نخرب أسماء المنشآت والفروع اللي كتبها العميل
+  const keys = Object.keys(AR_EN).filter(k => (/\s/.test(k.trim()) && k.length > 3) || EN_ITEMS.has(k))
+    .sort((a, b) => b.length - a.length)
+    .map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // الكلمة كاملة بس (ما نبدّل جزء من كلمة)
+  EN_RX = new RegExp(`(?<![\\u0621-\\u064A])(?:${keys.join('|')})(?![\\u0621-\\u064A])`, 'g');
+  return EN_RX;
+}
+
+function tr(s) {
+  if (!UI_EN || !s || !AR_RX.test(s)) return s;
+  const t = s.replace(/\s+/g, ' ').trim();
+  if (AR_EN[t] != null) return s.replace(s.trim(), AR_EN[t]);
+  for (const [rx, fn] of EN_PATTERNS) if (fn && rx.test(t)) return t.replace(rx, fn);
+  const out = s.replace(enRegex(), m => AR_EN[m]);
+  // الفاصلة العربية بين الكلمات الإنجليزية
+  return out.replace(/([A-Za-z)])،\s*/g, '$1, ').replace(/\s{2,}/g, ' ');
+}
+
+const TR_ATTRS = ['placeholder', 'title', 'aria-label'];
+function trNode(n) {
+  if (n.nodeType === 3) {
+    if (n.parentElement?.closest('script,style,textarea,[translate="no"]')) return;
+    const v = tr(n.nodeValue);
+    if (v !== n.nodeValue) n.nodeValue = v;
+    return;
+  }
+  if (n.nodeType !== 1 || n.closest('[translate="no"]')) return;
+  for (const a of TR_ATTRS) {
+    const v = n.getAttribute(a);
+    if (v && AR_RX.test(v)) { const t = tr(v); if (t !== v) n.setAttribute(a, t); }
+  }
+  if (n.tagName === 'SCRIPT' || n.tagName === 'STYLE' || n.tagName === 'TEXTAREA') return;
+  const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let c = w.nextNode(); c; c = w.nextNode()) {
+    if (c.nodeType === 1) {
+      for (const a of TR_ATTRS) { const v = c.getAttribute(a); if (v && AR_RX.test(v)) { const t = tr(v); if (t !== v) c.setAttribute(a, t); } }
+    } else trNode(c);
+  }
+}
+
+// زر تبديل اللغة (في رأس الصفحة، وفي صفحة الدخول)
+function langButton() {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'lang-btn';
+  b.setAttribute('translate', 'no');
+  b.lang = UI_EN ? 'ar' : 'en';
+  b.textContent = UI_EN ? 'عربي' : 'English';
+  b.onclick = () => setLang(UI_EN ? 'ar' : 'en');
+  return b;
+}
+function placeLangButtons() {
+  const tools = document.querySelector('.h-tools');
+  if (tools && !tools.querySelector('.lang-btn')) tools.prepend(langButton());
+  const auth = document.querySelector('.auth-card, .auth');
+  if (auth && !auth.querySelector('.lang-btn')) { const b = langButton(); b.classList.add('lang-float'); auth.prepend(b); }
+}
+
+if (document.documentElement.dataset.i18n === '1') {
+  const start = () => {
+    placeLangButtons();
+    if (UI_EN) { trNode(document.body); document.title = tr(document.title); }
+    new MutationObserver(muts => {
+      placeLangButtons();
+      if (!UI_EN) return;
+      for (const m of muts) {
+        if (m.type === 'characterData') trNode(m.target);
+        else if (m.type === 'attributes') trNode(m.target);
+        else m.addedNodes.forEach(trNode);
+      }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: TR_ATTRS });
+  };
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+}
