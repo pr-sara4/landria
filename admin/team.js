@@ -63,6 +63,7 @@ Pages.team = {
         <td data-label="الدور"><span class="tag">${esc(role?.name || 'مخصص')}</span>${x.staff_custom ? ' <span class="tag amber">مخصّصة</span>' : ''}${x.staff_title ? `<span class="sub-cell">${esc(x.staff_title)}</span>` : ''}</td>
         <td>${x.active ? '<span class="badge done">نشط</span>' : '<span class="badge off">موقوف</span>'}</td>
         <td>${has('team.edit') ? `<div class="head-actions" style="flex-wrap:nowrap">
+          <button type="button" class="btn btn-light btn-sm" data-act>${icon('chart')}النشاط</button>
           <button type="button" class="icon-btn" data-edit title="تعديل" aria-label="تعديل">${icon('edit')}</button>
           ${x.id === me.id ? '' : `<button type="button" class="btn btn-light btn-sm${x.active ? ' br-off' : ''}" data-toggle>${icon('power')}${x.active ? 'إيقاف' : 'تفعيل'}</button>`}
           ${x.id === me.id || !iCan(x.staff_perms || []) ? '' : `<button type="button" class="icon-btn st-del" data-del title="حذف الحساب نهائيًا" aria-label="حذف حساب ${esc(x.name)} نهائيًا">${icon('trash')}</button>`}</div>` : ''}</td></tr>`;
@@ -89,6 +90,7 @@ Pages.team = {
       const x = Meta.staff.find(y => y.id === tr.dataset.uid);
       tr.addEventListener('click', async e => {
         if (e.target.closest('[data-edit]')) { this.form(x); return; }
+        if (e.target.closest('[data-act]') || e.target.closest('.cell-name')) { this.activity(x); return; }
         const del = e.target.closest('[data-del]');
         if (del) {
           const ok = await confirmAsk('حذف الحساب نهائيًا؟', `بينحذف حساب ${x.name} (@${x.username}) نهائيًا وما يرجع. لو تبي توقفه مؤقتًا استخدم «إيقاف».`, 'حذف نهائي');
@@ -112,6 +114,75 @@ Pages.team = {
         });
       });
     });
+  },
+
+  // نشاط الموظف: وش سوّى، حسب صلاحياته (والأقسام اللي أقدر أنا أشوفها)
+  async activity(x) {
+    const ep = new Set(x.staff_perms || []);
+    const doesField = ep.has('field') || ep.has('research'), doesExp = ep.has('expenses.create');
+    const seeLeads = has('research') || x.id === me.id, seeExp = has('expenses'), seeHR = has('hr') || x.id === me.id;
+    openView(`<div class="act-load">${skeleton(1)}</div>`);
+    const none = Promise.resolve({ data: [] });
+    const [L, E, X, A, V] = await Promise.all([
+      doesField && seeLeads ? db.from('field_leads').select('id,name,created_at,status,is_draft,facility_type,district').eq('created_by', x.id).order('created_at', { ascending: false }).limit(500) : none,
+      doesField && seeLeads ? db.from('lead_events').select('id,lead_id,kind,note,status_after,created_at').eq('by_user', x.id).order('created_at', { ascending: false }).limit(500) : none,
+      seeExp ? db.from('expenses').select('id,spent_on,category,amount,note,created_at').eq('created_by', x.id).order('created_at', { ascending: false }).limit(500) : none,
+      seeHR ? db.from('staff_attendance').select('id,day,check_in,check_out,status,late_min,created_at').eq('staff_id', x.id).order('day', { ascending: false }).limit(200) : none,
+      seeHR ? db.from('staff_leaves').select('id,type,from_date,to_date,days,status,created_at').eq('staff_id', x.id).order('created_at', { ascending: false }).limit(200) : none,
+    ]);
+    const leads = L.data || [], events = E.data || [], exps = X.data || [], att = A.data || [], lvs = V.data || [];
+    // أسماء المنشآت للزيارات (بعضها على منشآت سجّلها غيره)
+    const names = new Map(leads.map(l => [l.id, l.name]));
+    const miss = [...new Set(events.map(e => e.lead_id).filter(id => !names.has(id)))];
+    if (miss.length) { const { data } = await db.from('field_leads').select('id,name').in('id', miss.slice(0, 300)); (data || []).forEach(l => names.set(l.id, l.name)); }
+
+    const KIND = { visit: 'زيارة', call: 'اتصال', note: 'ملاحظة', status: 'غيّر الحالة' };
+    const AUTO = /^(رصد أولي|بدأ التسجيل \(مسودة\))$/;   // تنضاف تلقائيًا مع التسجيل
+    const items = [
+      ...leads.map(l => ({ k: 'leads', t: Date.parse(l.created_at), ic: 'target', title: `سجّل منشأة «${esc(l.name)}»`,
+        sub: [FACILITY_TYPES[l.facility_type || 'laundry'], l.district, l.is_draft ? 'مسودة' : (LEAD_STATUS[l.status]?.[0] || '')].filter(Boolean).map(esc).join(' · ') })),
+      ...events.filter(e => !AUTO.test(e.note || '')).map(e => ({ k: 'events', t: Date.parse(e.created_at), ic: e.kind === 'call' ? 'phone' : e.kind === 'status' ? 'refresh' : 'pin',
+        title: `${KIND[e.kind] || 'نشاط'} على «${esc(names.get(e.lead_id) || 'منشأة')}»`, sub: [e.note, e.status_after ? `الحالة: ${LEAD_STATUS[e.status_after]?.[0] || e.status_after}` : ''].filter(Boolean).map(esc).join(' · ') })),
+      ...exps.map(r => ({ k: 'exps', t: Date.parse(r.created_at), ic: 'receipt', title: `أضاف مصروف ${fmtMoney(Number(r.amount))}`, sub: [EXP_CAT[r.category] || r.category, r.note].filter(Boolean).map(esc).join(' · ') })),
+      ...att.map(a => ({ k: 'hr', t: Date.parse(a.check_in || a.created_at), ic: 'clock', title: `حضور ${fmtDay(a.day)}`,
+        sub: [a.check_in ? `دخل ${fmtTime(Date.parse(a.check_in))}` : '', a.check_out ? `طلع ${fmtTime(Date.parse(a.check_out))}` : '', a.late_min ? `متأخر ${a.late_min} دقيقة` : ''].filter(Boolean).join(' · ') })),
+      ...lvs.map(v => ({ k: 'hr', t: Date.parse(v.created_at), ic: 'calendar', title: `طلب إجازة ${fmtNum(v.days || 0)} يوم`, sub: `${fmtDay(v.from_date)} ← ${fmtDay(v.to_date)} · ${esc(v.status === 'approved' ? 'مقبولة' : v.status === 'rejected' ? 'مرفوضة' : 'بانتظار الرد')}` })),
+    ].filter(i => Number.isFinite(i.t)).sort((a, b) => b.t - a.t);
+
+    const role = roleOf(x.staff_role), d = deptOf(x.staff_dept);
+    const myPerms = PERM_SECTIONS.filter(s => Object.values(s[3]).some(p => ep.has(p))).map(s => s[1]);
+    const tiles = [
+      doesField ? [`منشآت سجّلها`, seeLeads ? fmtNum(leads.length) : '—', seeLeads ? `${fmtNum(leads.filter(l => l.is_draft).length)} مسودة` : 'ما عندك صلاحية تشوفها'] : null,
+      doesField ? [`زيارات وملاحظات`, seeLeads ? fmtNum(items.filter(i => i.k === 'events').length) : '—', ''] : null,
+      doesExp || exps.length ? [`مصروفات أضافها`, seeExp ? fmtNum(exps.length) : '—', seeExp ? fmtMoney(exps.reduce((s, r) => s + Number(r.amount || 0), 0)) : 'ما عندك صلاحية تشوفها'] : null,
+      att.length ? [`أيام حضور`, fmtNum(att.length), ''] : null,
+    ].filter(Boolean);
+    const groups = [['all', 'الكل'], ['leads', 'المنشآت'], ['events', 'الزيارات'], ['exps', 'المصروفات'], ['hr', 'الحضور والإجازات']]
+      .filter(([k]) => k === 'all' || items.some(i => i.k === k));
+    const last = items[0]?.t;
+
+    openView(`
+      <div class="act-head">
+        <div><h2>${esc(x.name)} ${x.active ? '<span class="badge done">نشط</span>' : '<span class="badge off">موقوف</span>'}</h2>
+          <p class="muted"><span dir="ltr">@${esc(x.username)}</span> · ${esc(role?.name || 'مخصص')}${d ? ` · ${esc(d.name)}` : ''}${x.staff_title ? ` · ${esc(x.staff_title)}` : ''}</p></div>
+        <button type="button" class="btn btn-light btn-sm" data-close>إغلاق</button>
+      </div>
+      <dl class="dv-grid act-meta">
+        ${dvRow('أُضيف للفريق', fmtDay(x.created_at))}
+        ${dvRow('آخر نشاط', last ? `${fmtDateTime(last)} (${ago(last)})` : 'ما فيه نشاط مسجل')}
+      </dl>
+      <div class="act-perms"><b>وش يقدر يسوي:</b> ${myPerms.length ? myPerms.map(p => `<span class="tag">${esc(p)}</span>`).join(' ') : '<span class="muted">ما عنده صلاحيات</span>'}</div>
+      ${tiles.length ? `<div class="act-tiles">${tiles.map(([l, v, s]) => `<div class="act-tile"><span>${l}</span><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`).join('')}</div>` : ''}
+      <h3 class="act-h">${icon('clock')}سجل النشاط</h3>
+      ${items.length ? `${groups.length > 2 ? `<div class="seg-mini act-filter">${groups.map(([k, t], i) => `<button type="button" data-g="${k}" class="${i ? '' : 'on'}">${t} <small>${fmtNum(k === 'all' ? items.length : items.filter(x => x.k === k).length)}</small></button>`).join('')}</div>` : ''}
+        <ol class="act-list">${items.slice(0, 300).map(i => `<li data-k="${i.k}"><span class="act-ic">${icon(i.ic)}</span>
+          <div><b>${i.title}</b>${i.sub ? `<small>${i.sub}</small>` : ''}</div><time>${fmtDateTime(i.t)}</time></li>`).join('')}</ol>`
+        : `<p class="muted-note">${doesField && !seeLeads ? 'ما عندك صلاحية «الزيارات الميدانية (كل الباحثين)» عشان تشوف منشآته وزياراته.' : 'ما سوّى شي مسجل للحين.'}</p>`}
+    `);
+    $$('.act-filter [data-g]').forEach(b => { b.onclick = () => {
+      $$('.act-filter [data-g]').forEach(y => y.classList.toggle('on', y === b));
+      $$('.act-list li').forEach(li => { li.hidden = b.dataset.g !== 'all' && li.dataset.k !== b.dataset.g; });
+    }; });
   },
 
   // حذف موظف له بيانات: تنتقل لموظف ثاني، أو تنحذف معه

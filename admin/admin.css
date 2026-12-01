@@ -814,3 +814,34 @@ select.input {
 .sel-bar .i { width: 16px; height: 16px; color: var(--blue-700); }
 .sel-bar .sel-acts { gap: 8px; }
 .sel-bar .btn-danger .i { color: #fff; }
+
+/* ---------- نشاط الموظف ---------- */
+.act-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.act-head h2 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; font-size: 21px; }
+.act-head p { margin: 0; font-size: 13.5px; }
+.act-meta { margin-top: 14px; }
+.act-perms { margin: 12px 0 4px; font-size: 13.5px; line-height: 2; }
+.act-perms .tag { margin-inline-end: 2px; }
+.act-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0 6px; }
+.act-tile { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fafcff; }
+.act-tile span { color: var(--ink-3); font-size: 13px; }
+.act-tile b { font-size: 22px; }
+.act-tile small { color: var(--ink-3); font-size: 12.5px; }
+.act-h { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; font-size: 16px; }
+.act-h .i { width: 18px; height: 18px; color: var(--blue-700); }
+.act-filter { margin-bottom: 10px; flex-wrap: wrap; height: auto; }
+.act-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 52vh; overflow: auto; }
+.act-list li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+.act-list li[hidden] { display: none; }
+.act-list li:last-child { border-bottom: 0; }
+.act-ic { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #eef4fd; color: var(--blue-700); }
+.act-ic .i { width: 17px; height: 17px; }
+.act-list b { display: block; font-size: 14.5px; font-weight: 600; }
+.act-list small { display: block; color: var(--ink-3); font-size: 13px; margin-top: 2px; }
+.act-list time { color: var(--ink-3); font-size: 12.5px; white-space: nowrap; }
+.team-table .cell-name { cursor: pointer; }
+.team-table .cell-name:hover { color: var(--blue-700); text-decoration: underline; }
+@media (max-width: 640px) {
+  .act-list li { grid-template-columns: 30px minmax(0, 1fr); }
+  .act-list time { grid-column: 2; }
+}
