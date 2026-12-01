@@ -3,7 +3,7 @@
 -- الرابط فيه رمز عشوائي (256 بت)، والقاعدة تحفظ بصمته بس (sha256). ينفع مرة وحدة خلال 7 أيام.
 --
 -- الجداول والدوال انضافت قبل يدويًا، والملف هذا يوثّقها (آمن لو انعاد تشغيله)
--- + إصلاحات: (1) حذف منشأة جت من رابط كان يفشل، (2) شيل جدول قديم ما يُستخدم (lead_invites)
+-- + إصلاحات: (1) حذف منشأة جت من رابط كان يفشل، (2) قفل المسح الكامل لجدول lead_invites
 -- (يتشغّل مرة وحدة من SQL Editor)
 -- =====================================================
 
@@ -153,5 +153,6 @@ end $$;
 revoke execute on function public.submit_lead_invitation(text, jsonb) from public;
 grant execute on function public.submit_lead_invitation(text, jsonb) to anon, authenticated;
 
--- ---------- جدول قديم من محاولة سابقة (ما يستخدمه أي كود، وكان مفتوح للمسح من أي أحد) ----------
-drop table if exists public.lead_invites;
+-- ---------- جدول lead_invites (رابط /invite/?t= لمنشأة مسجلة: invite_get / invite_submit) ----------
+-- يبقى (الرابط شغال عليه). بس نقفل المسح الكامل (TRUNCATE يتخطى صلاحيات الصفوف) والصلاحيات اللي ما يحتاجها أحد
+revoke truncate, references, trigger on public.lead_invites from anon, authenticated;
