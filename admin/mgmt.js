@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================
-   إدارة الأقسام، إدارة الفروع، الأدوار والصلاحيات، تقارير الأداء
+   إدارة الأقسام، الأدوار والصلاحيات، تقارير الأداء
    ===================================================== */
 
 const staffOptions = () => Meta.staff.filter(s => s.active).map(s => [s.id, s.name]);
@@ -70,98 +70,6 @@ Pages.departments = {
   },
 };
 
-/* ============ الفروع ============ */
-Pages.branches = {
-  icon: 'building',
-  group: 'الإدارة',
-  title: () => 'إدارة الفروع',
-  sub: () => 'فروع لاندريا ومديرينها، وكل فرع وش المناطق اللي يخدمها',
-  allowed: () => has('branches'),
-  zones: [],
-
-  async show(el) {
-    this.el = el;
-    $('#pageTools').innerHTML = has('branches.create') ? `<button type="button" class="btn btn-primary" id="btnNewBr">${icon('plus')}إضافة فرع</button>` : '';
-    if (has('branches.create')) $('#btnNewBr').onclick = () => this.form(null);
-    el.innerHTML = skeleton(2);
-    await this.load();
-    this.draw();
-  },
-  async load() {
-    await loadMeta();
-    this.zones = has('zones') ? ((await db.from('coverage_zones').select('id,branch_id,active')).data || []) : null;
-  },
-  draw() {
-    const rows = Meta.lbranches.map(b => {
-      const mgr = staffOf(b.manager_id);
-      const staff = Meta.staff.filter(s => s.staff_branch === b.id).length;
-      const zs = this.zones ? this.zones.filter(z => z.branch_id === b.id) : null;
-      return `<tr>
-        <td class="h-id" dir="ltr" style="text-align:start">${lbCode(b)}</td>
-        <td><span class="cell-name">${esc(b.name)}</span>${b.hq ? '<span class="sub-cell">المركز الرئيسي للإدارة</span>' : ''}</td>
-        <td data-label="المدينة">${esc(b.city)}</td>
-        <td data-label="مدير الفرع">${esc(mgr?.name || 'شاغر')}</td>
-        <td data-label="الموظفين" class="num">${staff}</td>
-        <td data-label="المناطق" class="num">${zs ? `${zs.filter(z => z.active).length} / ${zs.length}` : '—'}</td>
-        <td>${b.status === 'active' ? '<span class="badge done">يعمل</span>' : '<span class="badge wait">قيد التجهيز</span>'}</td>
-        <td><div class="head-actions" style="flex-wrap:nowrap">
-          ${has('branches.edit') && b.status === 'setup' ? `<button type="button" class="btn btn-sm btn-primary" data-run="${b.id}">تشغيل الفرع</button>` : ''}
-          ${has('team') ? `<button type="button" class="btn btn-sm btn-light" data-staff="${b.id}">الموظفين</button>` : ''}
-          ${has('branches.edit') ? `<button type="button" class="icon-btn" data-edit="${b.id}" title="تعديل" aria-label="تعديل">${icon('edit')}</button>` : ''}</div></td></tr>`;
-    }).join('');
-    this.el.innerHTML = `
-      <div class="kpi-grid c3">
-        ${kpi({ ic: 'building', label: 'الفروع', value: fmtNum(Meta.lbranches.length), foot: `${fmtNum(Meta.lbranches.filter(b => b.status === 'active').length)} تعمل` })}
-        ${kpi({ ic: 'clock', label: 'قيد التجهيز', value: fmtNum(Meta.lbranches.filter(b => b.status === 'setup').length) })}
-        ${kpi({ ic: 'users', label: 'موظفين مربوطين بفروع', value: fmtNum(Meta.staff.filter(s => s.staff_branch).length) })}
-      </div>
-      <div class="a-row"><section class="card a-card"><div class="card-body">
-        <div class="table-wrap"><table class="table h-table"><thead><tr><th>الرقم</th><th>الفرع</th><th>المدينة</th><th>مدير الفرع</th><th>الموظفين</th><th>المناطق (مفعّلة / الكل)</th><th>الحالة</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-      </div></section></div>`;
-    $$('[data-edit]', this.el).forEach(b => { b.onclick = () => this.form(lbOf(Number(b.dataset.edit))); });
-    $$('[data-staff]', this.el).forEach(b => { b.onclick = () => { Pages.team.f = { q: '', dept: '', role: '', branch: b.dataset.staff }; location.hash = '#team'; }; });
-    $$('[data-run]', this.el).forEach(b => {
-      b.onclick = async () => {
-        const br = lbOf(Number(b.dataset.run));
-        await busy(b, async () => {
-          const { error } = await db.from('landria_branches').update({ status: 'active' }).eq('id', br.id);
-          if (error) { toast(errText(error)); return; }
-          toast(`اشتغل فرع ${br.name} ✓`); await this.load(); this.draw();
-        });
-      };
-    });
-  },
-  form(b) {
-    openView(`
-      <form id="formBr" novalidate>
-        <header class="dlg-head"><h2>${b ? 'تعديل فرع' : 'فرع جديد'}</h2></header>
-        <div class="form-grid">
-          <label class="field"><span>اسم الفرع *</span><input name="name" class="input" maxlength="60" value="${esc(b?.name || '')}"></label>
-          <label class="field"><span>المدينة</span><select name="city" class="input">${optionsHTML(['الرياض', 'جدة', 'الدمام'].map(c => [c, c]), b?.city || 'الرياض')}</select></label>
-          <label class="field"><span>مدير الفرع</span><select name="mgr" class="input">${optionsHTML(staffOptions(), b?.manager_id || '', 'شاغر')}</select></label>
-          ${b ? `<label class="field"><span>الحالة</span><select name="status" class="input">${optionsHTML([['active', 'يعمل'], ['setup', 'قيد التجهيز']], b.status)}</select></label>` : ''}
-        </div>
-        <p class="form-error" id="brErr" hidden></p>
-        <div class="dlg-actions" style="margin-top:18px"><button class="btn btn-primary btn-lg" type="submit">${icon('check')}${b ? 'حفظ' : 'إضافة الفرع'}</button><button class="btn btn-light btn-lg" type="button" data-close>إلغاء</button></div>
-      </form>`);
-    const form = $('#formBr');
-    form.onsubmit = async e => {
-      e.preventDefault();
-      const f = form.elements, err = $('#brErr');
-      const name = f.name.value.trim();
-      if (name.length < 2) { err.textContent = 'اكتب اسم الفرع'; err.hidden = false; return; }
-      if (Meta.lbranches.some(x => x.id !== b?.id && norm(x.name) === norm(name))) { err.textContent = 'هذا الفرع موجود'; err.hidden = false; return; }
-      const row = { name, city: f.city.value, manager_id: f.mgr.value || null, ...(b ? { status: f.status.value } : {}) };
-      await busy(e.submitter, async () => {
-        const { error } = b ? await db.from('landria_branches').update(row).eq('id', b.id) : await db.from('landria_branches').insert(row);
-        if (error) { err.textContent = errText(error); err.hidden = false; return; }
-        $('#dlgView').close(); toast(b ? 'تم الحفظ ✓' : `انضاف فرع ${name} (قيد التجهيز) ✓`);
-        await this.load(); this.draw();
-      });
-    };
-  },
-};
-
 /* ============ الأدوار والصلاحيات ============ */
 // وصف مختصر لكل قسم + أيقونته (عشان الصفحة تنقرأ بسهولة)
 const SEC_META = {
@@ -177,7 +85,6 @@ const SEC_META = {
   field: ['pin', 'يسجّل المنشآت ويتابع زياراته بنفسه'],
   team: ['users', 'حسابات الموظفين وبياناتهم'],
   departments: ['layers', 'أقسام الشركة ومديريها'],
-  branches: ['building', 'فروع لاندريا ومديريها'],
   roles: ['shield', 'الأدوار وصلاحيات كل دور'],
   reports: ['gauge', 'تقارير الأداء والتصدير'],
 };

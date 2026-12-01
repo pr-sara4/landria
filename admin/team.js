@@ -9,20 +9,18 @@ const genPassword = () => {
 };
 
 /* ============ بيانات مشتركة: الأدوار والأقسام والفروع وأعضاء الفريق ============ */
-const Meta = { roles: [], depts: [], lbranches: [], staff: [] };
+const Meta = { roles: [], depts: [], staff: [] };
 async function loadMeta() {
-  const [r, d, b, s] = await Promise.all([
+  const [r, d, s] = await Promise.all([
     db.from('staff_roles').select('*').order('sort'),
     db.from('staff_departments').select('*').order('id'),
-    db.from('landria_branches').select('*').order('id'),
     db.from('profiles').select('*').eq('role', 'staff').order('created_at'),
   ]);
-  for (const x of [r, d, b, s]) if (x.error) throw x.error;
-  Meta.roles = r.data; Meta.depts = d.data; Meta.lbranches = b.data; Meta.staff = s.data;
+  for (const x of [r, d, s]) if (x.error) throw x.error;
+  Meta.roles = r.data; Meta.depts = d.data; Meta.staff = s.data;
 }
 const roleOf = key => Meta.roles.find(r => r.key === key);
 const deptOf = id => Meta.depts.find(d => d.id === id);
-const lbOf = id => Meta.lbranches.find(b => b.id === id);
 const staffOf = id => Meta.staff.find(s => s.id === id);
 const lbCode = b => `BR-${String(b.id).padStart(2, '0')}`;
 const iCan = perms => perms.every(p => has(p));   // هل أقدر أعطي هذا الدور؟ (ما أعطي صلاحية ما أملكها)
@@ -35,7 +33,7 @@ Pages.team = {
   title: () => 'إدارة الموظفين',
   sub: () => 'حسابات فريق لاندريا: القسم والدور والفرع لكل موظف',
   allowed: () => has('team'),
-  f: { q: '', dept: '', role: '', branch: '' },
+  f: { q: '', dept: '', role: '' },
 
   async show(el) {
     this.el = el;
@@ -48,7 +46,7 @@ Pages.team = {
   async refresh() { await loadMeta(); this.draw(); },
   draw() {
     const f = this.f, all = Meta.staff, q = norm(f.q);
-    const rows = all.filter(x => (!f.dept || String(x.staff_dept) === f.dept) && (!f.role || x.staff_role === f.role) && (!f.branch || String(x.staff_branch) === f.branch)
+    const rows = all.filter(x => (!f.dept || String(x.staff_dept) === f.dept) && (!f.role || x.staff_role === f.role)
       && (!q || norm(`${x.name} ${x.username} ${x.email || ''} ${x.staff_title || ''}`).includes(q)))
       .sort((a, b) => Number(b.active) - Number(a.active));   // النشطين فوق والموقوفين تحت
     const kpis = [
@@ -58,12 +56,11 @@ Pages.team = {
       kpi({ ic: 'target', label: 'باحثون ميدانيون', value: fmtNum(all.filter(x => (x.staff_perms || []).includes('field')).length) }),
     ].join('');
     const body = rows.map(x => {
-      const role = roleOf(x.staff_role), d = deptOf(x.staff_dept), br = lbOf(x.staff_branch);
+      const role = roleOf(x.staff_role), d = deptOf(x.staff_dept);
       return `<tr data-uid="${x.id}">
         <td><span class="cell-name">${esc(x.name)}</span><span class="sub-cell" dir="ltr" style="text-align:start">@${esc(x.username)}</span></td>
         <td data-label="القسم">${esc(d?.name || '—')}</td>
         <td data-label="الدور"><span class="tag">${esc(role?.name || 'مخصص')}</span>${x.staff_custom ? ' <span class="tag amber">مخصّصة</span>' : ''}${x.staff_title ? `<span class="sub-cell">${esc(x.staff_title)}</span>` : ''}</td>
-        <td data-label="الفرع">${esc(br?.name || '—')}</td>
         <td>${x.active ? '<span class="badge done">نشط</span>' : '<span class="badge off">موقوف</span>'}</td>
         <td>${has('team.edit') ? `<div class="head-actions" style="flex-wrap:nowrap">
           <button type="button" class="icon-btn" data-edit title="تعديل" aria-label="تعديل">${icon('edit')}</button>
@@ -80,7 +77,7 @@ Pages.team = {
           <select class="input" id="tRole">${optionsHTML(Meta.roles.map(r => [r.key, r.name]), f.role, 'كل الأدوار')}</select>
           <span class="grow"></span><span class="count">${rows.length} من ${all.length}</span>
         </div>
-        ${rows.length ? `<div class="table-wrap"><table class="table team-table h-table"><thead><tr><th>الموظف</th><th>القسم</th><th>الدور</th><th>الفرع</th><th>الحالة</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`
+        ${rows.length ? `<div class="table-wrap"><table class="table team-table h-table"><thead><tr><th>الموظف</th><th>القسم</th><th>الدور</th><th>الحالة</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`
           : emptyHTML('users', 'ما فيه موظفين', 'غيّر الفلتر')}
       </div></section></div>`;
 
@@ -180,7 +177,6 @@ Pages.team = {
         </div></section>
         <section class="st-sec"><h3><span class="st-n">2</span>الوظيفة</h3><div class="form-grid">
           <label class="field"><span>الدور *</span><select name="role_key" class="input">${optionsHTML(roleOpts, u?.staff_role || (Meta.roles.find(r => r.key === 'researcher') ? 'researcher' : Meta.roles[0]?.key))}</select></label>
-          <label class="field"><span>الفرع</span><select name="branch" class="input">${optionsHTML(Meta.lbranches.map(b => [b.id, b.name]), u?.staff_branch || '', 'بدون فرع')}</select></label>
           <label class="field"><span>القسم</span><select name="dept" class="input">${optionsHTML(Meta.depts.filter(d => d.active || d.id === u?.staff_dept).map(d => [d.id, d.name]), u?.staff_dept || '', 'بدون قسم')}</select></label>
           <label class="field"><span>المسمى الوظيفي</span><input name="title" class="input" maxlength="60" placeholder="مثال: باحث ميداني" value="${esc(u?.staff_title || '')}"></label>
         </div></section>
@@ -274,7 +270,7 @@ Pages.team = {
     form.onsubmit = async e => {
       e.preventDefault();
       const err = $('#stErr');
-      const body = { name: f.name.value.trim(), title: f.title.value.trim(), role_key: f.role_key.value, dept: f.dept.value || null, branch: f.branch.value || null,
+      const body = { name: f.name.value.trim(), title: f.title.value.trim(), role_key: f.role_key.value, dept: f.dept.value || null,
         email: f.email.value.trim().toLowerCase(), phone: normDigits(f.phone.value).trim() };
       const errors = [];
       if (!body.name) errors.push({ name: 'name', msg: 'اكتب الاسم' });

@@ -26,7 +26,6 @@ const PERM_SECTIONS = [
   ['field', 'الزيارات الميدانية (زياراتي)', 'النمو', { c: 'field' }],
   ['team', 'الفريق', 'الإدارة', { v: 'team', c: 'team.create', e: 'team.edit' }],
   ['departments', 'الأقسام', 'الإدارة', { v: 'departments', c: 'departments.create', e: 'departments.edit' }],
-  ['branches', 'الفروع', 'الإدارة', { v: 'branches', c: 'branches.create', e: 'branches.edit' }],
   ['roles', 'الأدوار والصلاحيات', 'الإدارة', { v: 'roles', e: 'roles.edit' }],
   ['reports', 'تقارير الأداء', 'الإدارة', { v: 'reports' }],
 ];
@@ -35,7 +34,7 @@ const viewPermOf = s => s[3].v || null;
 
 /* ============ الصفحات ============ */
 const Pages = {};                 // name → { icon, group, title(), sub(), allowed(), tools?(), show(el), refresh?() }
-const NAV_ORDER = ['overview', 'zones', 'laundries', 'facilities', 'orders', 'finance', 'expenses', 'prices', 'newlead', 'leads', 'team', 'roles', 'departments', 'branches', 'reports'];
+const NAV_ORDER = ['overview', 'zones', 'laundries', 'facilities', 'orders', 'finance', 'expenses', 'prices', 'newlead', 'leads', 'team', 'roles', 'departments', 'reports'];
 let current = null;
 
 function buildNav() {

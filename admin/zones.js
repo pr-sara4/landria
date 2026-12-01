@@ -79,7 +79,6 @@ Pages.zones = {
   sub: () => 'وين نخدم، وأي فرع مسؤول عن كل منطقة، ووين المغاسل والمنشآت',
   allowed: () => has('zones'),
   zones: [],
-  lbranches: [],
   leads: [],
   sel: null,
   map: null,
@@ -125,15 +124,13 @@ Pages.zones = {
   },
 
   async load() {
-    const [z, b, l] = await Promise.all([
-      db.from('coverage_zones').select('id,name,branch_id,districts,hours,active,created_at').order('id'),
-      db.from('landria_branches').select('*').order('id'),
+    const [z, l] = await Promise.all([
+      db.from('coverage_zones').select('id,name,districts,hours,active,created_at').order('id'),
       hasAny('research', 'field') ? db.from('field_leads').select('id,name,status,district,address,lat,lng,kind,facility_type,facility_type_other').limit(5000) : Promise.resolve({ data: [] }),
       hasAny('laundries', 'facilities') ? loadEntities(true) : Promise.resolve(),
     ]);
     if (z.error) throw z.error;
     this.zones = z.data;
-    this.lbranches = b.data || [];
     this.leads = l.data || [];
   },
   async refresh() { /* الخريطة ما تتحدث لحظيًا */ },
@@ -183,10 +180,8 @@ Pages.zones = {
 
     const laund = this.entityBranches('laundry');
     const rows = zs.map(z => {
-      const br = this.lbranches.find(b => b.id === z.branch_id);
       return `<tr data-z="${z.id}" class="${this.sel === z.id ? 'sel-row' : ''}" style="cursor:pointer">
         <td><span class="cell-name">${esc(z.name)}</span><span class="sub-cell" dir="ltr" style="text-align:start">${zCode(z)}</span></td>
-        <td data-label="الفرع">${esc(br?.name || '—')}</td>
         <td data-label="الأحياء">${esc((z.districts || []).join('، ') || '—')}</td>
         <td data-label="منشآت" class="num">${has('facilities') ? this.inside(z, fb).length : '—'}</td>
         <td data-label="مغاسل" class="num">${has('laundries') ? this.inside(z, laund).length : '—'}</td>
@@ -196,7 +191,7 @@ Pages.zones = {
     const z = zs.find(x => x.id === this.sel);
     $('#zInfo').innerHTML = `
       <div class="a-row"><section class="card a-card"><header class="card-head"><div><h3>${icon('map')}المناطق</h3><p>اضغط على منطقة في الجدول عشان تضيف أحياءها وتفعّلها</p></div></header>
-        <div class="card-body">${zs.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>المنطقة</th><th>الفرع</th><th>الأحياء</th><th>منشآت</th><th>مغاسل</th><th>الساعات</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        <div class="card-body">${zs.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>المنطقة</th><th>الأحياء</th><th>منشآت</th><th>مغاسل</th><th>الساعات</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table></div>`
           : emptyHTML('map', 'ما فيه مناطق بعد', has('zones.create') ? 'أضف أول منطقة وحط أحياءها' : '')}</div></section></div>
       ${z ? this.detailHTML(z, fb, laund) : ''}`;
     $$('tr[data-z]', $('#zInfo')).forEach(tr => { tr.onclick = () => this.select(Number(tr.dataset.z)); });
@@ -204,7 +199,6 @@ Pages.zones = {
   },
 
   detailHTML(z, fb, laund) {
-    const br = this.lbranches.find(b => b.id === z.branch_id);
     const inF = this.inside(z, fb), inL = this.inside(z, laund);
     const canE = has('zones.edit');
     const chips = (z.districts || []).map(d => `<span class="tag">${esc(d)}${canE ? ` <button type="button" class="link-btn" style="padding:0 2px;min-height:0" data-rmd="${esc(d)}" aria-label="حذف ${esc(d)}">×</button>` : ''}</span>`).join(' ') || '<span class="muted">ما أضفت أحياء</span>';
@@ -213,7 +207,6 @@ Pages.zones = {
         <button type="button" class="btn btn-light btn-sm" id="zClose">إغلاق</button></div>
       ${z.active ? '' : '<p class="note-box">المنطقة غير مفعّلة: الطلبات من أحيائها تترفض لو كانت التغطية شغّالة (فيه منطقة ثانية مفعّلة).</p>'}
       <dl class="dv-grid">
-        ${dvRow('الفرع المسؤول', canE ? `<select class="input" id="zBranch" style="padding-block:7px;padding-inline-start:10px">${optionsHTML(this.lbranches.map(b => [b.id, b.name]), z.branch_id || '', 'ما انربطت بفرع')}</select>` : esc(br?.name || 'ما انربطت بفرع'))}
         ${dvRow('ساعات الخدمة', canE ? `<input class="input" id="zHours" maxlength="60" value="${esc(z.hours || '')}" placeholder="مثال: 8 ص – 11 م" style="padding:7px 10px">` : esc(z.hours))}
         ${dvRow('منشآت في أحيائها', has('facilities') ? fmtNum(inF.length) : '—')}
         ${dvRow('مغاسل في أحيائها', has('laundries') ? fmtNum(inL.length) : '—')}
@@ -237,7 +230,6 @@ Pages.zones = {
       await this.load(); this.render(); if (msg) toast(msg);
       return true;
     };
-    $('#zBranch').onchange = e => upd({ branch_id: Number(e.target.value) || null }, 'تم ربط المنطقة بالفرع ✓');
     $('#zHours').onchange = e => upd({ hours: e.target.value.trim() || null }, 'تم حفظ الساعات ✓');
     $$('[data-rmd]', $('#zDetail')).forEach(b => { b.onclick = () => upd({ districts: (z.districts || []).filter(d => d !== b.dataset.rmd) }); });
     const taken = n => this.zones.find(x => x.id !== z.id && (x.districts || []).map(normD).includes(normD(n)));
@@ -263,7 +255,6 @@ Pages.zones = {
     };
     $('#zToggle').onclick = async () => {
       if (!z.active) {
-        if (!z.branch_id) { toast('اربط المنطقة بفرع أول'); return; }
         if (!(z.districts || []).length) { toast('أضف حي واحد على الأقل أول'); return; }
         upd({ active: true }, `تفعّلت ${z.name}`);
         return;
@@ -566,7 +557,6 @@ Pages.zones = {
         <header class="dlg-head"><h2>منطقة جديدة</h2><p>اختر الأحياء اللي تغطيها، وبعد الإضافة فعّلها.</p></header>
         <div class="form-grid">
           <label class="field"><span>اسم المنطقة *</span><input name="name" class="input" maxlength="60" placeholder="مثال: شمال الرياض"></label>
-          <label class="field"><span>الفرع المسؤول</span><select name="branch" class="input">${optionsHTML(this.lbranches.map(b => [b.id, b.name]), '', 'بدون فرع')}</select></label>
           <label class="field full"><span>ساعات الخدمة</span><input name="hours" class="input" maxlength="60" placeholder="مثال: 8 ص – 11 م"></label>
           <div class="field full"><span>الأحياء</span>
             <div class="input-row"><input class="input" id="znDist" list="zDistList" placeholder="اكتب أو اختر الحي…" maxlength="80" autocomplete="off"><button type="button" class="btn btn-light btn-sm" id="znDistAdd">إضافة</button></div>
@@ -602,7 +592,7 @@ Pages.zones = {
       if (name.length < 2) { err.textContent = 'اكتب اسم المنطقة'; err.hidden = false; return; }
       if (this.zones.some(z => norm(z.name) === norm(name))) { err.textContent = 'هذي المنطقة موجودة'; err.hidden = false; return; }
       await busy(e.submitter, async () => {
-        const { data, error } = await db.from('coverage_zones').insert({ name, branch_id: Number(f.branch.value) || null, hours: f.hours.value.trim() || null, districts: picked }).select('id').single();
+        const { data, error } = await db.from('coverage_zones').insert({ name, hours: f.hours.value.trim() || null, districts: picked }).select('id').single();
         if (error) { err.textContent = errText(error); err.hidden = false; return; }
         $('#dlgView').close();
         toast(picked.length ? `انضافت ${name} ✓ فعّلها من تفاصيلها` : `انضافت ${name} ✓ حط أحياءها الحين`);
