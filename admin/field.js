@@ -1288,8 +1288,8 @@ async function setupLeadForm(host, lead, invitation = null) {
   if (invitation) {
     f.brand_name.value = invitation.name || '';
     const chosen = form.querySelector(`input[name="ftype"][value="${invitation.facility_type}"]`);
+    // النوع اللي اختاره الموظف يطلع محدد، والمنشأة تقدر تغيّره لو غلط
     if (chosen) chosen.checked = true;
-    form.querySelectorAll('input[name="ftype"]').forEach(x => { x.disabled = true; });
     form.querySelector('.ld-info')?.remove();
     $('#ldFilesCard')?.setAttribute('hidden', '');
     $('#ldDraft')?.setAttribute('hidden', '');

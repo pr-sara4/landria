@@ -3,7 +3,8 @@
 -- الرابط فيه رمز عشوائي (256 بت)، والقاعدة تحفظ بصمته بس (sha256). ينفع مرة وحدة خلال 7 أيام.
 --
 -- الجداول والدوال انضافت قبل يدويًا، والملف هذا يوثّقها (آمن لو انعاد تشغيله)
--- + إصلاحات: (1) حذف منشأة جت من رابط كان يفشل، (2) قفل المسح الكامل لجدول lead_invites
+-- + إصلاحات: (1) حذف منشأة جت من رابط كان يفشل، (2) قفل المسح الكامل لجدول lead_invites،
+--   (3) المنشأة تقدر تغيّر نوعها في النموذج
 -- (يتشغّل مرة وحدة من SQL Editor)
 -- =====================================================
 
@@ -91,7 +92,9 @@ begin
   if pg_column_size(p_lead) > 30000 then raise exception 'PAYLOAD_TOO_LARGE'; end if;
   select * into v_inv from public.lead_invitations where token_hash = p_token_hash for update;
   if not found or v_inv.used_at is not null or v_inv.expires_at <= pg_catalog.now() then raise exception 'INVITATION_INVALID_OR_USED'; end if;
-  v_type := v_inv.facility_type;
+  -- النوع: اللي اختارته المنشأة في النموذج (لو صحيح)، وإلا اللي حدده الموظف في الرابط
+  v_type := case when p_lead->>'facility_type' in ('laundry', 'hotel', 'furnished_apartments', 'restaurant', 'hospital', 'salon', 'gym', 'other')
+                 then p_lead->>'facility_type' else v_inv.facility_type end;
   v_interest := coalesce(p_lead->>'interest', 'yes');
   if v_interest not in ('yes', 'no') then raise exception 'INVALID_INTEREST'; end if;
   if nullif(pg_catalog.btrim(p_lead->>'name'), '') is null
