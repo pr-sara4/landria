@@ -10,10 +10,13 @@ const FACILITY_TYPES = {
   hotel: 'فندق',
   furnished_apartments: 'شقق مفروشة',
   restaurant: 'مطعم',
+  hospital: 'مستشفى / عيادة',
+  salon: 'صالون / سبا',
+  gym: 'نادي رياضي',
   other: 'أخرى',
   laundry: 'مغسلة',
 };
-const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant', 'other'];
+const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant', 'hospital', 'salon', 'gym', 'other'];
 // اسم النوع للعرض: «أخرى» تعرض النص اللي كتبته المنشأة
 const facilityTypeText = f => (f?.facility_type === 'other' && f.facility_type_other ? f.facility_type_other : FACILITY_TYPES[f?.facility_type]) || 'منشأة';
 // نوع الطلب: القيم المعروفة لها اسم، وغيرها هو نص كتبته المنشأة (نفس الشي يوم يكون «أخرى»)

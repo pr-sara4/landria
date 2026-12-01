@@ -10,74 +10,118 @@ const starsHTML = n => `<span class="stars" aria-label="${n || 0} من 5">${[1, 
 const YN = [['', 'غير محدد'], ['yes', 'نعم'], ['no', 'لا']];
 const FREQ = [['', 'غير محدد'], ['daily', 'يومي'], ['weekly', 'أسبوعي'], ['as_needed', 'حسب الطلب']];
 const WANT = [['', 'غير محدد'], ['yes', 'نعم'], ['no', 'لا'], ['maybe', 'محتمل']];
+const BEST_TIME = [['morning', 'الصباح'], ['noon', 'الظهر'], ['evening', 'المساء']];
+// أسئلة مشتركة بين الأنواع (الغسيل الحالي، المشاكل، الرغبة)
+const Q = {
+  inhouse: { t: 'switch', k: 'inhouse', l: 'يوجد غسيل داخلي' },
+  external: { t: 'switch', k: 'external', l: 'يتعامل مع مغسلة خارجية' },
+  current_price: { t: 'numu', k: 'current_price', l: 'كم يدفعون حاليًا؟', units: [['piece', 'ر.س للقطعة'], ['month', 'ر.س بالشهر']], max: 10000000, ph: '0', showIf: 'external' },
+  pains: { t: 'tiles', k: 'pains', l: 'وش مشكلتهم مع المغسلة الحالية؟', showIf: 'external', lab: 1,
+    opts: [['delay', 'التأخير'], ['damage', 'تلف القطع'], ['lost', 'فقدان قطع'], ['price', 'السعر'], ['quality', 'النظافة والجودة'], ['contact', 'صعوبة التواصل']] },
+  freq: { t: 'seg', k: 'freq', l: 'عدد مرات الغسيل', opts: FREQ },
+  volume: { t: 'num', k: 'volume', l: 'كمية الغسيل الأسبوعية', hint: 'قطعة تقريبًا', max: 1000000 },
+  contract: { t: 'switch', k: 'contract', l: 'يوجد عقد حالي' },
+  wants_new: { t: 'seg', k: 'wants_new', l: 'هل يرغب بالتعامل مع مغسلة جديدة؟', opts: WANT },
+};
 const TYPE_DETAILS = {
   hotel: { title: 'بيانات الفندق', sub: 'حجم الفندق وكيف يغسل حاليًا. كل الخانات اختيارية.', groups: [
-    { title: 'حجم الفندق', sub: 'التصنيف وعدد الغرف والموظفين.', keys: ['stars', 'rooms', 'suites', 'floors', 'staff'] }, // نسبة الإشغال مخفية حاليًا
-    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'inhouse_note', 'external', 'freq'] },
+    { title: 'حجم الفندق', sub: 'التصنيف وعدد الغرف والإشغال.', keys: ['stars', 'rooms', 'staff', 'occupancy_range'] },
+    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'inhouse_note', 'external', 'current_price', 'pains', 'freq'] },
     { title: 'نوع المفروشات', sub: 'اختر كل اللي عندهم.', half: 1, keys: ['linen'] },
   ], fields: [
     { t: 'seg', k: 'stars', l: 'تصنيف الفندق', opts: [['1', 'نجمة'], ['2', 'نجمتين'], ['3', '3 نجوم'], ['4', '4 نجوم'], ['5', '5 نجوم']] },
-    { t: 'num', k: 'rooms', l: 'عدد الغرف', max: 5000 }, { t: 'num', k: 'suites', l: 'عدد الأجنحة', max: 2000 },
-    { t: 'num', k: 'floors', l: 'عدد الأدوار', max: 200 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', hint: 'تقريبي', max: 20000 },
-    { t: 'num', k: 'occupancy', l: 'نسبة الإشغال', hint: '% إذا توفرت', max: 100 },
-    { t: 'switch', k: 'inhouse', l: 'يوجد قسم غسيل داخلي' },
+    { t: 'num', k: 'rooms', l: 'عدد الغرف', max: 5000 },
+    { t: 'num', k: 'staff', l: 'عدد الموظفين', hint: 'تقريبي', max: 20000 },
+    { t: 'seg', k: 'occupancy_range', l: 'نسبة الإشغال التقريبية', opts: [['low', 'أقل من 50%'], ['mid', '50% – 80%'], ['high', 'أكثر من 80%']] },
+    { ...Q.inhouse, l: 'يوجد قسم غسيل داخلي' },
     { t: 'text', k: 'inhouse_note', l: 'وش يغسلون داخليًا؟', ph: 'مثال: المناشف بس، أو كل شي', showIf: 'inhouse', full: 1 },
-    { t: 'switch', k: 'external', l: 'يتعامل مع مغسلة خارجية' },
-    { t: 'text', k: 'provider', showIf: 'external', l: 'اسم المغسلة المتعاقد معها', ph: 'إن وجدت', full: 1 },
-    { t: 'seg', k: 'freq', l: 'عدد مرات طلب الغسيل', opts: FREQ },
-    { t: 'tiles', k: 'linen', l: 'نوع المفروشات', opts: [['sheets', 'شراشف'], ['towels', 'مناشف'], ['covers', 'أغطية'], ['other', 'أخرى']] },
-    { t: 'seg', k: 'wants_new', l: 'هل يرغب بالتعامل مع مغسلة جديدة؟', opts: WANT },
-    { t: 'text', k: 'contract_person', l: 'الشخص المسؤول عن التعاقد', ph: 'الاسم والمسمى', full: 1 }] },
+    Q.external, Q.current_price, Q.pains,
+    { ...Q.freq, l: 'عدد مرات طلب الغسيل' },
+    { t: 'tiles', k: 'linen', l: 'نوع المفروشات', opts: [['sheets', 'شراشف'], ['towels', 'مناشف'], ['covers', 'أغطية'], ['other', 'أخرى']] }] },
   furnished_apartments: { title: 'بيانات الشقق المفروشة', sub: 'عدد الوحدات وكيف يغسلون حاليًا. كل الخانات اختيارية.', groups: [
-    { title: 'الوحدات', sub: 'عدد الوحدات والمباني ونوعها.', keys: ['units', 'buildings', 'unit_types'] },
-    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'guest_service', 'guest_service_by', 'external', 'freq'] },
-    { title: 'العقد والتعاقد', sub: 'وضع العقد ورغبتهم.', half: 1, keys: ['linen_service', 'contract', 'interest'] },
+    { title: 'الوحدات', sub: 'عدد الوحدات ونوعها.', keys: ['units', 'unit_types'] },
+    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'guest_service', 'guest_service_by', 'external', 'current_price', 'pains', 'freq', 'volume'] },
+    { title: 'المفروشات والعقد', sub: 'وش عندهم، ووضع العقد.', half: 1, keys: ['linen', 'contract'] },
   ], fields: [
-    { t: 'num', k: 'units', l: 'عدد الوحدات', max: 5000 }, { t: 'num', k: 'buildings', l: 'عدد المباني', max: 500 },
-    { t: 'tiles', k: 'unit_types', l: 'نوع الوحدات', opts: [['studio', 'استوديو'], ['one', 'شقق غرفة'], ['two', 'غرفتين'], ['multi', 'متعددة']] },
-    { t: 'switch', k: 'inhouse', l: 'يوجد غسيل داخلي' },
+    { t: 'num', k: 'units', l: 'عدد الوحدات', max: 5000 },
+    { t: 'tiles', k: 'unit_types', l: 'نوع الوحدات', lab: 1, opts: [['studio', 'استوديو'], ['one', 'شقق غرفة'], ['two', 'غرفتين'], ['multi', 'متعددة']] },
+    Q.inhouse,
     { t: 'switch', k: 'guest_service', l: 'يوفرون خدمة غسيل للنزلاء' },
     { t: 'text', k: 'guest_service_by', l: 'مين يغسل للنزلاء؟', ph: 'داخلي أو اسم المغسلة', showIf: 'guest_service', full: 1 },
-    { t: 'switch', k: 'external', l: 'يتعاملون مع مغسلة خارجية' },
-    { t: 'text', k: 'provider', showIf: 'external', l: 'اسم المغسلة الحالية', ph: 'إن وجدت', full: 1 },
-    { t: 'seg', k: 'freq', l: 'عدد مرات الغسيل', opts: FREQ },
-    { t: 'switch', k: 'linen_service', l: 'يحتاجون خدمة غسيل المفروشات' },
-    { t: 'switch', k: 'contract', l: 'يوجد عقد حالي' },
-    { t: 'seg', k: 'interest', l: 'الرغبة بالتعاقد', opts: [['yes', 'مهتم'], ['no', 'غير مهتم'], ['follow', 'يحتاج متابعة']] }] },
+    Q.external, Q.current_price, Q.pains, Q.freq, Q.volume,
+    { t: 'tiles', k: 'linen', l: 'نوع المفروشات', lab: 1, opts: [['sheets', 'شراشف'], ['towels', 'مناشف'], ['covers', 'أغطية ولحف'], ['curtains', 'ستائر'], ['other', 'أخرى']] },
+    Q.contract] },
   restaurant: { title: 'بيانات المطعم', sub: 'حجم المطعم وكيف يغسل حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'حجم المطعم', sub: 'الفروع والموظفين.', keys: ['branches', 'staff'] },
-    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'volume', 'freq'] },
+    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'current_price', 'pains', 'volume', 'freq'] },
+    { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'sanitize', 'after_close', 'close_time', 'contract', 'wants_new'] },
+  ], fields: [
+    { t: 'num', k: 'branches', l: 'عدد الفروع', max: 500 },
+    { t: 'num', k: 'staff', l: 'عدد الموظفين اللي عندهم زي', max: 5000 },
+    Q.inhouse, Q.external, Q.current_price, Q.pains, Q.volume, Q.freq,
+    { t: 'tiles', k: 'needs', l: 'وش يحتاجون', opts: [['uniforms', 'ملابس الموظفين'], ['tablecloths', 'مفارش الطاولات'], ['napkins', 'المناديل'], ['kitchen', 'مناشف المطبخ'], ['aprons', 'المرايل']] },
+    { t: 'switch', k: 'sanitize', l: 'يحتاجون تعقيم بحرارة عالية (مناشف المطبخ)' },
+    { t: 'switch', k: 'after_close', l: 'يحتاجون الاستلام بعد وقت الإغلاق' },
+    { t: 'text', k: 'close_time', l: 'وقت الإغلاق', ph: 'مثال: 1 الفجر', showIf: 'after_close', full: 1 },
+    Q.contract, Q.wants_new] },
+  hospital: { title: 'بيانات المستشفى / العيادة', sub: 'الحجم وكيف يغسلون حاليًا. كل الخانات اختيارية.', groups: [
+    { title: 'الحجم', sub: 'الأسرّة والأقسام والموظفين.', keys: ['beds', 'clinics', 'staff'] },
+    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'current_price', 'pains', 'volume', 'freq'] },
+    { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'infection_cert', 'contract', 'wants_new'] },
+  ], fields: [
+    { t: 'num', k: 'beds', l: 'عدد الأسرّة', max: 5000 }, { t: 'num', k: 'clinics', l: 'عدد العيادات والأقسام', max: 500 },
+    { t: 'num', k: 'staff', l: 'عدد الموظفين', hint: 'تقريبي', max: 20000 },
+    Q.inhouse, Q.external, Q.current_price, Q.pains, Q.volume, Q.freq,
+    { t: 'tiles', k: 'needs', l: 'وش يحتاجون', opts: [['sheets', 'شراشف ومفارش الأسرّة'], ['gowns', 'أردية المرضى'], ['scrubs', 'ملابس الطاقم الطبي'], ['towels', 'مناشف'], ['curtains', 'ستائر الغرف']] },
+    { t: 'switch', k: 'infection_cert', l: 'يشترطون شهادة مكافحة العدوى من المغسلة' },
+    Q.contract, Q.wants_new] },
+  salon: { title: 'بيانات الصالون / السبا', sub: 'الحجم وكيف يغسلون حاليًا. كل الخانات اختيارية.', groups: [
+    { title: 'الحجم', sub: 'الكراسي والموظفين.', keys: ['chairs', 'staff'] },
+    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'current_price', 'pains', 'volume', 'freq'] },
     { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'wants_new'] },
   ], fields: [
-    { t: 'num', k: 'branches', l: 'عدد الفروع', max: 500 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', max: 5000 },
-    { t: 'switch', k: 'inhouse', l: 'يوجد غسيل داخلي' },
-    { t: 'switch', k: 'external', l: 'يتعامل مع مغسلة خارجية' },
-    { t: 'text', k: 'provider', showIf: 'external', l: 'اسم المغسلة الحالية', ph: 'إن وجدت', full: 1 },
-    { t: 'num', k: 'volume', l: 'كمية الغسيل الأسبوعية', hint: 'قطعة', max: 1000000 },
-    { t: 'seg', k: 'freq', l: 'عدد مرات الغسيل', opts: FREQ },
-    { t: 'tiles', k: 'needs', l: 'وش يحتاجون', opts: [['uniforms', 'ملابس الموظفين'], ['tablecloths', 'مفارش الطاولات'], ['napkins', 'المناديل'], ['kitchen', 'مناشف المطبخ'], ['aprons', 'المرايل']] },
-    { t: 'switch', k: 'contract', l: 'يوجد عقد حالي' },
-    { t: 'seg', k: 'wants_new', l: 'هل يرغب بالتعامل مع مغسلة جديدة؟', opts: WANT }] },
+    { t: 'num', k: 'chairs', l: 'عدد الكراسي والغرف', max: 500 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', max: 2000 },
+    Q.inhouse, Q.external, Q.current_price, Q.pains, Q.volume, Q.freq,
+    { t: 'tiles', k: 'needs', l: 'وش يحتاجون', opts: [['towels', 'مناشف'], ['robes', 'أرواب'], ['capes', 'أغطية القص'], ['sheets', 'شراشف المساج'], ['uniforms', 'زي الموظفين']] },
+    Q.contract, Q.wants_new] },
+  gym: { title: 'بيانات النادي الرياضي', sub: 'الحجم وكيف يغسلون حاليًا. كل الخانات اختيارية.', groups: [
+    { title: 'الحجم', sub: 'المشتركين والموظفين.', keys: ['members', 'staff'] },
+    { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'current_price', 'pains', 'volume', 'freq'] },
+    { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'wants_new'] },
+  ], fields: [
+    { t: 'num', k: 'members', l: 'عدد المشتركين', hint: 'تقريبي', max: 100000 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', max: 2000 },
+    Q.inhouse, Q.external, Q.current_price, Q.pains, Q.volume, Q.freq,
+    { t: 'tiles', k: 'needs', l: 'وش يحتاجون', opts: [['towels', 'مناشف'], ['robes', 'أرواب'], ['uniforms', 'زي الموظفين'], ['mats', 'أغطية الأجهزة والفرش']] },
+    Q.contract, Q.wants_new] },
   laundry: { title: 'التعامل والأسعار', sub: 'شروط التعامل وأسعار الخدمات إن وُجدت. كل الخانات اختيارية.', groups: [
     { title: 'شروط التعامل', sub: 'متى يُسلَّم الطلب، وأقل طلب تقبله المغسلة.', keys: ['turnaround', 'min_order'] },
-    { title: 'قائمة الأسعار', sub: 'اكتب السعر مباشرة، واترك الخانة فاضية إذا الخدمة غير متوفرة.', badge: 'الأسعار بالريال السعودي', list: 1, keys: ['price_piece', 'price_kg', 'price_bedding', 'delivery_fee', 'price_monthly'] },
+    { title: 'قائمة الأسعار', sub: 'سعر القطعة لكل نوع. اترك الخانة فاضية إذا الخدمة غير متوفرة.', badge: 'الأسعار بالريال السعودي', list: 1,
+      keys: ['price_sheet', 'price_towel', 'price_blanket', 'price_pillow', 'price_tablecloth', 'price_uniform', 'price_kg', 'delivery_fee', 'price_monthly'] },
     { title: 'العقود والمنشآت', keys: ['corp_contracts', 'corp_clients', 'special_prices', 'special_prices_note'], half: 1 },
     { title: 'طرق الدفع', sub: 'اختر كل الطرق المقبولة.', keys: ['payment'], half: 1 },
+    { title: 'التوصيل والشهادات', sub: 'السيارات والشهادات النظامية.', keys: ['vehicles', 'civil_defense', 'infection_cert'] },
   ], fields: [
     { t: 'numu', k: 'turnaround', l: 'متوسط مدة تنفيذ الطلب', units: [['hour', 'ساعة'], ['day', 'يوم']], max: 1000, ph: '24' },
     { t: 'numu', k: 'min_order', l: 'الحد الأدنى للطلب', units: [['kg', 'كجم'], ['sar', 'ر.س']], max: 1000000, ph: '50' },
-    { t: 'price', k: 'price_piece', l: 'غسيل وكوي', sub: 'لكل قطعة', max: 100000 },
+    { t: 'price', k: 'price_sheet', l: 'شرشف / مفرش سرير', sub: 'لكل قطعة', max: 100000 },
+    { t: 'price', k: 'price_towel', l: 'منشفة / فوطة', sub: 'لكل قطعة', max: 100000 },
+    { t: 'price', k: 'price_blanket', l: 'بطانية / لحاف', sub: 'لكل قطعة', max: 100000 },
+    { t: 'price', k: 'price_pillow', l: 'كيس مخدة', sub: 'لكل قطعة', max: 100000 },
+    { t: 'price', k: 'price_tablecloth', l: 'مفرش طاولة', sub: 'لكل قطعة', max: 100000 },
+    { t: 'price', k: 'price_uniform', l: 'زي موظف', sub: 'لكل قطعة (غسيل وكوي)', max: 100000 },
     { t: 'price', k: 'price_kg', l: 'الغسيل بالكيلو', sub: 'لكل كيلوغرام', max: 100000 },
-    { t: 'price', k: 'price_bedding', l: 'المفروشات', sub: 'لكل قطعة (بطانيات، ستائر، سجاد…)', max: 100000 },
     { t: 'price', k: 'delivery_fee', l: 'رسوم التوصيل', sub: 'لكل طلب (لأن عندها توصيل)', max: 100000, showIf: '@has_delivery' },
     { t: 'price', k: 'price_monthly', l: 'العقود الشهرية', sub: 'اشتراك شهري للمنشأة', max: 10000000, showIf: 'corp_contracts' },
     { t: 'switch', k: 'corp_contracts', l: 'تستقبل عقود شركات وفنادق' },
     { t: 'text', k: 'corp_clients', l: 'مين تخدم حاليًا من الشركات والفنادق؟', ph: 'مثال: فندق النخيل، شركة…', showIf: 'corp_contracts' },
     { t: 'switch', k: 'special_prices', l: 'لديها أسعار خاصة للمنشآت' },
     { t: 'text', k: 'special_prices_note', l: 'وش الأسعار الخاصة؟', ph: 'مثال: خصم 15% للعقود الشهرية', showIf: 'special_prices' },
-    { t: 'tiles', k: 'payment', l: 'طرق الدفع', opts: [['cash', 'نقدي'], ['transfer', 'تحويل بنكي'], ['credit', 'آجل'], ['online', 'دفع إلكتروني']] }] },
+    { t: 'tiles', k: 'payment', l: 'طرق الدفع', opts: [['cash', 'نقدي'], ['transfer', 'تحويل بنكي'], ['credit', 'آجل'], ['online', 'دفع إلكتروني']] },
+    { t: 'num', k: 'vehicles', l: 'عدد سيارات التوصيل', max: 500, showIf: '@has_delivery' },
+    { t: 'switch', k: 'civil_defense', l: 'عندها شهادة الدفاع المدني' },
+    { t: 'switch', k: 'infection_cert', l: 'عندها شهادة مكافحة العدوى (للمستشفيات)' }] },
 };
-const SPECIAL_TYPES = ['hotel', 'furnished_apartments', 'restaurant'];
+const SPECIAL_TYPES = ['hotel', 'furnished_apartments', 'restaurant', 'hospital', 'salon', 'gym'];
 const condName = (ty, x) => (x.startsWith('@') ? x.slice(1) : 'd_' + ty + '_' + x);
 const NUMERIC_T = ['num', 'numu', 'price'];
 const detailFieldHTML = (ty, f, idx) => {
@@ -87,7 +131,7 @@ const detailFieldHTML = (ty, f, idx) => {
   if (f.t === 'numu') return `<div class="field"><span>${f.l}</span><div class="unit-input"><input name="${n}" class="input" dir="ltr" inputmode="decimal" maxlength="8" placeholder="${f.ph || '0'}" data-nostep aria-label="${f.l}"><div class="unit-seg" role="radiogroup">${f.units.map(([v, t], i) => `<label><input type="radio" name="${n}_unit" value="${v}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div></div>`;
   if (f.t === 'price') return `<div class="price-row"><span class="pr-n"></span><div class="pr-t"><b>${f.l}</b><small>${f.sub || ''}</small></div><label class="pr-in"><input name="${n}" class="input" dir="ltr" inputmode="decimal" maxlength="9" placeholder="0.00" data-nostep aria-label="${f.l}"><span>ر.س</span></label></div>`;
   if (f.t === 'switch') return `<label class="sw-row"><span class="sw-t"><b>${f.l}</b><small data-swtxt>لا</small></span><input type="checkbox" name="${n}" class="sw"></label>`;
-  if (f.t === 'tiles') return `<div class="tiles">${f.opts.map(([v, t]) => `<label class="tile"><input type="checkbox" name="${n}" value="${v}"><span>${t}</span></label>`).join('')}</div>`;
+  if (f.t === 'tiles') return `${f.lab ? `<span class="qa-q tiles-l">${f.l}</span>` : ''}<div class="tiles">${f.opts.map(([v, t]) => `<label class="tile"><input type="checkbox" name="${n}" value="${v}"><span>${t}</span></label>`).join('')}</div>`;
   if (f.t === 'text') return `<label class="field${full}"><span>${f.l}</span><input name="${n}" class="input" maxlength="80" placeholder="${f.ph || ''}"></label>`;
   if (f.t === 'seg') {
     const opts = f.opts.filter(([v]) => v !== '');
@@ -230,7 +274,7 @@ Pages.leads = {
     ].join('');
 
     const statusOpts = [['yes', 'مهتم'], ['no', 'غير مهتم']].map(([k, t]) => `<option value="${k}"${f.status === k ? ' selected' : ''}>${t}</option>`).join('');
-    const kindOpts = ['laundry', 'hotel', 'furnished_apartments', 'restaurant', 'other'].map(k => `<option value="${k}"${f.type === k ? ' selected' : ''}>${FACILITY_TYPES[k]}</option>`).join('');
+    const kindOpts = ['laundry', 'hotel', 'furnished_apartments', 'restaurant', 'hospital', 'salon', 'gym', 'other'].map(k => `<option value="${k}"${f.type === k ? ' selected' : ''}>${FACILITY_TYPES[k]}</option>`).join('');
     const byOpts = [...this.names].filter(([id]) => rows.some(l => l.created_by === id)).map(([id, n]) => `<option value="${id}"${f.by === id ? ' selected' : ''}>${esc(n)}</option>`).join('');
 
     const body = shown.map(l => `<tr${sel.has(l.id) ? ' class="row-sel"' : ''}>
@@ -240,7 +284,6 @@ Pages.leads = {
       <td data-label="الحي">${esc(l.district || '—')}</td>
       <td>${l.status === 'signed' ? leadBadge(l.status) : l.status === 'rejected' ? '<span class="badge off">غير مهتم</span>' : '<span class="badge done">مهتم</span>'}</td>
       <td data-label="النوع"><span class="tag gray">${esc(leadType(l))}</span>${(l.facility_type || 'laundry') === 'laundry' && LEAD_KIND[l.kind] ? `<span class="sub-cell">${esc(LEAD_KIND[l.kind])}</span>` : ''}</td>
-      <td data-label="التقييم">${l.rating ? starsHTML(l.rating) : '—'}</td>
       <td data-label="الطاقة" class="num">${l.machines != null ? `${l.machines} مغاسل` : '—'}${l.capacity_kg ? `<span class="sub-cell">${fmtNum(l.capacity_kg)} كجم/يوم</span>` : ''}</td>
       ${researcher ? `<td data-label="الباحث">${esc(this.names.get(l.created_by) || '—')}</td>` : ''}
       <td data-label="تاريخ التسجيل" class="h-date">${fmtDateTime(Date.parse(l.created_at))}</td>
@@ -264,7 +307,7 @@ Pages.leads = {
           <span class="sel-acts"><button type="button" class="link-btn" id="lSelNone">إلغاء التحديد</button>
           <button type="button" class="btn btn-danger btn-sm" id="lDelSel">${icon('trash')}حذف المحدد</button></span></div>` : ''}
         ${shown.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr>
-            ${canDel ? `<th class="sel-cell"><input type="checkbox" class="sel-box" id="lSelHead"${allOn ? ' checked' : ''} aria-label="تحديد الكل" title="تحديد الكل"></th>` : ''}<th>المنشأة</th><th>الجوال</th><th>الحي</th><th>الحالة</th><th>النوع</th><th>التقييم</th><th>الطاقة</th>${researcher ? '<th>الباحث</th>' : ''}<th>تاريخ التسجيل</th><th></th>
+            ${canDel ? `<th class="sel-cell"><input type="checkbox" class="sel-box" id="lSelHead"${allOn ? ' checked' : ''} aria-label="تحديد الكل" title="تحديد الكل"></th>` : ''}<th>المنشأة</th><th>الجوال</th><th>الحي</th><th>الحالة</th><th>النوع</th><th>الطاقة</th>${researcher ? '<th>الباحث</th>' : ''}<th>تاريخ التسجيل</th><th></th>
           </tr></thead><tbody>${body}</tbody></table></div>
           <div class="pager"><span>عرض ${shown.length} من ${all.length}</span>${all.length > shown.length ? '<button type="button" class="btn btn-light btn-sm" id="lMore">عرض المزيد</button>' : ''}</div>`
           : emptyHTML('target', rows.length ? 'ما فيه نتائج' : 'ما فيه منشآت مسجلة بعد', rows.length ? 'غيّر البحث أو الفلتر' : 'اضغط «تسجيل منشأة جديدة» وسجّل أول منشأة')}
@@ -359,6 +402,7 @@ async function openLead(id) {
       ${dvRow('إيميل المدير', esc(l.manager_email))}
       ${dvRow('الشخص المسؤول', l.contact_name ? `${esc(l.contact_name)}${l.contact_title ? ` (${esc(l.contact_title)})` : ''} · ${telLink(l.contact_phone)}` : telLink(l.phone))}
       ${dvRow('إيميل المسؤول', esc(l.contact_email))}
+      ${l.details?.best_time ? dvRow('أفضل وقت للتواصل', esc((BEST_TIME.find(x => x[0] === l.details.best_time) || [0, ''])[1])) : ''}
     </dl></div>
     <div class="dv-sec"><h4>${icon('pin')}العنوان</h4>
     <dl class="dv-grid">
@@ -367,6 +411,7 @@ async function openLead(id) {
       ${dvRow('رقم المبنى', l.building_no)}
       ${dvRow('الرمز البريدي', l.postal_code)}
       ${dvRow('الرقم الإضافي', l.additional_no)}
+      ${l.details?.short_address ? dvRow('العنوان المختصر', `<span dir="ltr">${esc(l.details.short_address)}</span>`) : ''}
     </dl></div>
     <div class="dv-sec"><h4>${icon('washer')}${SPECIAL_TYPES.includes(l.facility_type) ? TYPE_DETAILS[l.facility_type].title : 'عن المغسلة'}</h4>
     <dl class="dv-grid">
@@ -589,7 +634,7 @@ function buildLeadForm(host) {
           <header class="card-head"><div><h3>3. بيانات المغسلة</h3><p>وش تقدمه المغسلة وطاقتها.</p></div></header>
           <div class="card-body"><div class="form-grid">
             <div class="field full"><span>نوع المغسلة *</span>
-              <div class="seg seg-wrap" role="radiogroup">${Object.entries(LEAD_KIND).map(([k, t], i) => `<label class="seg-opt"><input type="radio" name="kind" value="${k}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
+              <div class="seg seg-wrap" role="radiogroup">${Object.entries(LEAD_KIND).filter(([k]) => k !== 'self_service').map(([k, t], i) => `<label class="seg-opt"><input type="radio" name="kind" value="${k}"${i === 0 ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
             <div class="field full"><span>الخدمات</span>
               <div class="chk-chips">${Object.entries(LEAD_SERVICES).map(([k, t]) => `<label class="chk-chip"><input type="checkbox" name="svc" value="${k}"><span>${t}</span></label>`).join('')}</div></div>
             ${facField('hours', 'ساعات العمل', { full: true, max: 100, ph: 'مثال: 8 ص – 11 م، كل الأسبوع' })}
@@ -603,7 +648,7 @@ function buildLeadForm(host) {
               <label class="toggle-opt"><input type="checkbox" name="serves_hotels">تخدم فنادق ومنشآت</label>
               <label class="toggle-opt"><input type="checkbox" name="has_delivery">عندها توصيل</label>
               <label class="toggle-opt"><input type="checkbox" name="has_license">عندها ترخيص نظامي</label></div></div>
-            <div class="field full"><span>تقييمك للجودة</span>
+            <div class="field full" hidden><span>تقييمك للجودة</span>
               <div class="star-pick" id="ldStars">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-s="${i}" aria-label="${i} من 5">${icon('star')}</button>`).join('')}</div>
               <input type="hidden" name="rating"></div>
           </div></div>
@@ -626,6 +671,7 @@ function buildLeadForm(host) {
               ${facField('building_no', 'رقم المبنى', { req: true, ltr: true, mode: 'numeric', max: 4, hint: '4 أرقام', ph: '0000' })}
               ${facField('postal_code', 'الرمز البريدي', { req: true, ltr: true, mode: 'numeric', max: 5, hint: '5 أرقام', ph: '00000' })}
               ${facField('additional_no', 'الرقم الإضافي', { ltr: true, mode: 'numeric', max: 4, hint: 'اختياري، 4 أرقام', ph: '0000' })}
+              ${facField('short_address', 'العنوان الوطني المختصر', { ltr: true, max: 8, hint: 'اختياري: 4 حروف و4 أرقام، ويغني عن رقم المبنى والرمز البريدي', ph: 'RRRD2929' })}
             </div>
           </div>
         </section>
@@ -652,6 +698,9 @@ function buildLeadForm(host) {
   for (const [k, v] of Object.entries(ph)) if (form.elements[k]) form.elements[k].placeholder = v;
   // بيانات التواصل: واحد منهم يكفي (المدير المفوض أو الشخص المسؤول)
   $$('fieldset .field > span', form).forEach(sp => { sp.innerHTML = sp.innerHTML.replace(' *', ''); });
+  $$('.fac-card', form)[2]?.querySelector('.card-body').insertAdjacentHTML('beforeend', `
+    <div class="qa" style="margin-top:14px"><span class="qa-q">أفضل وقت للتواصل</span><div class="qa-opts" role="radiogroup" aria-label="أفضل وقت للتواصل">
+      ${BEST_TIME.map(([v, t]) => `<label class="qa-opt"><input type="radio" name="best_time" value="${v}"><span>${t}</span></label>`).join('')}</div></div>`);
   const cp = $$('.card-head p', form)[2];
   if (cp) cp.textContent = 'اختر وش تبي تعبّي: المدير المفوض أو الشخص المسؤول.';
   const fcards = $$('.fac-card', form);
@@ -671,7 +720,7 @@ function buildLeadForm(host) {
   fcards[0].querySelector('.seg').insertAdjacentHTML('beforebegin', '<span class="qa-q" style="display:block;margin:14px 0 8px">هل المنشأة مهتمة؟</span>');
   fcards[0].querySelector('.card-body').insertAdjacentHTML('afterbegin', `
     <div class="field full"><span>نوع المنشأة *</span>
-      <div class="seg seg-wrap" role="radiogroup" aria-label="نوع المنشأة">${['laundry', 'hotel', 'furnished_apartments', 'restaurant', 'other'].map((k, i) => `<label class="seg-opt"><input type="radio" name="ftype" value="${k}"${i === 0 ? ' checked' : ''}><span>${FACILITY_TYPES[k]}</span></label>`).join('')}</div></div>
+      <div class="seg seg-wrap" role="radiogroup" aria-label="نوع المنشأة">${['laundry', 'hotel', 'furnished_apartments', 'restaurant', 'hospital', 'salon', 'gym', 'other'].map((k, i) => `<label class="seg-opt"><input type="radio" name="ftype" value="${k}"${i === 0 ? ' checked' : ''}><span>${FACILITY_TYPES[k]}</span></label>`).join('')}</div></div>
     <label class="field full" id="ldOtherType" style="margin-top:12px" hidden><span>وش نوع المنشأة؟ *</span><input name="ftype_other" class="input" maxlength="40" placeholder="مثال: مستشفى، صالون، نادي رياضي"></label>`);
   // بيانات التواصل: اختيار وش تعبّي
   fcards[2].querySelector('.card-body').insertAdjacentHTML('afterbegin', `
@@ -959,10 +1008,12 @@ async function setupLeadForm(host, lead) {
     const hasM = ['manager_name', 'manager_phone', 'manager_email'].some(k => lead[k]), hasC = ['contact_name', 'contact_phone', 'contact_email', 'contact_title'].some(k => lead[k]);
     f.who_mgr.checked = hasM || !hasC; f.who_ct.checked = hasC;
     if (TYPE_DETAILS[lead.facility_type || 'laundry']) fillDetails(form, lead.facility_type || 'laundry', lead.details);
-    form.querySelector(`input[name="kind"][value="${lead.kind}"]`).checked = true;
+    (form.querySelector(`input[name="kind"][value="${lead.kind}"]`) || form.querySelector('input[name="kind"][value="other"]')).checked = true;
     form.querySelector(`input[name="price_level"][value="${lead.price_level || ''}"]`).checked = true;
     $$('input[name="svc"]', form).forEach(x => { x.checked = (lead.services || []).includes(x.value); });
     f.dryers.value = lead.details?.dryers ?? '';
+    f.short_address.value = lead.details?.short_address || '';
+    $$('input[name="best_time"]', form).forEach(x => { x.checked = x.value === lead.details?.best_time; });
     f.serves_hotels.checked = lead.serves_hotels; f.has_delivery.checked = lead.has_delivery; f.has_license.checked = lead.has_license;
     ['district', 'street', 'postal_code', 'building_no'].forEach(n => { if (f[n].value) form._typed.add(n); });
   }
@@ -1024,13 +1075,16 @@ async function setupLeadForm(host, lead) {
     if (useCt && (!ni || any(ct))) block('contact', ct, true);
     // العنوان: إجباري لـ «مهتم»، واختياري (بس صحيح) لـ «غير مهتم»
     const dd = { district: val('district'), street: val('street'), b: dig('building_no'), pc: dig('postal_code'), add: dig('additional_no') };
+    const shortAddr = val('short_address').toUpperCase().replace(/\s+/g, '');
+    if (shortAddr && !/^[A-Z]{4}\d{4}$/.test(shortAddr)) errors.push({ name: 'short_address', msg: 'العنوان المختصر 4 حروف إنجليزية و4 أرقام، مثل RRRD2929' });
+    const hasShort = /^[A-Z]{4}\d{4}$/.test(shortAddr);
     if (!ni) {
       if (!p) errors.push({ el: $('#ldMapWrap'), msg: 'حدد موقع المغسلة على الخريطة' });
       if (!dd.district) errors.push({ name: 'district', msg: 'اكتب الحي' });
       if (!dd.street) errors.push({ name: 'street', msg: 'اكتب الشارع' });
     }
-    if (dd.b ? !/^\d{4}$/.test(dd.b) : !ni) errors.push({ name: 'building_no', msg: dd.b ? 'رقم المبنى 4 أرقام' : 'اكتب رقم المبنى' });
-    if (dd.pc ? !/^\d{5}$/.test(dd.pc) : !ni) errors.push({ name: 'postal_code', msg: dd.pc ? 'الرمز البريدي 5 أرقام' : 'اكتب الرمز البريدي' });
+    if (dd.b ? !/^\d{4}$/.test(dd.b) : !ni && !hasShort) errors.push({ name: 'building_no', msg: dd.b ? 'رقم المبنى 4 أرقام' : 'اكتب رقم المبنى' });
+    if (dd.pc ? !/^\d{5}$/.test(dd.pc) : !ni && !hasShort) errors.push({ name: 'postal_code', msg: dd.pc ? 'الرمز البريدي 5 أرقام' : 'اكتب الرمز البريدي' });
     if (dd.add && !/^\d{4}$/.test(dd.add)) errors.push({ name: 'additional_no', msg: 'الرقم الإضافي 4 أرقام' });
     const nums = { machines: num('machines'), capacity_kg: num('capacity_kg'), employees: num('employees') };
     const dryers = num('dryers');
@@ -1050,6 +1104,12 @@ async function setupLeadForm(host, lead) {
       for (const k of Object.keys(det)) if (Number.isNaN(det[k])) det[k] = null;
     }
     if (showFieldErrors(form, errors, err)) { form._markErrors(); return; }
+    if (!navigator.onLine) {
+      err.textContent = 'ما فيه اتصال بالنت. بياناتك محفوظة على جهازك، ولما يرجع النت اضغط «' + (draft ? 'حفظ كمسودة' : 'إرسال المنشأة') + '» مرة ثانية.';
+      err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      form._autoSave?.();
+      return;
+    }
     const old = lead;
     const dist = dd.district ? (/^حي\s/.test(dd.district) ? dd.district : `حي ${dd.district}`) : '';
     const row = {
@@ -1070,7 +1130,8 @@ async function setupLeadForm(host, lead) {
     };
 
     row.facility_type = ftype;
-    row.details = { ...det, dryers: ftype === 'laundry' && Number.isFinite(dryers) ? dryers : null, files: ldFiles.map(({ fresh, ...x }) => x) };
+    row.details = { ...det, dryers: ftype === 'laundry' && Number.isFinite(dryers) ? dryers : null, files: ldFiles.map(({ fresh, ...x }) => x),
+      short_address: hasShort ? shortAddr : null, best_time: form.querySelector('input[name="best_time"]:checked')?.value || null };
     row.facility_type_other = ftype === 'other' ? ftypeOther : null;
     if (ftype !== 'laundry') Object.assign(row, { kind: 'other', services: [], machines: null, capacity_kg: null, employees: null, serves_hotels: false, has_delivery: false, has_license: false, hours: null, price_level: null, rating: null });
     row.is_draft = draft;

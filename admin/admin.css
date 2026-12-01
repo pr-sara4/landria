@@ -845,3 +845,6 @@ select.input {
   .act-list li { grid-template-columns: 30px minmax(0, 1fr); }
   .act-list time { grid-column: 2; }
 }
+
+/* عنوان لمربعات الاختيار داخل مجموعة فيها أسئلة ثانية */
+.qa-q.tiles-l { display: block; margin: 12px 0 8px; }
