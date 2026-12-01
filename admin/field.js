@@ -182,6 +182,7 @@ Pages.leads = {
   rows: [],
   names: new Map(),
   f: { q: '', status: '', type: '', by: '', byName: '', day: '', draft: false, limit: 50 },
+  sel: new Set(),   // المنشآت المحددة للحذف
 
   async show(el) {
     this.el = el;
@@ -210,6 +211,10 @@ Pages.leads = {
   draw() {
     const f = this.f, all = this.filtered(), shown = all.slice(0, f.limit);
     const rows = this.rows, researcher = has('research');
+    // التحديد للحذف (لمن عنده «كل الباحثين»): نشيل من التحديد اللي ما عاد يطلع بالفلتر
+    const canDel = researcher, sel = this.sel, inAll = new Set(all.map(l => l.id));
+    for (const id of [...sel]) if (!inAll.has(id)) sel.delete(id);
+    const allOn = canDel && all.length > 0 && all.every(l => sel.has(l.id));
     const weekAgo = Date.now() - 7 * DAY;
     const done = rows.filter(l => !l.is_draft);
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -231,7 +236,8 @@ Pages.leads = {
     const kindOpts = ['laundry', 'hotel', 'furnished_apartments', 'restaurant', 'other'].map(k => `<option value="${k}"${f.type === k ? ' selected' : ''}>${FACILITY_TYPES[k]}</option>`).join('');
     const byOpts = [...this.names].filter(([id]) => rows.some(l => l.created_by === id)).map(([id, n]) => `<option value="${id}"${f.by === id ? ' selected' : ''}>${esc(n)}</option>`).join('');
 
-    const body = shown.map(l => `<tr>
+    const body = shown.map(l => `<tr${sel.has(l.id) ? ' class="row-sel"' : ''}>
+      ${canDel ? `<td class="sel-cell"><input type="checkbox" class="sel-box" data-sel="${l.id}"${sel.has(l.id) ? ' checked' : ''} aria-label="تحديد ${esc(l.name)}"></td>` : ''}
       <td><span class="cell-name">${esc(l.name)}${l.is_draft ? ' <span class="tag amber">مسودة</span>' : ''}</span><span class="sub-cell">${l.cr_number ? `س.ت <span dir="ltr">${esc(l.cr_number)}</span>` : esc(l.owner_name || '')}</span></td>
       <td data-label="الجوال">${telLink(l.phone)}</td>
       <td data-label="الحي">${esc(l.district || '—')}</td>
@@ -257,8 +263,11 @@ Pages.leads = {
           <span class="grow"></span>
           ${researcher ? `<button type="button" class="btn btn-light btn-sm" id="lCsv">${icon('download')}تصدير CSV</button>` : ''}
         </div>
+        ${canDel && sel.size ? `<div class="sel-bar"><span>${icon('checkCircle')}محدد <b>${fmtNum(sel.size)}</b> ${sel.size === 1 ? 'منشأة' : 'منشآت'}${!allOn && all.length > sel.size ? ` · <button type="button" class="link-btn" id="lSelAll">تحديد كل النتائج (${fmtNum(all.length)})</button>` : ''}</span>
+          <span class="sel-acts"><button type="button" class="link-btn" id="lSelNone">إلغاء التحديد</button>
+          <button type="button" class="btn btn-danger btn-sm" id="lDelSel">${icon('trash')}حذف المحدد</button></span></div>` : ''}
         ${shown.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr>
-            <th>المنشأة</th><th>الجوال</th><th>الحي</th><th>الحالة</th><th>النوع</th><th>التقييم</th><th>الطاقة</th>${researcher ? '<th>الباحث</th>' : ''}<th>تاريخ التسجيل</th><th></th>
+            ${canDel ? `<th class="sel-cell"><input type="checkbox" class="sel-box" id="lSelHead"${allOn ? ' checked' : ''} aria-label="تحديد الكل" title="تحديد الكل"></th>` : ''}<th>المنشأة</th><th>الجوال</th><th>الحي</th><th>الحالة</th><th>النوع</th><th>التقييم</th><th>الطاقة</th>${researcher ? '<th>الباحث</th>' : ''}<th>تاريخ التسجيل</th><th></th>
           </tr></thead><tbody>${body}</tbody></table></div>
           <div class="pager"><span>عرض ${shown.length} من ${all.length}</span>${all.length > shown.length ? '<button type="button" class="btn btn-light btn-sm" id="lMore">عرض المزيد</button>' : ''}</div>`
           : emptyHTML('target', rows.length ? 'ما فيه نتائج' : 'ما فيه منشآت مسجلة بعد', rows.length ? 'غيّر البحث أو الفلتر' : 'اضغط «تسجيل منشأة جديدة» وسجّل أول منشأة')}
@@ -279,6 +288,38 @@ Pages.leads = {
         l.serves_hotels ? 'نعم' : 'لا', l.has_delivery ? 'نعم' : 'لا', l.has_license ? 'نعم' : 'لا', PRICE_LEVEL[l.price_level] || '', l.rating || '', l.next_followup || '',
         this.names.get(l.created_by) || '', fmtFull(Date.parse(l.created_at)), l.notes])));
     $$('[data-id]', this.el).forEach(b => { b.onclick = () => openLead(Number(b.dataset.id)); });
+    if (canDel) this.bindSelection(all);
+  },
+
+  // التحديد والحذف
+  bindSelection(all) {
+    const sel = this.sel;
+    const head = $('#lSelHead', this.el);
+    if (head) head.indeterminate = sel.size > 0 && !head.checked;
+    // تحديد الكل = كل النتائج حسب الفلتر (مو بس المعروضة)
+    head?.addEventListener('change', () => { if (head.checked) all.forEach(l => sel.add(l.id)); else sel.clear(); this.draw(); });
+    $$('[data-sel]', this.el).forEach(b => b.addEventListener('change', () => {
+      const id = Number(b.dataset.sel);
+      if (b.checked) sel.add(id); else sel.delete(id);
+      this.draw();
+    }));
+    $('#lSelAll', this.el)?.addEventListener('click', () => { all.forEach(l => sel.add(l.id)); this.draw(); });
+    $('#lSelNone', this.el)?.addEventListener('click', () => { sel.clear(); this.draw(); });
+    $('#lDelSel', this.el)?.addEventListener('click', async e => {
+      const ids = [...sel], n = ids.length;
+      const names = ids.slice(0, 3).map(id => this.rows.find(l => l.id === id)?.name).filter(Boolean);
+      const ok = await confirmAsk(`حذف ${fmtNum(n)} ${n === 1 ? 'منشأة' : 'منشآت'}؟`,
+        `${names.join('، ')}${n > 3 ? ` و${fmtNum(n - 3)} غيرها` : ''}. بتنحذف مع زياراتها وصورها نهائيًا، وما ترجع.`, 'احذف نهائيًا');
+      if (!ok) return;
+      await busy(e.currentTarget, async () => {
+        try {
+          const r = await callFunction(db, { action: 'leads_delete', ids });
+          sel.clear();
+          await this.refresh();
+          toast(`انحذفت ${fmtNum(r?.deleted ?? n)} ${(r?.deleted ?? n) === 1 ? 'منشأة' : 'منشآت'}`);
+        } catch (ex) { toast(errText(ex)); }
+      });
+    });
   },
 };
 

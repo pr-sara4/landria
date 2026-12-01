@@ -461,6 +461,28 @@ Deno.serve(async (req) => {
       return reply({ ok: true });
     }
 
+    // ---- جميع المنشآت: حذف منشآت محددة (research = يشوف كل الباحثين) ----
+    // تنحذف مع زياراتها (cascade) وصورها من التخزين
+    if (action === 'leads_delete') {
+      if (!can('research')) throw new Fail('NOT_ALLOWED', 403);
+      const ids = Array.isArray(input.ids)
+        ? [...new Set(input.ids.map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 2000) : [];
+      if (!ids.length) throw new Fail('MISSING_FIELDS');
+      let deleted = 0;
+      for (let i = 0; i < ids.length; i += 200) {
+        const part = ids.slice(i, i + 200);
+        const { data: rows, error: e1 } = await sb.from('field_leads').select('id,details').in('id', part);
+        if (e1) throw new Fail(`DB_ERROR: ${e1.message}`, 500);
+        const files = (rows || []).flatMap((r) => (Array.isArray(r.details?.files) ? r.details.files : []))
+          .map((x: { path?: unknown }) => x?.path).filter((p: unknown): p is string => typeof p === 'string');
+        const { error: e2, count } = await sb.from('field_leads').delete({ count: 'exact' }).in('id', part);
+        if (e2) throw new Fail(`DB_ERROR: ${e2.message}`, 500);
+        deleted += count || 0;
+        if (files.length) await sb.storage.from('lead-files').remove(files);
+      }
+      return reply({ deleted });
+    }
+
     // ---- أي حساب: يغيّر كلمة مروره بنفسه (إجباري أول دخول للموظف الجديد) ----
     if (action === 'change_own_password') {
       const password = checkPassword(input.password);

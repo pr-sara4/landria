@@ -804,3 +804,13 @@ select.input {
 .rm-opt select:disabled { opacity: .5; }
 .btn-danger { background: #b42318; color: #fff; }
 .btn-danger:hover { background: #8f1b13; }
+
+/* ---------- جميع المنشآت: التحديد والحذف ---------- */
+.sel-cell { width: 1%; padding-inline-end: 4px !important; }
+.sel-box { width: 18px; height: 18px; margin: 0; accent-color: var(--blue-700); cursor: pointer; vertical-align: middle; }
+.table tr.row-sel td { background: #f0f6ff; }
+.sel-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 8px 12px; border-radius: 12px; background: #eef4fd; color: var(--ink-2); font-size: 14px; }
+.sel-bar > span { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sel-bar .i { width: 16px; height: 16px; color: var(--blue-700); }
+.sel-bar .sel-acts { gap: 8px; }
+.sel-bar .btn-danger .i { color: #fff; }
