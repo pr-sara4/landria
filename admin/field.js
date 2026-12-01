@@ -46,12 +46,11 @@ const TYPE_DETAILS = {
     { t: 'text', k: 'contract_len', showIf: 'contract', l: 'مدة العقد', ph: 'مثال: سنة', full: 1 },
     { t: 'seg', k: 'interest', l: 'الرغبة بالتعاقد', opts: [['yes', 'مهتم'], ['no', 'غير مهتم'], ['follow', 'يحتاج متابعة']] }] },
   restaurant: { title: 'بيانات المطعم', sub: 'حجم المطعم وكيف يغسل حاليًا. كل الخانات اختيارية.', groups: [
-    { title: 'حجم المطعم', sub: 'الفروع والموظفين والمقاعد.', keys: ['branches', 'staff', 'seats'] },
+    { title: 'حجم المطعم', sub: 'الفروع والموظفين.', keys: ['branches', 'staff'] },
     { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'volume', 'freq'] },
     { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'contract_len', 'wants_new'] },
   ], fields: [
     { t: 'num', k: 'branches', l: 'عدد الفروع', max: 500 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', max: 5000 },
-    { t: 'num', k: 'seats', l: 'عدد المقاعد', max: 5000 },
     { t: 'switch', k: 'inhouse', l: 'يوجد غسيل داخلي' },
     { t: 'switch', k: 'external', l: 'يتعامل مع مغسلة خارجية' },
     { t: 'text', k: 'provider', showIf: 'external', l: 'اسم المغسلة الحالية', ph: 'إن وجدت', full: 1 },
