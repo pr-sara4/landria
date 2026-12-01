@@ -871,3 +871,7 @@ select.input {
 /* صفحة رابط التعبئة (المنشأة تعبّي بياناتها) */
 .invite-done { max-width: 620px; margin: 40px auto; padding: 36px 24px; text-align: center; }
 .invite-ok .i { width: 52px; height: 52px; color: #1d7a3a; }
+.pdf-fill-acts { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.pdf-paste { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; }
+.pdf-paste textarea { min-height: 130px; resize: vertical; }
+.pdf-paste-acts { display: flex; gap: 12px; align-items: center; }

@@ -227,11 +227,7 @@ Pages.leads = {
 
   async show(el) {
     this.el = el;
-    $('#pageTools').innerHTML = `<button type="button" class="btn btn-light" id="btnInviteLead">${icon('link')}رابط تعبئة لمنشأة</button>
-      <button type="button" class="btn btn-light" id="btnImportLeads">${icon('upload')}استيراد قائمة (PDF أو نص)</button>
-      <button type="button" class="btn btn-primary" id="btnNewLead">${icon('plus')}تسجيل منشأة جديدة</button>`;
-    $('#btnInviteLead').onclick = () => openLeadInvitationDialog();
-    $('#btnImportLeads').onclick = () => openLeadImportDialog();
+    $('#pageTools').innerHTML = `<button type="button" class="btn btn-primary" id="btnNewLead">${icon('plus')}تسجيل منشأة جديدة</button>`;
     $('#btnNewLead').onclick = () => openLeadForm(null);
     el.innerHTML = skeleton(2);
     await this.load();
@@ -843,8 +839,20 @@ function buildLeadForm(host) {
           <div class="lead-main">
           <div class="auto-banner" id="ldAutoBanner" hidden></div>
           <div class="pdf-fill" id="ldPdfBar">${icon('upload')}
-            <span class="pdf-fill-t"><b>بيانات المنشأة عندك في ملف PDF؟</b> ارفعه ونعبّي الخانات تلقائيًا، وبعدها راجعها.</span>
-            <label class="btn btn-light btn-sm">اختيار ملف PDF<input type="file" id="ldPdf" accept="application/pdf,.pdf" hidden></label>
+            <span class="pdf-fill-t"><b>بيانات المنشأة عندك جاهزة؟</b> ارفع ملف PDF أو الصق النص، ونعبّي الخانات قدامك. اللي ما لقيناه يبقى فاضي تكمّله أو تحفظ مسودة.</span>
+            <span class="pdf-fill-acts">
+              <button type="button" class="btn btn-light btn-sm" id="ldPasteBtn">${icon('clipboard')}لصق نص</button>
+              <label class="btn btn-light btn-sm">${icon('upload')}ملف PDF<input type="file" id="ldPdf" accept="application/pdf,.pdf" hidden></label>
+            </span>
+            <div class="pdf-paste" id="ldPasteBox" hidden>
+              <textarea class="input" id="ldPasteText" rows="6" placeholder="الصق هنا بيانات المنشأة، مثلًا:
+فندق الواحة
+رقم السجل التجاري: 1010123456
+الرقم الضريبي: 310123456700003
+المدير المفوض: خالد · جوال: 0551234567"></textarea>
+              <div class="pdf-paste-acts"><button type="button" class="btn btn-primary btn-sm" id="ldPasteFill">${icon('check')}عبّئ الخانات</button>
+                <button type="button" class="link-btn" id="ldPasteCancel">إلغاء</button></div>
+            </div>
             <p class="pdf-msg" id="ldPdfMsg" aria-live="polite"></p>
           </div>
 
@@ -1167,26 +1175,43 @@ function buildLeadForm(host) {
   });
 
   // تعبئة الخانات من ملف PDF فيه بيانات المنشأة (pdf-read.js)
+  const runFill = async (getData, emptyMsg) => {
+    const msg = $('#ldPdfMsg');
+    msg.className = 'pdf-msg';
+    try {
+      const { filled, kept } = fillLeadFormFromData(form, await getData(t => { msg.textContent = t; }));
+      if (!filled.length) {
+        msg.textContent = kept.length ? 'البيانات هذي موجودة في الخانات من قبل، ما غيّرنا شي.' : emptyMsg;
+        msg.classList.add('bad');
+        return;
+      }
+      const names = filled.map(k => SHEET_FIELD_NAMES[k]).filter(Boolean);
+      msg.innerHTML = `${icon('checkCircle')}تعبّت ${fmtNum(filled.length)} ${filled.length === 1 ? 'خانة' : 'خانات'} (${esc(names.join('، '))}). الخانات المعبّاة ملوّنة، راجعها، والفاضية كمّلها أو احفظ مسودة${kept.length ? `. وما غيّرنا ${fmtNum(kept.length)} ${kept.length === 1 ? 'خانة كانت معبّاة' : 'خانات كانت معبّاة'}` : ''}.`;
+      msg.classList.add('ok');
+      return true;
+    } catch (ex) { msg.textContent = ex.message || errText(ex); msg.classList.add('bad'); return false; }
+  };
   $('#ldPdf').addEventListener('change', async e => {
     e.stopPropagation();
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    const msg = $('#ldPdfMsg');
-    msg.className = 'pdf-msg';
-    try {
-      const { filled, kept } = await fillLeadFormFromPdf(form, file, t => { msg.textContent = t; });
-      if (!filled.length) {
-        msg.textContent = kept.length ? 'البيانات اللي في الملف موجودة في الخانات من قبل، ما غيّرنا شي.'
-          : 'ما لقينا بيانات واضحة في الملف. لازم يكون فيه عناوين مثل «رقم السجل التجاري» و«الرقم الضريبي» و«الجوال».';
-        msg.classList.add('bad');
-        return;
-      }
-      const names = filled.map(k => SHEET_FIELD_NAMES[k]).filter(Boolean);
-      msg.innerHTML = `${icon('checkCircle')}تعبّت ${fmtNum(filled.length)} ${filled.length === 1 ? 'خانة' : 'خانات'} من الملف (${esc(names.join('، '))}). الخانات المعبّاة ملوّنة، راجعها قبل الإرسال${kept.length ? `. وما غيّرنا ${fmtNum(kept.length)} ${kept.length === 1 ? 'خانة كانت معبّاة' : 'خانات كانت معبّاة'}` : ''}.`;
-      msg.classList.add('ok');
-    } catch (ex) { msg.textContent = ex.message || errText(ex); msg.classList.add('bad'); }
+    await runFill(async say => parseFacilitySheet(await pdfText(file, say)),
+      'ما لقينا بيانات واضحة في الملف. لازم يكون فيه عناوين مثل «رقم السجل التجاري» و«الرقم الضريبي» و«الجوال».');
   });
+  // لصق نص (من واتساب أو إيميل…)
+  const pasteBox = $('#ldPasteBox'), pasteText = $('#ldPasteText');
+  $('#ldPasteBtn').onclick = () => { pasteBox.hidden = !pasteBox.hidden; if (!pasteBox.hidden) pasteText.focus(); };
+  $('#ldPasteCancel').onclick = () => { pasteBox.hidden = true; pasteText.value = ''; };
+  pasteText.addEventListener('input', e => e.stopPropagation());
+  pasteText.addEventListener('change', e => e.stopPropagation());
+  $('#ldPasteFill').onclick = async () => {
+    const t = pasteText.value.trim();
+    if (!t) { pasteText.focus(); return; }
+    const ok = await runFill(async () => parseFacilitySheet(t, { nameFromFirstLine: true }),
+      'ما لقينا بيانات واضحة في النص. اكتب كل معلومة مع عنوانها، مثل «الرقم الضريبي: …».');
+    if (ok) { pasteBox.hidden = true; pasteText.value = ''; }
+  };
 
   form._markErrors = () => {
     const bad = form.querySelector('.invalid');
@@ -1506,6 +1531,12 @@ Pages.newlead = {
   allowed: () => hasAny('field', 'research'),
   async show(el) {
     const id = Number(location.hash.split('/')[1]) || null;
+    if (!id) {
+      $('#pageTools').innerHTML = `<button type="button" class="btn btn-light" id="btnInviteLead">${icon('link')}رابط تعبئة لمنشأة</button>
+        <button type="button" class="btn btn-light" id="btnImportLeads">${icon('upload')}استيراد قائمة منشآت</button>`;
+      $('#btnInviteLead').onclick = () => openLeadInvitationDialog();
+      $('#btnImportLeads').onclick = () => openLeadImportDialog();
+    }
     let lead = null;
     if (id) {
       const { data } = await db.from('field_leads').select('*').eq('id', id).maybeSingle();

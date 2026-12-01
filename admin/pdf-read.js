@@ -147,7 +147,8 @@ const SHEET_LABELS = [
 const SHEET_RX = SHEET_LABELS.map(([k, l]) => [k, new RegExp(`(?:^|[\\s|،,])(?:${l})(?![\\w\\u0621-\\u064A])\\s*[:：\\-–]?\\s*`, 'i')]);
 const allLabelsRx = new RegExp(`\\s(?:${SHEET_LABELS.map(x => x[1]).join('|')})\\s*[:：]`, 'i');
 
-function parseFacilitySheet(raw) {
+// nameFromFirstLine: النص الملصوق غالبًا أول سطر فيه اسم المنشأة بدون عنوان
+function parseFacilitySheet(raw, { nameFromFirstLine = false } = {}) {
   const text = pdfNorm(raw);
   const out = {};
   const put = (k, v) => { v = String(v || '').replace(/^[\s:：\-–|]+|[\s|،,.]+$/g, '').trim(); if (v && !out[k]) out[k] = v; };
@@ -201,6 +202,17 @@ function parseFacilitySheet(raw) {
   const who = out.manager_name && !out.contact_name ? 'manager' : 'contact';
   if (!out[who + '_phone']) out[who + '_phone'] = phones.find(p => p !== out.manager_phone && p !== out.contact_phone);
   if (!out[who + '_email']) out[who + '_email'] = emails.find(e => e !== out.manager_email && e !== out.contact_email);
+  // فيه مدير بس (بدون مسؤول): الجوال والإيميل له
+  if (out.manager_name && !out.contact_name && !out.contact_title) {
+    if (out.contact_phone && !out.manager_phone) { out.manager_phone = out.contact_phone; delete out.contact_phone; }
+    if (out.contact_email && !out.manager_email) { out.manager_email = out.contact_email; delete out.contact_email; }
+  }
+  if (!out.brand_name && nameFromFirstLine) {
+    const first = text.split('\n').map(l => l.trim()).find(Boolean) || '';
+    // سطر كلام بس (بدون أرقام ولا إيميل ولا عنوان «:»)
+    if (first.length >= 2 && first.length <= 100 && !/[\d@:：]/.test(first)) out.brand_name = first;
+  }
+  if (!out.ftype && out.brand_name && typeof importType === 'function' && importType(out.brand_name) !== 'other') out.ftype = out.brand_name;
   if (out.ftype) out.ftype = typeof importType === 'function' ? importType(out.ftype) : undefined;
   for (const k of Object.keys(out)) if (out[k] == null || out[k] === '') delete out[k];
   for (const k of ['brand_name', 'cr_name', 'manager_name', 'contact_name', 'contact_title', 'street']) if (out[k]) out[k] = out[k].slice(0, 100);
@@ -214,9 +226,8 @@ const SHEET_FIELD_NAMES = {
   district: 'الحي', street: 'الشارع', building_no: 'رقم المبنى', postal_code: 'الرمز البريدي', additional_no: 'الرقم الإضافي', short_address: 'العنوان المختصر',
 };
 
-// يعبّي نموذج تسجيل المنشأة من ملف PDF (الخانات الفاضية بس)
-async function fillLeadFormFromPdf(form, file, say) {
-  const data = parseFacilitySheet(await pdfText(file, say));
+// يعبّي نموذج تسجيل المنشأة من البيانات (الخانات الفاضية بس، واللي ما لقيناه يبقى فاضي)
+function fillLeadFormFromData(form, data) {
   const f = form.elements, filled = [], kept = [];
   for (const [k, v] of Object.entries(data)) {
     if (k === 'ftype') {
