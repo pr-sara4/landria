@@ -59,7 +59,7 @@ function checkPassword(v: unknown) {
 }
 
 // ---- التحقق من بيانات المنشأة والفرع (نفس شروط الصفحة) ----
-const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant', 'other'];
+const HOTEL_TYPES = ['hotel', 'furnished_apartments', 'restaurant', 'hospital', 'salon', 'gym', 'other'];
 const digits = (v: unknown) => (typeof v === 'string' ? v : '')
   .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
   .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
@@ -499,6 +499,40 @@ Deno.serve(async (req) => {
       if (deleted) await audit(me, 'leads_delete', 'field_leads', null,
         `حذف ${deleted === 1 ? `منشأة «${gone[0]}»` : `${deleted} منشآت: ${gone.slice(0, 5).map((n) => `«${n}»`).join('، ')}${gone.length > 5 ? ' …' : ''}`}`, { ids, names: gone });
       return reply({ deleted });
+    }
+
+    // ---- جميع المنشآت: تحويل منشأة مرصودة لعميل (حساب + بيانات المنشأة + أول فرع) ----
+    if (action === 'lead_convert') {
+      if (!can('research')) throw new Fail('NOT_ALLOWED', 403);
+      const { data: l } = await sb.from('field_leads').select('*').eq('id', Number(input.id)).maybeSingle();
+      if (!l) throw new Fail('NOT_FOUND', 404);
+      if (l.details?.account_id) throw new Fail('ALREADY_CONVERTED');
+      const kind = l.facility_type === 'laundry' ? 'laundry' : 'hotel';
+      const mgrName = l.manager_name || l.contact_name, mgrPhone = l.manager_phone || l.contact_phone, mgrEmail = l.manager_email || l.contact_email;
+      const ctName = l.contact_name || l.manager_name, ctPhone = l.contact_phone || l.manager_phone, ctEmail = l.contact_email || l.manager_email;
+      const facility = checkFacility({
+        facility_type: l.facility_type, facility_type_other: l.facility_type_other, brand_name: l.name, cr_name: l.cr_name,
+        cr_number: l.cr_number, vat_number: l.vat_number, manager_name: mgrName, manager_phone: mgrPhone, manager_email: mgrEmail,
+        contact_name: ctName, contact_phone: ctPhone, contact_email: ctEmail, contact_title: l.contact_title || (l.contact_name ? 'الشخص المسؤول' : 'المدير المفوض'),
+      }, kind);
+      const branch = checkBranch({
+        name: 'الفرع الرئيسي', address: l.address || [l.street, l.district].filter(Boolean).join('، '), district: l.district, street: l.street,
+        building_no: l.building_no, postal_code: l.postal_code, additional_no: l.additional_no, manager_name: mgrName, manager_phone: mgrPhone, lat: l.lat, lng: l.lng,
+      });
+      const profile = await createAccount({
+        role: kind === 'laundry' ? 'admin' : 'hotel', username: input.username, password: input.password,
+        name: facility.brand_name, phone: facility.contact_phone, email: facility.contact_email,
+      });
+      const { error: e1 } = await sb.from('facilities').insert({ id: profile.id, ...facility });
+      const { error: e2 } = e1 ? { error: null } : await sb.from('branches').insert({ owner_id: profile.id, ...branch });
+      if (e1 || e2) {
+        await sb.auth.admin.deleteUser(profile.id);
+        throw new Fail(`DB_ERROR: ${(e1 || e2)!.message}`, 500);
+      }
+      await sb.from('field_leads').update({ status: 'signed', details: { ...(l.details || {}), account_id: profile.id, account_username: profile.username, converted_at: new Date().toISOString() } }).eq('id', l.id);
+      await sb.from('lead_events').insert({ lead_id: l.id, by_user: me.id, kind: 'status', note: `صارت عميل في لاندريا (@${profile.username})`, status_after: 'signed' });
+      await audit(me, 'lead_convert', 'field_leads', l.id, `حوّل «${l.name}» لعميل في لاندريا (@${profile.username})`);
+      return reply({ profile });
     }
 
     // ---- أي حساب: يغيّر كلمة مروره بنفسه (إجباري أول دخول للموظف الجديد) ----

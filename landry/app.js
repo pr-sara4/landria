@@ -195,7 +195,7 @@ function renderAll() {
   updateChrome();
   renderSetup();
   const page = currentPage();
-  if (page === 'orders') renderBoard();
+  if (page === 'orders') { renderBoard(); loadIssuesBox(); }
   else if (page === 'dashboard') renderDashboard();
   else if (page === 'history') renderHistory();
   else if (page === 'accounts') renderAccounts();
@@ -212,6 +212,26 @@ function updateChrome() {
   const list = $('#agentList');
   list.replaceChildren(...agents.map(a => { const op = document.createElement('option'); op.value = a; return op; }));
 }
+
+/* ============ بلاغات المنشآت (نقص أو تلف) على طلبات المغسلة ============ */
+let issuesBusy = false;
+async function loadIssuesBox() {
+  const box = $('#issuesBox');
+  if (!box || issuesBusy) return;
+  issuesBusy = true;
+  try {
+    const { data, error } = await db.from('order_issues').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(50);
+    if (error || !data?.length) { box.hidden = true; box.innerHTML = ''; return; }   // الجدول ما انضاف للحين، أو ما فيه بلاغات
+    data.forEach(i => { i._order = i.order_id; });
+    box.innerHTML = issuesHTML(data, await issuePhotoUrls(db, data), true, 'بلاغات المنشآت المفتوحة');
+    box.hidden = false;
+  } finally { issuesBusy = false; }
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('#issuesBox [data-resolve]');
+  if (!b) return;
+  try { if (await resolveIssue(db, b.dataset.resolve)) loadIssuesBox(); } catch (ex) { toast(errText(ex)); }
+});
 
 /* ============ صفحة الطلبات (المراحل) ============ */
 
@@ -358,7 +378,7 @@ function incomingCard(o) {
         <span>${fmtDateTime(o.requestedAt)}</span>
       </div>
       <div class="oc-name">${esc(o.customer)}${o.branchName ? ` <span class="muted">· ${esc(o.branchName)}</span>` : ''}</div>
-      <div class="oc-meta">${itemsMeta(o)}</div>
+      <div class="oc-meta">${itemsMeta(o)}${o.pickupWindow && o.pickupWindow !== 'any' ? `<span>${icon('clock')}الاستلام: ${esc(PICKUP_WINDOW[o.pickupWindow] || '')}</span>` : ''}</div>
       ${linesBlock(o)}
       ${o.notes ? `<div class="oc-notes">${esc(o.notes)}</div>` : ''}
       <div class="oc-trip">${line}</div>

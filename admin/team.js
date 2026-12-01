@@ -437,11 +437,12 @@ Pages.prices = {
   async load() {
     const [i, s] = await Promise.all([
       db.from('price_items').select('id,name,price,sort').order('sort').order('id'),
-      db.from('app_settings').select('urgent_multiplier,urgent_hours').eq('id', 1).maybeSingle(),
+      db.from('app_settings').select('*').eq('id', 1).maybeSingle(),
     ]);
     if (i.error) throw i.error;
     this.items = i.data.map(x => ({ ...x, price: x.price == null ? null : Number(x.price) }));
-    if (s.data) this.settings = { urgent_multiplier: Number(s.data.urgent_multiplier), urgent_hours: Number(s.data.urgent_hours) };
+    if (s.data) this.settings = { ...s.data, urgent_multiplier: Number(s.data.urgent_multiplier), urgent_hours: Number(s.data.urgent_hours) };
+    this.hasTax = Boolean(s.data && 'company_vat' in s.data);   // أعمدة الفاتورة الضريبية انضافت؟
   },
   draw() {
     const noPrice = this.items.filter(x => x.price == null).length;
@@ -468,6 +469,19 @@ Pages.prices = {
             </form>
           </div>
         </section>
+        ${this.hasTax ? `<section class="card a-card">
+          <header class="card-head"><div><h3>${icon('receipt')}بيانات الفاتورة الضريبية</h3><p>تطلع في فواتير المنشآت. لما تعبي الاسم والرقم الضريبي تصير الفاتورة «ضريبية» وفيها رمز QR حسب هيئة الزكاة.</p></div></header>
+          <div class="card-body">
+            <form id="formTax" novalidate class="set-grid" style="grid-template-columns:minmax(0,1fr)">
+              <label class="field"><span>اسم المنشأة (البائع) كما في السجل</span><input class="input" name="cname" maxlength="150" value="${esc(this.settings.company_name || '')}" placeholder="مثال: شركة لاندريا للخدمات"></label>
+              <label class="field"><span>الرقم الضريبي <span class="field-hint">15 رقم، يبدأ وينتهي بـ 3</span></span><input class="input" name="cvat" dir="ltr" inputmode="numeric" maxlength="15" value="${esc(this.settings.company_vat || '')}"></label>
+              <label class="field"><span>رقم السجل التجاري</span><input class="input" name="ccr" dir="ltr" inputmode="numeric" maxlength="20" value="${esc(this.settings.company_cr || '')}"></label>
+              <label class="field"><span>العنوان</span><input class="input" name="caddr" maxlength="300" value="${esc(this.settings.company_address || '')}" placeholder="مثال: الرياض، حي العليا، شارع…"></label>
+              <p class="form-error" id="taxErr" hidden></p>
+              ${has('prices.edit') ? `<div><button class="btn btn-primary" type="submit">${icon('check')}حفظ بيانات الفاتورة</button></div>` : ''}
+            </form>
+          </div>
+        </section>` : ''}
         <section class="card a-card">
           <header class="card-head"><div><h3>${icon('bolt')}الطلب المستعجل</h3><p>يطبق على كل الطلبات المستعجلة</p></div></header>
           <div class="card-body">
@@ -538,6 +552,21 @@ Pages.prices = {
         } catch (ex) { toast(errText(ex)); }
       });
     };
+    $('#formTax')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.target.elements, err = $('#taxErr');
+      const vat = normDigits(f.cvat.value).replace(/\s+/g, ''), cr = normDigits(f.ccr.value).replace(/\s+/g, '');
+      if (vat && !/^3\d{13}3$/.test(vat)) { err.textContent = 'الرقم الضريبي 15 رقم، يبدأ وينتهي بـ 3'; err.hidden = false; return; }
+      if (vat && !f.cname.value.trim()) { err.textContent = 'اكتب اسم المنشأة مع الرقم الضريبي'; err.hidden = false; return; }
+      await busy(e.submitter, async () => {
+        try {
+          const { error } = await db.from('app_settings').update({ company_name: f.cname.value.trim() || null, company_vat: vat || null, company_cr: cr || null, company_address: f.caddr.value.trim() || null }).eq('id', 1);
+          if (error) throw error;
+          toast('تم حفظ بيانات الفاتورة ✓');
+          await this.load(); this.draw();
+        } catch (ex) { err.textContent = errText(ex); err.hidden = false; }
+      });
+    });
     $('#formUrgent').onsubmit = async e => {
       e.preventDefault();
       const f = e.target.elements, err = $('#urErr');

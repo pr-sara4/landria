@@ -434,7 +434,9 @@ async function openLead(id) {
     ${filesHTML}
     ${l.notes ? `<div class="dv-sec"><h4>${icon('edit')}ملاحظات</h4><p style="margin:0">${esc(l.notes)}</p></div>` : ''}
     <div class="dv-actions" style="margin-top:14px;padding-top:0;border:0">${mapLink(l.lat, l.lng, 'افتح الموقع')}
-      <button type="button" class="btn btn-light btn-sm" id="btnEditLead">${icon('edit')}تعديل البيانات</button></div>
+      <button type="button" class="btn btn-light btn-sm" id="btnEditLead">${icon('edit')}تعديل البيانات</button>
+      ${has('research') && !l.is_draft && l.status !== 'rejected' && !l.details?.account_id ? `<button type="button" class="btn btn-primary btn-sm" id="btnConvert">${icon('checkCircle')}حوّل لعميل في لاندريا</button>` : ''}
+      ${l.details?.account_username ? `<span class="tag green">${icon('checkCircle')}صار عميل: <span dir="ltr">@${esc(l.details.account_username)}</span></span>` : ''}</div>
 
     ${l.status === 'rejected' ? `<div class="dv-sec"><h4>${icon('clipboard')}تسجيل زيارة أو متابعة</h4>
       <p class="field-hint" style="margin:-4px 0 10px">المنشأة كانت غير مهتمة. لو رجعت تابعت معها وصارت مهتمة، سجّل المتابعة هنا.</p>
@@ -457,6 +459,7 @@ async function openLead(id) {
         <small>${esc(who(e.by_user))} · ${fmtFull(Date.parse(e.created_at))}</small></li>`).join('')}</ul>` : '<p class="muted-note" style="padding:8px 0">ما فيه متابعات مسجلة</p>'}</div>`);
 
   $('#btnEditLead').onclick = () => { $('#dlgView').close(); openLeadForm(l); };
+  $('#btnConvert')?.addEventListener('click', () => convertLead(l));
   const form = $('#formLog');
   if (!form) return;   // تسجيل المتابعة بس للمنشأة غير المهتمة
   form.onsubmit = async e => {
@@ -473,6 +476,77 @@ async function openLead(id) {
         if (current === 'leads') P.draw();
         await openLead(id);
       } catch (ex) { err.textContent = errText(ex); err.hidden = false; }
+    });
+  };
+}
+
+/* ============ تحويل المنشأة المرصودة لعميل في لاندريا (حساب + بيانات + أول فرع) ============ */
+// وش ناقص عشان ينفتح لها حساب (نفس شروط التسجيل الذاتي)
+function convertMissing(l) {
+  const miss = [];
+  const okPhone = p => /^(05\d{8}|\+?9665\d{8})$/.test(p || '');
+  if (!l.name) miss.push('اسم العلامة التجارية');
+  if (!l.cr_name) miss.push('اسم السجل التجاري');
+  if (!/^\d{10}$/.test(l.cr_number || '')) miss.push('رقم السجل التجاري');
+  if (!/^3\d{13}3$/.test(l.vat_number || '')) miss.push('الرقم الضريبي');
+  if (!(l.manager_name || l.contact_name)) miss.push('اسم المدير المفوض أو الشخص المسؤول');
+  if (!okPhone(l.manager_phone || l.contact_phone)) miss.push('جوال المسؤول (05xxxxxxxx)');
+  if (!mailOk(l.contact_email || l.manager_email || '')) miss.push('الإيميل');
+  if (l.facility_type === 'other' && !l.facility_type_other) miss.push('نوع المنشأة');
+  if (l.lat == null || l.lng == null) miss.push('الموقع على الخريطة');
+  if (!l.district || !l.street) miss.push('الحي والشارع');
+  if (!/^\d{4}$/.test(l.building_no || '')) miss.push('رقم المبنى');
+  if (!/^\d{5}$/.test(l.postal_code || '')) miss.push('الرمز البريدي');
+  return miss;
+}
+function convertLead(l) {
+  const miss = convertMissing(l);
+  if (miss.length) {
+    openView(`<div class="dlg-head"><h2>بيانات ناقصة</h2><p>عشان تتحول «${esc(l.name)}» لعميل في لاندريا، كمّل هذي البيانات أول:</p></div>
+      <ul class="conv-miss">${miss.map(m => `<li>${esc(m)}</li>`).join('')}</ul>
+      <div class="dv-actions"><button type="button" class="btn btn-primary" id="cvEdit">${icon('edit')}كمّل البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`);
+    $('#cvEdit').onclick = () => { $('#dlgView').close(); openLeadForm(l); };
+    return;
+  }
+  const pass = typeof genPassword === 'function' ? genPassword() : Math.random().toString(36).slice(2, 12);
+  openView(`
+    <form id="formConvert" novalidate>
+      <header class="dlg-head"><h2>حوّل «${esc(l.name)}» لعميل</h2>
+        <p>ينفتح لها حساب في ${l.facility_type === 'laundry' ? 'تطبيق المغاسل' : 'بوابة المنشآت'} ببياناتها المسجلة، وفرعها الأول من العنوان والموقع. أعطوا العميل بيانات الدخول.</p></header>
+      <div class="form-grid">
+        <label class="field"><span>اسم المستخدم * <span class="field-hint">إنجليزي صغير وأرقام</span></span><input name="username" class="input" dir="ltr" maxlength="32" autocapitalize="none" placeholder="مثال: alnakheel-hotel"></label>
+        <label class="field"><span>كلمة المرور *</span><input name="password" class="input" dir="ltr" maxlength="72" value="${esc(pass)}"></label>
+      </div>
+      <p class="form-error" hidden></p>
+      <div class="dlg-actions" style="margin-top:16px">
+        <button type="submit" class="btn btn-primary">${icon('checkCircle')}افتح الحساب</button>
+        <button type="button" class="btn btn-light" data-close>إلغاء</button>
+      </div>
+    </form>`);
+  const form = $('#formConvert');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const err = $('.form-error', form);
+    const username = form.username.value.trim().toLowerCase(), password = form.password.value;
+    const errors = [];
+    if (!/^[a-z0-9._-]{3,32}$/.test(username)) errors.push({ name: 'username', msg: ERRORS.BAD_USERNAME });
+    if (password.length < 8) errors.push({ name: 'password', msg: ERRORS.BAD_PASSWORD });
+    if (showFieldErrors(form, errors, err)) return;
+    await busy(e.submitter, async () => {
+      try {
+        await callFunction(db, { action: 'lead_convert', id: l.id, username, password });
+        await Pages.leads.load();
+        if (current === 'leads') Pages.leads.draw();
+        const url = l.facility_type === 'laundry' ? 'landry/index.html' : 'hotel/index.html';
+        $('#viewBody').innerHTML = `
+          <div class="dlg-head"><h2>صارت «${esc(l.name)}» عميل في لاندريا ✓</h2><p>أعطوهم بيانات الدخول، وكلمة المرور ما تنعرض مرة ثانية.</p></div>
+          <dl class="dv-grid" style="margin-top:14px">${dvRow('اسم المستخدم', `<b dir="ltr">${esc(username)}</b>`)}${dvRow('كلمة المرور', `<b dir="ltr">${esc(password)}</b>`)}</dl>
+          <div class="dv-actions"><button type="button" class="btn btn-primary" id="cvCopy">${icon('copy')}نسخ البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`;
+        $('#cvCopy').onclick = () => copyText(`لاندريا — ${l.name}\nاسم المستخدم: ${username}\nكلمة المرور: ${password}\n(${url})`).then(() => toast('تم النسخ ✓'));
+      } catch (ex) {
+        if (errCode(ex) === 'USERNAME_TAKEN') showFieldErrors(form, [{ name: 'username', msg: ERRORS.USERNAME_TAKEN }], err);
+        else { err.textContent = errText(ex); err.hidden = false; }
+      }
     });
   };
 }

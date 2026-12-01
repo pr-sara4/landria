@@ -326,6 +326,7 @@ const ERRORS = {
   BAD_ROLE: 'نوع الحساب غير صحيح',
   BAD_LINES: 'اكتب عدد القطع لنوع واحد على الأقل',
   BAD_FACILITY: 'بيانات المنشأة ناقصة أو غير صحيحة. راجعوها وحاولوا مرة ثانية',
+  ALREADY_CONVERTED: 'هالمنشأة صارت عميل من قبل',
   BAD_BRANCH: 'اختر الفرع اللي بيستلم منه المندوب',
   OUTDATED: 'الصفحة قديمة. حدّث الصفحة وحاول مرة ثانية',
   PROFILE_INCOMPLETE: 'كمّلوا بيانات المنشأة أول من «معلومات المنشأة»',
@@ -406,12 +407,18 @@ function rowToOrder(r) {
     branchId: r.branch_id,
     branchName: r.branch_name || '',
     orderedBy: r.ordered_by || null,
+    pickupWindow: r.pickup_window || null,
     lat: r.lat,
     lng: r.lng,
     createdAt: tsOf(r.created_at),
     updatedAt: tsOf(r.updated_at),
   };
 }
+
+// وقت الاستلام المفضل اللي تختاره المنشأة
+const PICKUP_WINDOW = { any: 'أي وقت', morning: 'الصباح (8–12)', noon: 'الظهر (12–4)', evening: 'المساء (4–10)', after_close: 'بعد الإغلاق' };
+// بلاغات النقص والتلف
+const ISSUE_KIND = { missing: 'نقص قطع', damaged: 'تلف قطعة', stain: 'بقع ما راحت', other: 'مشكلة ثانية' };
 
 // ملخص الأصناف: «مفارش أسرّة، مناشف» أو مع العدد «مفارش أسرّة × 10، مناشف × 15»
 const linesNames = o => (o.lines || []).map(l => l.name).join('، ');
@@ -789,3 +796,34 @@ function addPasswordEye(input) {
 // أي خانة كلمة مرور تنضاف للصفحة تجيها العين تلقائيًا
 new MutationObserver(() => $$('input[type="password"]:not([data-eye])').forEach(addPasswordEye))
   .observe(document.documentElement, { childList: true, subtree: true });
+
+/* ============ بلاغات النقص والتلف (المنشأة والمغسلة ولوحة الإدارة) ============ */
+async function issuePhotoUrls(db, list) {
+  const paths = list.flatMap(i => i.photos || []);
+  const urls = new Map();
+  if (!paths.length) return urls;
+  const { data } = await db.storage.from('issue-files').createSignedUrls(paths, 3600);
+  (data || []).forEach(x => { if (x.signedUrl) urls.set(x.path, x.signedUrl); });
+  return urls;
+}
+function issuesHTML(list, urls, canResolve = false, title = 'البلاغات') {
+  return `<div class="iss-list"><h4>${icon('alert')}${esc(title)} (${list.length})</h4>${list.map(i => `
+    <div class="iss ${i.status === 'resolved' ? 'resolved' : 'open'}" data-iss="${i.id}">
+      <div class="iss-top"><b>${esc(ISSUE_KIND[i.kind] || i.kind)}${i.item ? ` · ${esc(i.item)}` : ''}${i.qty ? ` × ${i.qty}` : ''}</b>
+        <span class="badge ${i.status === 'resolved' ? 'done' : 'wait'}">${i.status === 'resolved' ? 'انحلّت' : 'قيد المراجعة'}</span></div>
+      ${i._order ? `<small class="iss-ord">الطلب #${i._order}</small>` : ''}
+      ${i.note ? `<p>${esc(i.note)}</p>` : ''}
+      ${(i.photos || []).some(p => urls.get(p)) ? `<div class="iss-ph">${i.photos.map(p => (urls.get(p) ? `<a href="${esc(urls.get(p))}" target="_blank" rel="noopener"><img src="${esc(urls.get(p))}" alt="صورة البلاغ" loading="lazy"></a>` : '')).join('')}</div>` : ''}
+      ${i.status === 'resolved' && i.resolution ? `<p class="iss-res">${icon('check')}${esc(i.resolution)}</p>` : ''}
+      <div class="iss-foot"><small>${fmtDateTime(Date.parse(i.created_at))}</small>
+        ${canResolve && i.status !== 'resolved' ? `<button type="button" class="btn btn-light btn-sm" data-resolve="${i.id}">${icon('check')}تم الحل</button>` : ''}</div>
+    </div>`).join('')}</div>`;
+}
+// زر «تم الحل»: يسأل وش الحل ويسجّله
+async function resolveIssue(db, id) {
+  const note = window.prompt('وش الحل؟ (مثال: رجّعنا الشرشفين، أو خصم على الفاتورة)');
+  if (note === null) return false;
+  await rpc(db, 'issue_resolve', { p_id: Number(id), p_resolution: note.trim() || null });
+  toast('تم تسجيل الحل ✓');
+  return true;
+}

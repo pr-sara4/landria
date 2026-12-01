@@ -60,7 +60,7 @@ async function loadSetup() {
     loadFacility(db, orgId()),
     loadBranches(db),
     db.from('price_items').select('id,name,sort').order('sort').order('id'),
-    db.from('app_settings').select('urgent_hours').eq('id', 1).maybeSingle(),
+    db.from('app_settings').select('*').eq('id', 1).maybeSingle(),
     db.from('profiles').select('id,name'),   // الحساب الرئيسي يشوف أسماء حسابات فروعه، وحساب الفرع يشوف نفسه
   ]);
   people = new Map((pp.data || []).map(p => [p.id, p.name]));
@@ -346,6 +346,21 @@ $('#btnPrintInvoice').addEventListener('click', () => {
 });
 
 const VAT_RATE = 0.15;
+// الفاتورة تصير «ضريبية» لما تنعبّى بيانات لاندريا (الاسم والرقم الضريبي) من لوحة الإدارة ← الأسعار
+const taxInfoReady = () => Boolean(settings.company_name && /^3\d{13}3$/.test(settings.company_vat || ''));
+// رمز QR حسب هيئة الزكاة (المرحلة الأولى): TLV بالـ base64 للاسم والرقم الضريبي والوقت والإجمالي والضريبة
+function zatcaQrSvg(name, vatNo, ts, total, vatAmt) {
+  if (typeof qrcode !== 'function') return '';
+  const enc = new TextEncoder(), bytes = [];
+  [[1, name], [2, vatNo], [3, new Date(ts).toISOString()], [4, total.toFixed(2)], [5, vatAmt.toFixed(2)]].forEach(([t, v]) => {
+    const b = enc.encode(String(v));
+    bytes.push(t, b.length, ...b);
+  });
+  const qr = qrcode(0, 'M');
+  qr.addData(btoa(String.fromCharCode(...bytes)));
+  qr.make();
+  return qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
+}
 
 // الفاتورة بشكلها المعتاد (ورقة طولية A4)
 function invoiceDocHTML(m) {
@@ -354,6 +369,7 @@ function invoiceDocHTML(m) {
   const issued = isCurrent ? Date.now() : new Date(y, mo, 0).getTime();   // آخر يوم في الشهر
   const no = `INV-${y}${pad(mo)}-${String(me.id).slice(0, 4).toUpperCase()}`;
   const priced = m.pending === 0;
+  const taxReady = taxInfoReady();
   const sub = m.amount;
   const vat = Math.round(sub * VAT_RATE * 100) / 100;
   const branch = branches.find(b => b.id === viewBranch()) || activeBranches()[0];
@@ -369,8 +385,8 @@ function invoiceDocHTML(m) {
           <div><b>لاندريا</b><span>Landria · خدمات الغسيل للأعمال</span></div>
         </div>
         <div class="iv-title">
-          <h1>فاتورة</h1>
-          <span>INVOICE</span>
+          <h1>${taxReady ? 'فاتورة ضريبية' : 'فاتورة'}</h1>
+          <span>${taxReady ? 'TAX INVOICE' : 'INVOICE'}</span>
         </div>
       </header>
 
@@ -381,6 +397,15 @@ function invoiceDocHTML(m) {
         <div><dt>الحالة</dt><dd>${m.paid ? '<span class="badge done">مسددة</span>' : '<span class="badge wait">غير مسددة</span>'}</dd></div>
       </dl>
 
+      ${taxReady ? `<section class="iv-party">
+        <h2>من</h2>
+        <dl>
+          ${row('البائع', settings.company_name)}
+          ${row('الرقم الضريبي', settings.company_vat)}
+          ${row('رقم السجل التجاري', settings.company_cr)}
+          ${row('العنوان', settings.company_address)}
+        </dl>
+      </section>` : ''}
       <section class="iv-party">
         <h2>فاتورة إلى</h2>
         <dl>
@@ -411,6 +436,7 @@ function invoiceDocHTML(m) {
         <div class="iv-note">
           ${priced ? '' : '<p><b>بانتظار التسعير:</b> المبالغ تظهر بعد ما تتحدد الأسعار من لاندريا.</p>'}
           <p>عدد الطلبات: ${m.orders.length} · عدد القطع: ${m.items}</p>
+          ${taxReady && priced ? `<div class="iv-qr" aria-label="رمز الفاتورة الضريبية">${zatcaQrSvg(settings.company_name, settings.company_vat, issued, sub + vat, vat)}</div>` : ''}
         </div>
         <dl class="iv-totals">
           <div><dt>المجموع قبل الضريبة</dt><dd>${money(sub)}</dd></div>
@@ -509,6 +535,7 @@ function renderOrderDetails() {
       <div><dt>نوع الخدمة</dt><dd>${o.urgent ? `مستعجل (خلال ${settings.urgent_hours} ساعات)` : 'عادي'}</dd></div>
       <div><dt>الكمية</dt><dd>${piecesText(o.items)}</dd></div>
       ${o.amount != null ? `<div><dt>المبلغ</dt><dd>${fmtMoney(o.amount)}</dd></div>` : ''}
+      ${o.pickupWindow && o.pickupWindow !== 'any' ? `<div><dt>وقت الاستلام</dt><dd>${esc(PICKUP_WINDOW[o.pickupWindow] || '')}</dd></div>` : ''}
       <div><dt>طلبه</dt><dd>${esc(requesterOf(o))}</dd></div>
       ${d ? `<div><dt>المندوب</dt><dd>${esc(d.name)}${d.phone ? ` · <a href="${telHref(d.phone)}" dir="ltr">${esc(d.phone)}</a>` : ''}</dd></div>` : ''}
     </dl>
@@ -518,14 +545,113 @@ function renderOrderDetails() {
         <tbody>${o.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${l.qty}</td></tr>`).join('')}</tbody>
       </table></div>` : ''}
     ${o.notes ? `<div class="task-line">${icon('clipboard')}<span>${esc(o.notes)}</span></div>` : ''}
+    <div id="odIssues"></div>
     <footer class="dlg-foot">
       ${canCancel ? `<button type="button" class="btn btn-light" data-cancel="${o.id}">${icon('x')}إلغاء الطلب</button>` : ''}
+      ${o.collectedAt && !o.cancelledAt ? `<button type="button" class="btn btn-light" data-issue="${o.id}">${icon('alert')}بلّغ عن نقص أو تلف</button>` : ''}
+      ${o.lines?.length && can('new') && st !== 'requested' ? `<button type="button" class="btn btn-light" data-reorder="${o.id}">${icon('refresh')}اطلب نفس الطلب</button>` : ''}
       ${d?.phone ? `<a class="btn btn-light" href="${telHref(d.phone)}">${icon('phone')}اتصل بالمندوب</a>` : ''}
       <button type="button" class="btn btn-primary" data-close>إغلاق</button>
     </footer>`;
+  loadIssues(o);
+}
+
+/* ---------- بلاغات النقص والتلف ---------- */
+async function loadIssues(o) {
+  const box = $('#odIssues');
+  if (!box) return;
+  const { data, error } = await db.from('order_issues').select('*').eq('order_id', o.id).order('created_at', { ascending: false });
+  if (error || !data?.length) { box.innerHTML = ''; return; }   // الجدول ما انضاف للحين، أو ما فيه بلاغات
+  box.innerHTML = issuesHTML(data, await issuePhotoUrls(db, data));
+}
+
+function openIssueForm(o) {
+  let dlg = $('#dlgIssue');
+  if (!dlg) {
+    document.body.insertAdjacentHTML('beforeend', '<dialog id="dlgIssue" class="dialog"><div class="dialog-body" id="issueBody"></div></dialog>');
+    dlg = $('#dlgIssue');
+  }
+  const items = (o.lines || []).map(l => l.name);
+  $('#issueBody').innerHTML = `
+    <form id="formIssue" novalidate>
+      <header class="dlg-head"><h2>بلاغ عن الطلب #${o.id}</h2><p>وضّحوا المشكلة، وتوصل للمغسلة وفريق لاندريا.</p></header>
+      <div class="field"><span>وش المشكلة؟</span>
+        <div class="seg seg-wrap" role="radiogroup">${Object.entries(ISSUE_KIND).map(([k, t], i) => `<label class="seg-opt"><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}><span>${t}</span></label>`).join('')}</div></div>
+      <div class="form-grid" style="margin-top:12px">
+        <label class="field"><span>القطعة</span><select name="item" class="input"><option value="">—</option>${items.map(n => `<option>${esc(n)}</option>`).join('')}</select></label>
+        <label class="field"><span>العدد</span><input name="qty" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="1"></label>
+      </div>
+      <label class="field" style="margin-top:12px"><span>تفاصيل <span class="field-hint">اختياري</span></span><textarea name="note" class="input" rows="2" maxlength="500" placeholder="مثال: ناقص شرشفين من الطلب"></textarea></label>
+      <label class="field" style="margin-top:12px"><span>صور <span class="field-hint">اختياري، حتى 3 صور</span></span>
+        <input type="file" name="photos" accept="image/*" multiple class="input"></label>
+      <p class="form-error" hidden></p>
+      <footer class="dlg-foot">
+        <button type="button" class="btn btn-light" data-iss-close>إلغاء</button>
+        <button type="submit" class="btn btn-primary">${icon('check')}أرسل البلاغ</button>
+      </footer>
+    </form>`;
+  const form = $('#formIssue');
+  $('[data-iss-close]', form).onclick = () => dlg.close();
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const err = $('.form-error', form);
+    const q = normDigits(form.qty.value).trim();
+    if (q && !/^\d{1,4}$/.test(q)) { err.textContent = 'العدد لازم يكون رقم'; err.hidden = false; return; }
+    const files = [...form.photos.files].slice(0, 3);
+    await busy(e.submitter, async () => {
+      try {
+        const photos = [];
+        for (const file of files) {
+          const blob = await shrinkImage(file);
+          const path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+          const { error } = await db.storage.from('issue-files').upload(path, blob, { contentType: 'image/jpeg' });
+          if (error) throw error;
+          photos.push(path);
+        }
+        await rpc(db, 'hotel_report_issue', { p_order: o.id, p_kind: form.kind.value, p_item: form.item.value || null, p_qty: q ? Number(q) : null, p_note: form.note.value.trim() || null, p_photos: photos });
+        dlg.close();
+        toast('تم إرسال البلاغ ✓');
+        loadIssues(o);
+      } catch (ex) {
+        err.textContent = /order_issues|hotel_report_issue|issue-files|bucket/i.test(String(ex?.message || '')) ? 'البلاغات تحتاج تحديث من فريق لاندريا، جرّبوا بعدين' : errText(ex);
+        err.hidden = false;
+      }
+    });
+  };
+  dlg.showModal();
+}
+
+// تصغير الصورة قبل الرفع (JPEG، أقصى ضلع 1600)
+async function shrinkImage(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+}
+
+// «اطلب نفس الطلب»: نعبي الطلب الجديد بنفس الفرع والخدمة والكميات
+function reorder(o) {
+  qty.clear();
+  for (const l of o.lines || []) if (l.item_id != null && types.some(t => t.id === l.item_id)) qty.set(l.item_id, String(l.qty));
+  $('#dlgOrder').close();
+  location.hash = '#new';
+  setTimeout(() => {
+    const sel = formNew.elements.branch;
+    if (o.branchId && sel?.options && [...sel.options].some(x => x.value === String(o.branchId))) sel.value = String(o.branchId);
+    if (formNew.elements.urgent) formNew.elements.urgent.value = o.urgent ? '1' : '0';
+    renderTypes();
+    toast('عبّينا الطلب بنفس الكميات، راجعوها وأرسلوا');
+  }, 80);
 }
 
 $('#orderDetails').addEventListener('click', async e => {
+  const findO = id => [...active, ...past].find(x => x.id === Number(id));
+  const iss = e.target.closest('[data-issue]');
+  if (iss) { const o = findO(iss.dataset.issue); if (o) openIssueForm(o); return; }
+  const ro = e.target.closest('[data-reorder]');
+  if (ro) { const o = findO(ro.dataset.reorder); if (o) reorder(o); return; }
   const btn = e.target.closest('[data-cancel]');
   if (!btn) return;
   const id = Number(btn.dataset.cancel);
@@ -678,15 +804,23 @@ formNew.addEventListener('submit', async e => {
 
   await busy(e.submitter, async () => {
     try {
-      const row = await rpc(db, 'hotel_create_order', {
+      const args = {
         p_branch_id: Number(formNew.elements.branch.value),
         p_lines: lines,
         p_urgent: urgent,
         p_notes: formNew.elements.notes.value.trim(),
-      });
+      };
+      const pickup = formNew.elements.pickup?.value || 'any';
+      let row;
+      // وقت الاستلام (لو قاعدة البيانات ما تحدّثت للحين: نرسله ضمن الملاحظات)
+      try { row = await rpc(db, 'hotel_create_order', { ...args, p_pickup: pickup }); } catch (ex) {
+        if (!/hotel_create_order|p_pickup|PGRST202/i.test(String(ex?.message || ''))) throw ex;
+        row = await rpc(db, 'hotel_create_order', { ...args, p_notes: [args.p_notes, pickup !== 'any' ? `وقت الاستلام: ${PICKUP_WINDOW[pickup]}` : ''].filter(Boolean).join(' · ') });
+      }
       lastStatus?.set(row.id, 'requested');
       formNew.elements.notes.value = '';
       formNew.elements.urgent.value = '0';
+      if (formNew.elements.pickup) formNew.elements.pickup.value = 'any';
       qty.clear();
       renderTypes();
       await loadOrders().catch(() => {});

@@ -300,13 +300,27 @@ Pages.orders = {
         ${dvRow('مندوب الاستلام', `${esc(o.pickupAgent || '—')}${o.pickupDriverPhone ? ` · ${telLink(o.pickupDriverPhone)}` : ''}`)}
         ${dvRow('مندوب التوصيل', `${esc(o.returnDriverName || '—')}${o.returnDriverPhone ? ` · ${telLink(o.returnDriverPhone)}` : ''}`)}
         ${dvRow('المبلغ', o.amount == null ? 'بانتظار التسعير' : fmtMoney(o.amount))}
+        ${o.pickupWindow && o.pickupWindow !== 'any' ? dvRow('وقت الاستلام المفضل', esc(PICKUP_WINDOW[o.pickupWindow] || '')) : ''}
       </dl>
+      <div id="ordIssues"></div>
       ${o.lines?.length ? `<div class="dv-sec"><h4>${icon('layers')}الأصناف (${piecesText(o.items)})</h4>
         <div class="table-wrap"><table class="table"><thead><tr><th>الصنف</th><th>العدد</th><th>سعر القطعة</th></tr></thead>
         <tbody>${o.lines.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.qty}</td><td class="num">${l.price == null ? '—' : fmtMoney(l.price)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${o.notes ? `<div class="dv-sec"><h4>${icon('edit')}ملاحظات المنشأة</h4><p style="margin:0">${esc(o.notes)}</p></div>` : ''}
       <div class="dv-sec"><h4>${icon('clock')}مراحل الطلب</h4>
         <ul class="timeline">${steps.map(([t, ts]) => `<li>${esc(t)}<small>${fmtFull(ts)}</small></li>`).join('')}</ul></div>`);
+    this.loadOrderIssues(o.id);
+  },
+  // بلاغات النقص والتلف على الطلب (لو الجدول ما انضاف للحين ما يطلع شي)
+  async loadOrderIssues(id) {
+    const box = $('#ordIssues');
+    if (!box) return;
+    const { data, error } = await db.from('order_issues').select('*').eq('order_id', id).order('created_at', { ascending: false });
+    if (error || !data?.length) { box.innerHTML = ''; return; }
+    box.innerHTML = issuesHTML(data, await issuePhotoUrls(db, data), hasAny('orders', 'facilities'));
+    $$('[data-resolve]', box).forEach(b => { b.onclick = async () => {
+      try { if (await resolveIssue(db, b.dataset.resolve)) this.loadOrderIssues(id); } catch (ex) { toast(errText(ex)); }
+    }; });
   },
 };
 

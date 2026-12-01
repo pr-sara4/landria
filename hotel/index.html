@@ -133,8 +133,20 @@
             </div>
           </section>
           <section class="card">
+            <header class="card-head"><div><h3><span class="step-no">3</span>وقت الاستلام المفضل</h3><p>متى يناسبكم يجي المندوب؟</p></div></header>
+            <div class="card-body">
+              <div class="seg seg-wrap" role="radiogroup" aria-label="وقت الاستلام المفضل" id="noPickup">
+                <label class="seg-opt"><input type="radio" name="pickup" value="any" checked><span>أي وقت</span></label>
+                <label class="seg-opt"><input type="radio" name="pickup" value="morning"><span>الصباح (8–12)</span></label>
+                <label class="seg-opt"><input type="radio" name="pickup" value="noon"><span>الظهر (12–4)</span></label>
+                <label class="seg-opt"><input type="radio" name="pickup" value="evening"><span>المساء (4–10)</span></label>
+                <label class="seg-opt"><input type="radio" name="pickup" value="after_close"><span>بعد الإغلاق</span></label>
+              </div>
+            </div>
+          </section>
+          <section class="card">
             <header class="card-head">
-              <div><h3><span class="step-no">3</span>أنواع القطع والكميات</h3><p>حددوا عدد القطع من كل نوع:</p></div>
+              <div><h3><span class="step-no">4</span>أنواع القطع والكميات</h3><p>حددوا عدد القطع من كل نوع:</p></div>
               <span class="hint-pill"><span data-icon="bulb"></span>تقدرون تكتبون العدد مباشرة</span>
             </header>
             <div class="card-body">
@@ -143,7 +155,7 @@
             </div>
           </section>
           <section class="card">
-            <header class="card-head"><div><h3><span class="step-no">4</span>ملاحظات <span class="field-hint">(اختياري)</span></h3></div></header>
+            <header class="card-head"><div><h3><span class="step-no">5</span>ملاحظات <span class="field-hint">(اختياري)</span></h3></div></header>
             <div class="card-body">
               <textarea name="notes" class="input" rows="2" maxlength="500" aria-label="ملاحظات" placeholder="مثال: الغسيل عند مكتب الاستقبال، الدخول من البوابة الخلفية"></textarea>
             </div>
@@ -214,6 +226,7 @@
   <div class="print-area" id="printArea" aria-hidden="true"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/common.js"></script>

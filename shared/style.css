@@ -1253,3 +1253,22 @@ tr.row-off td { color: var(--ink-3); }
   .bu-list .table td:last-child { width: auto; }
   .bu-list .table td .cell-sub { text-align: right; }
 }
+
+/* ---------- بلاغات النقص والتلف ---------- */
+.iss-list { margin-top: 14px; }
+.iss-list h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 15px; }
+.iss-list h4 .i { width: 17px; height: 17px; color: #b45309; }
+.iss { padding: 10px 12px; margin-bottom: 8px; border: 1px solid #f3d9a8; border-radius: 12px; background: #fffaf0; }
+.iss.resolved { border-color: #bfe5d3; background: #f3fbf7; }
+.iss-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.iss p { margin: 6px 0 0; font-size: 14px; color: var(--ink-2); }
+.iss .iss-res { display: flex; align-items: center; gap: 6px; color: #14532d; }
+.iss .iss-res .i { width: 15px; height: 15px; }
+.iss-ord { display: block; margin-top: 2px; color: var(--ink-3); }
+.iss-ph { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.iss-ph img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.iss-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.iss-foot small { color: var(--ink-3); }
+/* رمز QR في الفاتورة الضريبية */
+.iv-qr { width: 120px; height: 120px; margin-top: 10px; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.iv-qr svg { width: 100%; height: 100%; display: block; }
