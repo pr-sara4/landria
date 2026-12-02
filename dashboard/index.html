@@ -7,6 +7,8 @@
   <link rel="icon" type="image/png" href="../shared/brand/icon-64.png">
   <link rel="apple-touch-icon" href="../shared/brand/icon-180.png">
   <title>لاندريا · لوحة الإدارة</title>
+  <!-- الوضع الداكن: نطبّقه قبل ما تنرسم الصفحة (اختيار المستخدم، أو إعداد الجهاز) -->
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem('landria-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch (e) { document.documentElement.dataset.theme = 'light'; }</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -42,6 +44,7 @@
         </div>
         <div class="a-tools">
           <div id="pageTools" class="a-page-tools"></div>
+          <button type="button" class="theme-btn" id="btnTheme" aria-label="الوضع الداكن" title="الوضع الداكن"></button>
           <div class="h-user">
             <div class="h-avatar" data-icon="user"></div>
             <div><b id="userName"></b><small id="userTitle"></small></div>

@@ -198,6 +198,26 @@ function dataTable(headers, rows) {
     <tbody>${rows.map(r => `<tr>${r.map(c => `<td class="num">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
+/* ============ الوضع الداكن ============ */
+// الاختيار ينحفظ في المتصفح، وأول مرة يتبع إعداد الجهاز (الـ <head> يطبّقه قبل ما تنرسم الصفحة)
+const themeVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+function paintThemeBtn() {
+  const b = $('#btnTheme');
+  if (!b) return;
+  const label = isDark() ? 'الوضع الفاتح' : 'الوضع الداكن';
+  b.innerHTML = icon(isDark() ? 'sun' : 'moon');
+  b.title = label; b.setAttribute('aria-label', label);
+}
+$('#btnTheme')?.addEventListener('click', () => {
+  const t = isDark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('landria-theme', t); } catch { /* تصفح خاص */ }
+  paintThemeBtn();
+  if (current && !document.querySelector('dialog[open]')) route();   // نعيد رسم الصفحة عشان ألوان الرسوم
+});
+paintThemeBtn();
+
 /* ============ Chart.js ============ */
 const charts = {};
 function drawChart(key, canvas, cfg) {
@@ -206,7 +226,8 @@ function drawChart(key, canvas, cfg) {
   const C = window.Chart;
   C.defaults.font.family = getComputedStyle(document.body).fontFamily;
   C.defaults.font.size = 12;
-  C.defaults.color = '#7180a0';
+  C.defaults.color = themeVar('--ink-3');
+  C.defaults.borderColor = themeVar('--grid');
   charts[key] = new C(canvas, cfg);
   return charts[key];
 }
@@ -216,15 +237,15 @@ function baseChartOptions({ legend = true, titles = [], suffix = '' } = {}) {
     responsive: true, maintainAspectRatio: false,
     interaction: { mode: 'index', intersect: false },
     plugins: {
-      legend: { display: legend, position: 'top', align: 'start', rtl: true, textDirection: 'rtl', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14, color: '#44557a' } },
+      legend: { display: legend, position: 'top', align: 'start', rtl: true, textDirection: 'rtl', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14, color: themeVar('--ink-2') } },
       tooltip: {
         rtl: true, textDirection: 'rtl', backgroundColor: '#0f1f3d', padding: 10, cornerRadius: 10, titleFont: { weight: '600' }, boxPadding: 4,
         callbacks: { title: items => titles[items[0].dataIndex] || items[0].label, label: c => ` ${c.dataset.label}: ${c.formattedValue}${suffix}` },
       },
     },
     scales: {
-      x: { reverse: true, grid: { display: false }, border: { color: '#c3c2b7' }, ticks: { maxTicksLimit: 8, maxRotation: 0 } },
-      y: { position: 'right', beginAtZero: true, grid: { color: '#e8eef8' }, border: { display: false }, ticks: { precision: 0, maxTicksLimit: 6 } },
+      x: { reverse: true, grid: { display: false }, border: { color: themeVar('--axis') }, ticks: { maxTicksLimit: 8, maxRotation: 0 } },
+      y: { position: 'right', beginAtZero: true, grid: { color: themeVar('--grid') }, border: { display: false }, ticks: { precision: 0, maxTicksLimit: 6 } },
     },
   };
 }

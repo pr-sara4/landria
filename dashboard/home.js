@@ -63,7 +63,7 @@ const smoothLine = (label, data, color, fill = true) => ({
 function lineOptions({ titles = [], suffix = '', legend = true } = {}) {
   const o = baseChartOptions({ titles, suffix, legend });
   Object.assign(o.plugins.tooltip, { backgroundColor: '#141414', cornerRadius: 12, padding: { x: 12, y: 9 }, usePointStyle: true });
-  o.scales.y.grid = { color: '#eef1f6' };
+  o.scales.y.grid = { color: themeVar('--grid') };
   o.scales.x.border = { display: false };
   return o;
 }
