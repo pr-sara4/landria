@@ -12,8 +12,6 @@ on:
     branches: [main]
     paths:
       - 'dashboard/**'
-      - 'facility/**'
-      - 'laundry/**'
       - 'shared/**'
       - 'deploy/**'
       - '.github/workflows/deploy-site.yml'
@@ -35,11 +33,6 @@ jobs:
         run: |
           mkdir -p site/admin site/invitation
           cp -r dashboard site/researcher
-          # بوابة المنشآت وبوابة المغاسل (رابط التسجيل: /facility/?signup و /laundry/?signup)
-          cp -r facility site/facility
-          cp -r laundry site/laundry
-          cp deploy/researcher.htaccess site/facility/.htaccess
-          cp deploy/researcher.htaccess site/laundry/.htaccess
           cp -r shared site/
           cp deploy/site-root.html site/index.html
           cp deploy/redirect-admin.html site/admin/index.html
@@ -50,7 +43,7 @@ jobs:
           # كلاودفلير يخزّن ملفات js/css 4 ساعات: نضيف رقم النسخة لروابطها في الصفحات
           # عشان كل نشر يوصل للمستخدمين على طول (الصفحات نفسها ما تتخزن)
           V="${GITHUB_SHA::8}"
-          for f in site/researcher/*.html site/facility/*.html site/laundry/*.html; do
+          for f in site/researcher/*.html; do
             sed -i -E "s#((src|href)=\"[^\"]+\.(js|css))\"#\1?v=${V}\"#g; s#((src|href)=\"https?://[^\"]+)\?v=${V}\"#\1\"#g" "$f"
           done
           grep -ho 'src="[^"]*"' site/researcher/index.html
@@ -72,7 +65,7 @@ jobs:
           check() { echo "$1" | jq -e '.status == 1' > /dev/null || { echo "$1" | jq -c '.errors // .'; return 1; }; }
 
           # المجلدات (لو موجودة يتجاهل الخطأ)
-          for d in researcher shared admin invitation facility laundry; do
+          for d in researcher shared admin invitation; do
             "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=${ROOT}&name=${d}" > /dev/null || true
           done
 
@@ -89,8 +82,11 @@ jobs:
           upload "$ROOT/researcher" site/researcher/*
           upload "$ROOT/researcher" site/researcher/.htaccess
           upload "$ROOT/shared" $(find site/shared -maxdepth 1 -type f | sort)
-          upload "$ROOT/facility" site/facility/* site/facility/.htaccess
-          upload "$ROOT/laundry" site/laundry/* site/laundry/.htaccess
+          # مرة وحدة: نشيل بوابتي المنشآت والمغاسل اللي انرفعت بالغلط (الموقع للباحث بس، والبوابات لها روابط خاصة)
+          for d in facility laundry; do
+            res=$("${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=fileop&op=unlink&sourcefiles=${ROOT}/${d}" || true)
+            echo "حذف ${d}: $(echo "$res" | jq -c '.cpanelresult.data // .cpanelresult.error // .' 2>/dev/null)"
+          done
           # شعار الهوية والأيقونات
           "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=${ROOT}/shared&name=brand" > /dev/null || true
           upload "$ROOT/shared/brand" site/shared/brand/*

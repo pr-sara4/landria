@@ -48,8 +48,10 @@ function entityPage(kind) {
     async show(el) {
       this.el = el;
       // رابط التسجيل: ترسله للمغسلة أو المنشأة وتسجّل حسابها بنفسها
-      $('#pageTools').innerHTML = `<button type="button" class="btn btn-primary" id="btnSignupLink">${icon('link')}رابط التسجيل</button>`;
-      $('#btnSignupLink').onclick = () => openSignupLinkDialog(kind);
+      if (signupUrl(kind)) {
+        $('#pageTools').innerHTML = `<button type="button" class="btn btn-primary" id="btnSignupLink">${icon('link')}رابط التسجيل</button>`;
+        $('#btnSignupLink').onclick = () => openSignupLinkDialog(kind);
+      }
       el.innerHTML = skeleton(3);
       await loadEntities(true);
       this.draw();

@@ -4,8 +4,8 @@
    وتفتح فيه صفحة إنشاء الحساب على طول وتسجّل حسابها بنفسها
    ===================================================== */
 
-// رابط صفحة إنشاء الحساب: بوابة المغاسل أو بوابة المنشآت (?signup يفتح التسجيل مباشرة)
-const signupUrl = kind => new URL(`../${kind === 'laundry' ? 'laundry' : 'facility'}/?signup`, location.href).href;
+// رابط التسجيل الخاص لكل نوع (من shared/config.js). فاضي = ما فيه رابط بعد
+const signupUrl = kind => (window.LAUNDRIA_CONFIG?.signupLinks || {})[kind === 'laundry' ? 'laundry' : 'facility'] || '';
 
 function openSignupLinkDialog(kind) {
   const isL = kind === 'laundry';
