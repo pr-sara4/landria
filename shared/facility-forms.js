@@ -592,7 +592,8 @@ function openSignupPage({ db, kind }) {
   const autofill = bindAddressAutofill(form, $('#suCoords', page));
   const picker = createMapPicker($('#suMap', page), $('#suCoords', page), $('#suLocate', page), p => autofill(p));
   picker.show();
-  $('#suBack', page).onclick = () => location.reload();
+  // نرجع لصفحة الدخول (ونشيل ?signup لو جا من رابط التسجيل)
+  $('#suBack', page).onclick = () => { if (location.search) location.href = location.pathname; else location.reload(); };
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -621,8 +622,9 @@ function openSignupPage({ db, kind }) {
         const { error: e2 } = await db.auth.signInWithPassword({ email: `${username}@${EMAIL_DOMAIN}`, password });
         if (e2) throw e2;
         toast('تم إنشاء الحساب ✓');
-        location.hash = laundry ? '#orders' : '#home';
-        location.reload();
+        const home = laundry ? '#orders' : '#home';
+        if (location.search) location.href = location.pathname + home;
+        else { location.hash = home; location.reload(); }
       } catch (ex) {
         const code = errCode(ex);
         if (code === 'USERNAME_TAKEN') showFieldErrors(form, [{ name: 'username', msg: ERRORS.USERNAME_TAKEN }], err);

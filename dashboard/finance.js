@@ -67,6 +67,13 @@ Pages.prices = {
             </form>
           </div>
         </section>` : ''}
+        ${'orders_open' in this.settings ? `<section class="card a-card">
+          <header class="card-head"><div><h3>${icon('cart')}استقبال الطلبات</h3><p>${this.settings.orders_open ? 'مفتوح: المنشآت تقدر ترسل طلبات غسيل' : 'مقفل: المنشآت تسجّل وتكمّل بياناتها، بس ما تقدر تطلب'}</p></div></header>
+          <div class="card-body">
+            <label class="sw-row"><span class="sw-t"><b>المنشآت تقدر تطلب</b><small>${this.settings.orders_open ? 'مفتوح' : 'مقفل'}</small></span>
+              <input type="checkbox" class="sw" id="swOrdersOpen"${this.settings.orders_open ? ' checked' : ''}${has('prices.edit') ? '' : ' disabled'}></label>
+          </div>
+        </section>` : ''}
         <section class="card a-card">
           <header class="card-head"><div><h3>${icon('bolt')}الطلب المستعجل</h3><p>يطبق على كل الطلبات المستعجلة</p></div></header>
           <div class="card-body">
@@ -151,6 +158,18 @@ Pages.prices = {
           await this.load(); this.draw();
         } catch (ex) { err.textContent = errText(ex); err.hidden = false; }
       });
+    });
+    $('#swOrdersOpen')?.addEventListener('change', async e => {
+      const on = e.target.checked;
+      if (!(await confirmAsk(on ? 'فتح استقبال الطلبات؟' : 'قفل استقبال الطلبات؟',
+        on ? 'المنشآت بتقدر ترسل طلبات غسيل من بوابتها.' : 'المنشآت ما بتقدر ترسل طلبات جديدة (الطلبات الحالية تكمل عادي).',
+        on ? 'افتح' : 'اقفل'))) { e.target.checked = !on; return; }
+      try {
+        const { error } = await db.from('app_settings').update({ orders_open: on }).eq('id', 1);
+        if (error) throw error;
+        toast(on ? 'استقبال الطلبات مفتوح ✓' : 'استقبال الطلبات مقفل ✓');
+        await this.load(); this.draw();
+      } catch (ex) { e.target.checked = !on; toast(errText(ex)); }
     });
     $('#formUrgent').onsubmit = async e => {
       e.preventDefault();

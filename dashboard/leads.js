@@ -1527,9 +1527,7 @@ Pages.newlead = {
   async show(el) {
     const id = Number(location.hash.split('/')[1]) || null;
     if (!id) {
-      $('#pageTools').innerHTML = `<button type="button" class="btn btn-light" id="btnInviteLead">${icon('link')}رابط تعبئة لمنشأة</button>
-        <button type="button" class="btn btn-light" id="btnImportLeads">${icon('upload')}استيراد قائمة منشآت</button>`;
-      $('#btnInviteLead').onclick = () => openLeadInvitationDialog();
+      $('#pageTools').innerHTML = `<button type="button" class="btn btn-light" id="btnImportLeads">${icon('upload')}استيراد قائمة منشآت</button>`;
       $('#btnImportLeads').onclick = () => openLeadImportDialog();
     }
     let lead = null;

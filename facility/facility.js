@@ -34,7 +34,9 @@ const PERMS = {
   invoices: ['الفواتير', 'يشوف الفواتير والمستحق'],
 };
 const PAGE_PERM = { orders: 'orders', new: 'new', invoices: 'invoices' };
-const can = p => !isBranchUser() || (me.perms || []).includes(p);
+// استقبال الطلبات: يفتحه فريق لاندريا من لوحة الإدارة (الحين مقفل، نجمع المنشآت أول)
+const ordersOpen = () => settings.orders_open === true;
+const can = p => (p !== 'new' || ordersOpen()) && (!isBranchUser() || (me.perms || []).includes(p));
 const scoped = q => { const b = viewBranch(); return b ? q.eq('branch_id', b) : q; };
 
 const TRACK = ['الطلب', 'الاستلام', 'الغسيل', 'التوصيل', 'تم'];
@@ -153,8 +155,8 @@ function ordersTable(list, emptyText) {
     return `<div class="empty">
       <div class="empty-icon">${icon('inbox')}</div>
       <h3>${emptyText}</h3>
-      <p>لما يصير عندكم غسيل، اضغطوا «إنشاء طلب غسيل جديد».</p>
-      <a class="btn btn-primary" href="#new">${icon('plusCircle')}إنشاء طلب غسيل جديد</a>
+      ${can('new') ? `<p>لما يصير عندكم غسيل، اضغطوا «إنشاء طلب غسيل جديد».</p>
+      <a class="btn btn-primary" href="#new">${icon('plusCircle')}إنشاء طلب غسيل جديد</a>` : '<p>استقبال الطلبات يبدأ قريب، وبنبلغكم أول ما يفتح.</p>'}
     </div>`;
   }
   return `
@@ -1037,7 +1039,7 @@ function currentPage() {
 
 function route() {
   let page = currentPage();
-  if (isBranchUser() && (SETUP_PAGES.includes(page) || (PAGE_PERM[page] && !can(PAGE_PERM[page])))) {
+  if ((isBranchUser() && SETUP_PAGES.includes(page)) || (PAGE_PERM[page] && !can(PAGE_PERM[page]))) {
     if (location.hash !== '#home') { location.hash = '#home'; return; }
     page = 'home';
   }
@@ -1089,12 +1091,17 @@ startApp({
   onReady: async profile => {
     me = profile;
     document.body.classList.toggle('branch-user', isBranchUser());
-    for (const p of Object.keys(PERMS)) document.body.classList.toggle(`no-${p}`, !can(p));
+    const applyPerms = () => {
+      for (const p of Object.keys(PERMS)) document.body.classList.toggle(`no-${p}`, !can(p));
+      $('#ordersClosed').hidden = ordersOpen();
+    };
+    applyPerms();
     try {
       await Promise.all([loadSetup(), loadOrders(), loadInvoices()]);
     } catch (e) {
       toast(errText(e));
     }
+    applyPerms();   // بعد ما توصل الإعدادات (هل الطلبات مفتوحة)
     renderAll();
     window.addEventListener('hashchange', route);
     route();   // لو البيانات ناقصة يوديهم لصفحة المنشأة أو الفروع

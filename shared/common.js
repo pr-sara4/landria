@@ -311,6 +311,7 @@ function makeClient(app) {
 
 const ERRORS = {
   NOT_ALLOWED: 'ما عندك صلاحية لهذا الإجراء',
+  ORDERS_CLOSED: 'استقبال الطلبات مقفل حاليًا، وبنبلغكم أول ما يفتح',
   ORDER_TAKEN: 'سبقك مندوب ثاني وقبل هذا الطلب',
   CANNOT_CANCEL: 'ما يمكن إلغاء الطلب بعد ما استلمه المندوب',
   CANNOT_RELEASE: 'ما يمكن التراجع عن هذا الطلب الحين',
@@ -610,6 +611,8 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
   const form = $('form', wrap);
   const err = $('.form-error', wrap);
   $('[data-signup]', wrap)?.addEventListener('click', () => { wrap.remove(); onSignup(); });
+  // رابط التسجيل (?signup) يفتح صفحة إنشاء الحساب على طول
+  if (onSignup && new URLSearchParams(location.search).has('signup')) setTimeout(() => { wrap.remove(); onSignup(); });
   $('[data-forgot]', wrap).addEventListener('click', () => showForgot(db, wrap, form.elements.username.value.trim().toLowerCase()));
   form.elements.username.focus();
 
