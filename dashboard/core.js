@@ -85,6 +85,7 @@ const dayDate = s => new Date(`${String(s).slice(0, 10)}T00:00:00`);
 const fmtDay = s => { const d = dayDate(s); return `${d.getDate()}/${d.getMonth() + 1}`; };
 const fmtMonthKey = s => { const d = dayDate(s); return `${MONTH_AR[d.getMonth()]} ${d.getFullYear()}`; };
 const fmtHours = h => (h == null ? '—' : Number(h) < 1 ? `${Math.round(Number(h) * 60)} د` : `${Number(h)} س`);
+const fmtMin = m => (m == null ? '—' : fmtDur(Number(m) * 60000));   // دقايق ← «1 س 20 د»
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
 const nz = v => Number(v || 0);
 

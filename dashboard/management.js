@@ -235,13 +235,27 @@ Pages.reports = {
     await this.load();
     this.draw();
   },
-  async load() { this.data = await rpc(db, 'staff_performance', { p_months: this.months }); },
+  async load() {
+    const [d, drv] = await Promise.all([
+      rpc(db, 'staff_performance', { p_months: this.months }),
+      // أداء المناديب بالتفصيل (لو ملف قاعدة البيانات ما انشغّل بعد، نرجع للجدول البسيط)
+      rpc(db, 'staff_driver_performance', { p_months: this.months, p_accept_min: this.accMin, p_trip_min: this.tripMin }).catch(e => { console.warn(e); return null; }),
+    ]);
+    this.data = d; this.drv = drv;
+  },
+  accMin: 15,
+  tripMin: 60,
+  drv: null,
 
   tables() {
-    const d = this.data;
+    const d = this.data, v = this.drv;
+    const wash = new Map((v?.laundries || []).map(x => [x.name, x]));
     return {
-      laundries: { head: ['المغسلة', 'الطلبات', 'المسلّمة', 'الملغية', 'متوسط التجهيز', 'في الوقت'], rows: d.laundries.map(x => [x.name, x.orders, x.delivered, x.cancelled, fmtHours(x.avg_hours), x.on_time_pct == null ? '—' : `${x.on_time_pct}%`]) },
-      drivers: { head: ['المندوب', 'استلامات', 'توصيلات', 'متوسط وقت الاستلام'], rows: d.drivers.map(x => [x.name, x.pickups, x.deliveries, x.avg_pickup_min == null ? '—' : `${x.avg_pickup_min} د`]) },
+      laundries: { head: ['المغسلة', 'الطلبات', 'المسلّمة', 'الملغية', 'متوسط التجهيز', 'مدة الغسيل', 'في الوقت'], rows: d.laundries.map(x => [x.name, x.orders, x.delivered, x.cancelled, fmtHours(x.avg_hours), fmtHours(wash.get(x.name)?.wash_hours), x.on_time_pct == null ? '—' : `${x.on_time_pct}%`]) },
+      drivers: v
+        ? { head: ['المندوب', 'المغسلة', 'مشاوير', 'قبول الاستلام', 'الوصول للمنشأة', 'التسليم للمغسلة', 'قبول التوصيل', 'التوصيل للمنشأة', 'التأخير', 'معه الحين'],
+            rows: v.drivers.map(x => [x.name, x.laundry || '—', nz(x.pickups) + nz(x.deliveries), fmtMin(x.accept_pickup), fmtMin(x.to_facility), fmtMin(x.to_laundry), fmtMin(x.accept_return), fmtMin(x.to_deliver), x.late_pct == null ? '—' : `${x.late_pct}% (${x.late} من ${x.steps})`, x.open_now]) }
+        : { head: ['المندوب', 'استلامات', 'توصيلات', 'متوسط وقت الاستلام'], rows: d.drivers.map(x => [x.name, x.pickups, x.deliveries, x.avg_pickup_min == null ? '—' : `${x.avg_pickup_min} د`]) },
       facilities: { head: ['المنشأة', 'الطلبات', 'القطع', 'المستعجلة', 'نسبة الإلغاء'], rows: d.facilities.map(x => [x.name, x.orders, x.pieces, x.urgent, x.cancel_pct == null ? '—' : `${x.cancel_pct}%`]) },
       researchers: d.researchers ? { head: ['الباحث', 'المنشآت المسجلة', 'الزيارات', 'تم تسجيلها', 'التحويل'], rows: d.researchers.map(x => [x.name, x.leads, x.visits, x.signed, pct(nz(x.signed), nz(x.leads))]) } : null,
     };
@@ -251,6 +265,84 @@ Pages.reports = {
     if (!t) { toast('اختر تبويب فيه جدول'); return; }
     downloadCSV(`landria-report-${this.tab}-${todayStr()}.csv`, t.head, t.rows);
   },
+  /* ---------- أداء المناديب ---------- */
+  // خلية وقت: حمراء لو أطول من الحد
+  late(min, lim) { return min != null && Number(min) > lim; },
+  tCell(min, lim, label) {
+    const bad = this.late(min, lim);
+    return `<td data-label="${esc(label)}" class="num${bad ? ' due-late' : ''}"${bad ? ' title="أطول من المطلوب"' : ''}>${esc(fmtMin(min))}</td>`;
+  },
+  driversHTML() {
+    const v = this.drv, k = v.kpis, A = v.accept_min, T = v.trip_min;
+    const latePct = k.steps ? Math.round((k.late / k.steps) * 100) : null;
+    const opt = (vals, cur) => vals.map(x => `<option value="${x}"${x === cur ? ' selected' : ''}>${x} دقيقة</option>`).join('');
+    const kpis = [
+      kpi({ ic: 'hourglass', label: 'متوسط وقت القبول', value: esc(fmtMin(k.accept_avg)), foot: 'من نزول الطلب لين يقبله مندوب', footTone: this.late(k.accept_avg, A) ? 'down' : '' }),
+      kpi({ ic: 'truck', label: 'متوسط الوصول للمنشأة', value: esc(fmtMin(k.to_facility_avg)), foot: 'من القبول لين يستلم الغسيل', footTone: this.late(k.to_facility_avg, T) ? 'down' : '' }),
+      kpi({ ic: 'timer', label: 'متوسط التوصيل', value: esc(fmtMin(k.to_deliver_avg)), foot: 'من المغسلة لين يسلّم المنشأة', footTone: this.late(k.to_deliver_avg, T) ? 'down' : '' }),
+      kpi({ ic: 'alert', label: 'نسبة التأخير', value: latePct == null ? '—' : `${latePct}%`, foot: `${fmtNum(k.late)} خطوة متأخرة من ${fmtNum(k.steps)} · ${fmtNum(k.trips)} مشوار`, footTone: latePct ? 'down' : '' }),
+    ].join('');
+    const head = ['المندوب', 'مشاوير', 'قبول الاستلام', 'الوصول للمنشأة', 'التسليم للمغسلة', 'قبول التوصيل', 'التوصيل للمنشأة', 'التأخير', 'معه الحين'];
+    const rows = v.drivers.map(x => `<tr class="rp-drv" data-drv="${esc(x.id)}" tabindex="0" role="button" title="اضغط لتشوف مشاويره">
+      <td class="cell-name"><b>${esc(x.name)}</b>${x.active ? '' : ' <span class="badge off">موقوف</span>'}<small class="muted rp-sub">${esc(x.laundry || '—')}${x.last_at ? ` · آخر نشاط ${esc(fmtDateTime(Date.parse(x.last_at)))}` : ''}</small></td>
+      <td data-label="مشاوير" class="num">${fmtNum(nz(x.pickups) + nz(x.deliveries))}<small class="muted rp-sub">${fmtNum(x.pickups)} استلام · ${fmtNum(x.deliveries)} توصيل</small></td>
+      ${this.tCell(x.accept_pickup, A, 'قبول الاستلام')}${this.tCell(x.to_facility, T, 'الوصول للمنشأة')}${this.tCell(x.to_laundry, T, 'التسليم للمغسلة')}
+      ${this.tCell(x.accept_return, A, 'قبول التوصيل')}${this.tCell(x.to_deliver, T, 'التوصيل للمنشأة')}
+      <td data-label="التأخير" class="num">${x.late_pct == null ? '—' : `<span class="badge ${x.late_pct >= 30 ? 'bad' : x.late_pct > 0 ? 'wait' : 'done'}">${x.late_pct}%</span><small class="muted rp-sub">${fmtNum(x.late)} من ${fmtNum(x.steps)}</small>`}</td>
+      <td data-label="معه الحين" class="num">${fmtNum(x.open_now)}</td></tr>`).join('');
+    return `
+      <div class="kpi-grid" style="margin-top:14px">${kpis}</div>
+      <div class="a-row"><section class="card a-card">
+        <header class="card-head"><div><h3>${icon('truck')}أداء كل مندوب</h3><p>متوسط الوقت في كل خطوة. الأحمر أطول من المطلوب، واضغط على المندوب تشوف مشاويره وحدة وحدة.</p></div>
+          <div class="card-tools rp-lims">
+            <label>القبول خلال <select id="rpAcc" class="input input-sm">${opt([5, 10, 15, 20, 30, 45, 60], A)}</select></label>
+            <label>المشوار خلال <select id="rpTrip" class="input input-sm">${opt([30, 45, 60, 90, 120, 180], T)}</select></label>
+          </div></header>
+        <div class="card-body">${v.drivers.length
+          ? `<div class="table-wrap"><table class="table h-table rp-table"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`
+          : emptyHTML('truck', 'ما فيه مناديب', 'يظهرون هنا أول ما تضيفهم المغاسل')}</div></section></div>`;
+  },
+  bindDrivers() {
+    const reload = async () => {
+      this.accMin = Number($('#rpAcc').value); this.tripMin = Number($('#rpTrip').value);
+      try { this.drv = await rpc(db, 'staff_driver_performance', { p_months: this.months, p_accept_min: this.accMin, p_trip_min: this.tripMin }); this.draw(); }
+      catch (e) { toast(errText(e)); }
+    };
+    $('#rpAcc').onchange = reload;
+    $('#rpTrip').onchange = reload;
+    $$('.rp-drv', this.el).forEach(tr => {
+      const go = () => this.openDriver(tr.dataset.drv);
+      tr.onclick = go;
+      tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+    });
+  },
+  async openDriver(id) {
+    const x = this.drv.drivers.find(d => d.id === id);
+    if (!x) return;
+    const A = this.drv.accept_min, T = this.drv.trip_min;
+    openView(`<div class="dv-head"><div><h2>${esc(x.name)}</h2><span class="muted">${esc(x.laundry || '')}</span></div><button type="button" class="btn btn-light btn-sm" data-close>إغلاق</button></div>${skeleton(1)}`);
+    let trips;
+    try { trips = await rpc(db, 'staff_driver_trips', { p_driver: id, p_months: this.months }); }
+    catch (e) { $('#viewBody .skeleton')?.parentElement.replaceWith(Object.assign(document.createElement('p'), { textContent: errText(e) })); return; }
+    const t = ts => (ts ? esc(fmtDateTime(Date.parse(ts))) : '—');
+    const step = (min, lim) => `<span class="${this.late(min, lim) ? 'due-late' : ''}">${esc(fmtMin(min))}</span>`;
+    const rows = trips.map(r => {
+      const pick = r.kind === 'pickup';
+      return `<tr>
+        <td class="cell-name"><b dir="ltr">#${esc(r.order_id)}</b> ${r.urgent ? '<span class="badge bad">مستعجل</span>' : ''}${r.cancelled ? ' <span class="badge off">ملغي</span>' : ''}<small class="muted rp-sub">${esc(r.customer)}${r.branch ? ` · ${esc(r.branch)}` : ''}</small></td>
+        <td data-label="المشوار"><span class="badge ${pick ? 'proc' : 'deliv'}">${pick ? 'استلام' : 'توصيل'}</span></td>
+        <td data-label="${pick ? 'نزل الطلب' : 'جهز'}" class="num">${t(r.start_at)}</td>
+        <td data-label="القبول" class="num">${step(r.accept_min, A)}</td>
+        <td data-label="${pick ? 'الوصول للمنشأة' : 'أخذه من المغسلة'}" class="num">${pick ? step(r.pick_min, T) : esc(fmtMin(r.pick_min))}</td>
+        <td data-label="${pick ? 'التسليم للمغسلة' : 'التوصيل للمنشأة'}" class="num">${pick ? esc(fmtMin(r.done_min)) : step(r.done_min, T)}</td></tr>`;
+    }).join('');
+    $('#viewBody').innerHTML = `
+      <div class="dv-head"><div><h2>${esc(x.name)}</h2><span class="muted">${esc(x.laundry || '')} · آخر ${this.months} شهور</span></div><button type="button" class="btn btn-light btn-sm" data-close>إغلاق</button></div>
+      <p class="field-hint">الأحمر متأخر: القبول أكثر من ${A} دقيقة، أو المشوار أكثر من ${T} دقيقة.</p>
+      ${trips.length ? `<div class="table-wrap"><table class="table h-table rp-table"><thead><tr><th>الطلب</th><th>المشوار</th><th>نزل / جهز</th><th>القبول</th><th>الوصول / الأخذ</th><th>التسليم</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : emptyHTML('truck', 'ما عنده مشاوير', `ما قبل طلبات في آخر ${this.months} شهور`)}`;
+  },
+
   draw() {
     const d = this.data, k = d.kpis;
     const tabs = [['general', 'عام'], ['laundries', 'المغاسل'], ['drivers', 'المناديب'], ['facilities', 'المنشآت']].concat(d.researchers ? [['researchers', 'الزيارات الميدانية']] : []);
@@ -272,6 +364,8 @@ Pages.reports = {
         ${cardHTML({ title: 'الالتزام بالوقت حسب المغسلة', ic: 'gauge', sub: 'نسبة الطلبات المسلّمة في وقتها',
           body: ot.length ? `<ul class="rank">${ot.map(x => `<li title="${esc(x.name)}: ${x.n}%"><span class="r-name">${esc(x.name)}</span><span class="r-bar"><i style="width:${Math.max(2, x.n)}%"></i></span><span class="r-val">${x.n}%</span></li>`).join('')}</ul>` : '<p class="rank-empty">ما فيه طلبات مسلّمة بعد</p>' })}
       </div>`;
+    } else if (this.tab === 'drivers' && this.drv) {
+      body = this.driversHTML();
     } else if (tbl) {
       body = `<div class="a-row"><section class="card a-card"><div class="card-body">${tbl.rows.length
         ? `<div class="table-wrap"><table class="table h-table"><thead><tr>${tbl.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${tbl.rows.map(r => `<tr>${r.map((c, i) => `<td${i ? ` data-label="${esc(tbl.head[i])}" class="num"` : ' class="cell-name"'}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
@@ -282,6 +376,7 @@ Pages.reports = {
       <div class="seg" id="rpTabs" style="margin-top:14px">${tabs.map(([t, l]) => `<button type="button" data-t="${t}" class="${t === this.tab ? 'active' : ''}">${l}</button>`).join('')}</div>
       ${body}`;
     $('#rpTabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { this.tab = b.dataset.t; this.draw(); } };
+    if (this.tab === 'drivers' && this.drv) this.bindDrivers();
     if (this.tab === 'general') {
       drawChart('rp', $('#cvRp'), {
         type: 'bar',
