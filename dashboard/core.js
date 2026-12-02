@@ -72,12 +72,53 @@ async function route() {
   $('#pageTitle').textContent = p.title();
   $('#pageSub').textContent = p.sub ? p.sub() : '';
   $('#pageTools').innerHTML = '';
-  window.scrollTo(0, 0);
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  revealArmed = true;   // البطاقات اللي تنرسم لهذي الصفحة تطلع بحركة
   try { await p.show($(`#page-${name}`)); } catch (e) {
     console.error(e);
     $(`#page-${name}`).innerHTML = `<div class="card"><div class="a-empty">${icon('x')}<b>تعذّر تحميل الصفحة</b>${esc(errText(e))}</div></div>`;
   }
+  setTimeout(() => { revealArmed = false; }, 150);   // التحديث اللحظي بعدها ما يعيد الحركة
 }
+
+/* ============ الحركة ============ */
+// البطاقات تطلع بهدوء وهي داخلة الشاشة (وتنزل وتطلع)، والشريط العلوي يثبت فوق مع ظل خفيف
+let revealArmed = false;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const revealIO = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    e.target.classList.add('in');
+    revealIO.unobserve(e.target);
+  }
+}, { rootMargin: '0px 0px -5% 0px', threshold: 0.05 }) : null;
+
+function armReveal(root) {
+  if (!revealIO || reduceMotion.matches) return;
+  let i = 0;
+  for (const el of root.querySelectorAll('.kpi, .kt, .card')) {
+    if (el.classList.contains('rv') || el.classList.contains('in') || el.parentElement.closest('.card, dialog')) continue;
+    el.classList.add('rv');
+    if (el.getBoundingClientRect().top < innerHeight) el.style.setProperty('--rv-d', `${Math.min(i++, 10) * 40}ms`);
+    // بعد ما تخلص الحركة نشيل الكلاسات (عشان حركة المرور بالماوس تشتغل عادي)
+    el.addEventListener('transitionend', function done(ev) {
+      if (ev.target !== el || ev.propertyName !== 'opacity' || !el.classList.contains('in')) return;
+      el.classList.remove('rv', 'in'); el.style.removeProperty('--rv-d');
+      el.removeEventListener('transitionend', done);
+    });
+    revealIO.observe(el);
+  }
+}
+let revealQueued = false;
+new MutationObserver(() => {
+  if (!revealArmed || revealQueued) return;
+  revealQueued = true;
+  requestAnimationFrame(() => { revealQueued = false; const pg = $(`#page-${current}`); if (pg) armReveal(pg); });
+}).observe($('.main'), { childList: true, subtree: true });
+
+// الشريط العلوي: ظل خفيف أول ما تنزل
+const topBar = $('.a-top');
+addEventListener('scroll', () => topBar?.classList.toggle('scrolled', scrollY > 6), { passive: true });
 
 /* ============ أدوات عامة ============ */
 const MONTH_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -211,6 +252,9 @@ function paintThemeBtn() {
 }
 $('#btnTheme')?.addEventListener('click', () => {
   const t = isDark() ? 'light' : 'dark';
+  // انتقال ناعم للألوان وقت التبديل
+  document.documentElement.classList.add('theme-fade');
+  setTimeout(() => document.documentElement.classList.remove('theme-fade'), 450);
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('landria-theme', t); } catch { /* تصفح خاص */ }
   paintThemeBtn();
