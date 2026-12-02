@@ -169,9 +169,9 @@ Pages.team = {
     const AUTO = /^(رصد أولي|بدأ التسجيل \(مسودة\))$/;   // تنضاف تلقائيًا مع التسجيل
     const items = [
       ...leads.map(l => ({ k: 'leads', t: Date.parse(l.created_at), ic: 'target', title: `سجّل منشأة «${esc(l.name)}»`,
-        sub: [FACILITY_TYPES[l.facility_type || 'laundry'], l.district, l.is_draft ? 'مسودة' : (LEAD_STATUS[l.status]?.[0] || '')].filter(Boolean).map(esc).join(' · ') })),
+        sub: [FACILITY_TYPES[l.facility_type || 'laundry'], l.district, l.is_draft ? 'مسودة' : leadLabel(l.status)].filter(Boolean).map(esc).join(' · ') })),
       ...events.filter(e => !AUTO.test(e.note || '')).map(e => ({ k: 'events', t: Date.parse(e.created_at), ic: e.kind === 'call' ? 'phone' : e.kind === 'status' ? 'refresh' : 'pin',
-        title: `${KIND[e.kind] || 'نشاط'} على «${esc(names.get(e.lead_id) || 'منشأة')}»`, sub: [e.note, e.status_after ? `الحالة: ${LEAD_STATUS[e.status_after]?.[0] || e.status_after}` : ''].filter(Boolean).map(esc).join(' · ') })),
+        title: `${KIND[e.kind] || 'نشاط'} على «${esc(names.get(e.lead_id) || 'منشأة')}»`, sub: [e.note, e.status_after ? `الحالة: ${leadLabel(e.status_after)}` : ''].filter(Boolean).map(esc).join(' · ') })),
       ...exps.map(r => ({ k: 'exps', t: Date.parse(r.created_at), ic: 'receipt', title: `أضاف مصروف ${fmtMoney(Number(r.amount))}`, sub: [EXP_CAT[r.category] || r.category, r.note].filter(Boolean).map(esc).join(' · ') })),
       ...att.map(a => ({ k: 'hr', t: Date.parse(a.check_in || a.created_at), ic: 'clock', title: `حضور ${fmtDay(a.day)}`,
         sub: [a.check_in ? `دخل ${fmtTime(Date.parse(a.check_in))}` : '', a.check_out ? `طلع ${fmtTime(Date.parse(a.check_out))}` : '', a.late_min ? `متأخر ${a.late_min} دقيقة` : ''].filter(Boolean).join(' · ') })),

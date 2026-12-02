@@ -152,7 +152,7 @@ function openLeadImportDialog() {
           facility_type_other: null,
           owner_name: null, phone, contact_phone: phone, kind: 'other', services: [],
           serves_hotels: false, has_delivery: false, has_license: false,
-          status: 'new', is_draft: true, filled_by_facility: false, details,
+          status: 'follow_up', is_draft: true, filled_by_facility: false, details,
           notes: [r.map_url ? `رابط الموقع: ${r.map_url}` : '', `تم الاستيراد من ${r.source}.`].filter(Boolean).join('\n'),
         };
       });

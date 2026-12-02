@@ -305,7 +305,7 @@ Pages.zones = {
     }
     for (const l of this.leads) {
       const t = TYPE_COLOR[l.facility_type || 'laundry'] ? (l.facility_type || 'laundry') : 'other';
-      out.push({ src: 'lead', type: t, typeText: leadType(l), name: l.name, sub: LEAD_STATUS[l.status]?.[0] || '', district: normD(l.district), address: l.address, lat: l.lat, lng: l.lng });
+      out.push({ src: 'lead', type: t, typeText: leadType(l), name: l.name, sub: leadLabel(l.status), district: normD(l.district), address: l.address, lat: l.lat, lng: l.lng });
     }
     return out;
   },

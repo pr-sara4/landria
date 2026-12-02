@@ -97,12 +97,14 @@ const ORDER_STATUS = {
 const STATUS_ORDER = ['requested', 'to_hotel', 'to_laundry', 'washing', 'ready', 'return_assigned', 'out', 'delivered', 'cancelled'];
 const statusBadge = s => { const [t, tone] = ORDER_STATUS[s] || [s, 'off']; return `<span class="badge ${tone}">${esc(t)}</span>`; };
 
-const LEAD_STATUS = {
-  new: ['جديد', 'wait'], contacted: ['تم التواصل', 'proc'], visited: ['تمت الزيارة', 'proc'], interested: ['مهتم', 'deliv'],
-  negotiating: ['قيد التفاوض', 'deliv'], signed: ['تم التسجيل', 'done'], rejected: ['غير مهتم', 'off'],
-};
-const LEAD_FLOW = ['new', 'contacted', 'visited', 'interested', 'negotiating', 'signed'];
-const leadBadge = s => { const [t, tone] = LEAD_STATUS[s] || [s, 'off']; return `<span class="badge ${tone}">${esc(t)}</span>`; };
+// حالات الزيارة الميدانية: ثلاث بس
+const LEAD_STATUS = { interested: ['مهتم', 'done'], follow_up: ['متابعة', 'wait'], rejected: ['غير مهتم', 'off'] };
+const LEAD_FLOW = ['interested', 'follow_up', 'rejected'];
+// الحالات القديمة (قبل التبسيط) تنقرا بالجديدة
+const leadSt = s => (s in LEAD_STATUS ? s : ['negotiating', 'signed'].includes(s) ? 'interested' : 'follow_up');
+const leadLabel = s => LEAD_STATUS[leadSt(s)][0];
+const leadBadge = s => { const [t, tone] = LEAD_STATUS[leadSt(s)]; return `<span class="badge ${tone}">${esc(t)}</span>`; };
+const leadClient = l => !!l?.details?.account_id;   // صارت عميل في لاندريا
 const LEAD_KIND = { traditional: 'مغسلة تقليدية', industrial: 'مغسلة صناعية', dry_clean: 'تنظيف جاف', self_service: 'ذاتية الخدمة', other: 'أخرى' };
 const LEAD_SERVICES = { wash: 'غسيل', iron: 'كوي', dry_clean: 'تنظيف جاف', carpets: 'سجاد', curtains: 'ستائر', uniforms: 'ملابس موظفين', bedding: 'مفارش' };
 const PRICE_LEVEL = { low: 'منخفضة', mid: 'متوسطة', high: 'مرتفعة' };

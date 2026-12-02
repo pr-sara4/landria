@@ -210,7 +210,7 @@ const detailRowsHTML = (ty, d) => {
 };
 const leadType = l => (l.facility_type === 'other' && l.facility_type_other ? l.facility_type_other : FACILITY_TYPES[l.facility_type] || 'مغسلة');
 const todayStr = () => new Date().toISOString().slice(0, 10);
-const dueLead = l => l.next_followup && l.next_followup <= todayStr() && !['signed', 'rejected'].includes(l.status);
+const dueLead = l => l.next_followup && l.next_followup <= todayStr() && leadSt(l.status) !== 'rejected' && !leadClient(l);
 
 Pages.leads = {
   icon: 'target',
@@ -279,7 +279,8 @@ Pages.leads = {
   },
   filtered() {
     const f = this.f, q = norm(f.q);
-    return this.rows.filter(l => (!f.status || (f.status === 'no') === (l.status === 'rejected')) && (!f.type || (l.facility_type || 'laundry') === f.type) && (!f.by || l.created_by === f.by)
+    const fs = { yes: 'interested', no: 'rejected' }[f.status] || f.status;
+    return this.rows.filter(l => (!fs || leadSt(l.status) === fs) && (!f.type || (l.facility_type || 'laundry') === f.type) && (!f.by || l.created_by === f.by)
       && (!f.draft || l.is_draft) && (!f.byName || this.names.get(l.created_by) === f.byName)
       && (!f.day || new Date(l.created_at).toLocaleDateString('en-CA') === f.day) && (!q || norm(`${l.name} ${l.owner_name || ''} ${l.phone || ''} ${l.district || ''}`).includes(q)));
   },
@@ -299,7 +300,7 @@ Pages.leads = {
     const dists = new Set(done.map(dKey).filter(Boolean));
     const lastD = dKey(done.find(l => dKey(l)) || {});
     const weekD = new Set(done.filter(l => Date.parse(l.created_at) >= weekAgo).map(dKey).filter(Boolean)).size;
-    const signed = done.filter(l => l.status === 'signed');
+    const signed = done.filter(leadClient);
     const kpis = [
       kpi({ ic: 'target', label: 'جميع المنشآت', value: fmtNum(done.length), foot: `${fmtNum(done.filter(l => Date.parse(l.created_at) >= today.getTime()).length)} اليوم · ${fmtNum(done.filter(l => Date.parse(l.created_at) >= weekAgo).length)} هذا الأسبوع`, tone: ['#e0f2fe', '#0369a1'] }),
       kpi({ ic: 'clock', label: 'مسودات ناقصة', value: fmtNum(drafts), foot: drafts ? `<button type="button" class="link-btn" id="kDrafts" style="padding:0;min-height:0">${f.draft ? 'اعرض الكل' : 'اعرضها وكمّلها'}</button>` : 'ما عندك شي ناقص', tone: drafts ? ['#fdf1dc', '#a35b00'] : ['#e6f6e6', '#1d7a3a'] }),
@@ -307,7 +308,8 @@ Pages.leads = {
       kpi({ ic: 'checkCircle', label: 'انضمت لاندريا', value: fmtNum(signed.length), foot: `${fmtNum(signed.filter(l => Date.parse(l.updated_at || l.created_at) >= monthStart).length)} هذا الشهر`, tone: ['#e6f6e6', '#1d7a3a'] }),
     ].join('');
 
-    const statusOpts = [['yes', 'مهتم'], ['no', 'غير مهتم']].map(([k, t]) => `<option value="${k}"${f.status === k ? ' selected' : ''}>${t}</option>`).join('');
+    const fsel = { yes: 'interested', no: 'rejected' }[f.status] || f.status;
+    const statusOpts = LEAD_FLOW.map(k => `<option value="${k}"${fsel === k ? ' selected' : ''}>${LEAD_STATUS[k][0]}</option>`).join('');
     const kindOpts = ['laundry', 'hotel', 'furnished_apartments', 'restaurant', 'hospital', 'salon', 'gym', 'other'].map(k => `<option value="${k}"${f.type === k ? ' selected' : ''}>${FACILITY_TYPES[k]}</option>`).join('');
     const byOpts = [...this.names].filter(([id]) => rows.some(l => l.created_by === id)).map(([id, n]) => `<option value="${id}"${f.by === id ? ' selected' : ''}>${esc(n)}</option>`).join('');
 
@@ -316,7 +318,7 @@ Pages.leads = {
       <td><span class="cell-name">${esc(l.name)}${l.filled_by_facility ? ' <span class="tag blue">عبّتها المنشأة</span>' : ''}${l.is_draft ? ' <span class="tag amber">مسودة</span>' : ''}</span><span class="sub-cell">${l.cr_number ? `س.ت <span dir="ltr">${esc(l.cr_number)}</span>` : esc(l.owner_name || '')}</span></td>
       <td data-label="الجوال">${telLink(l.phone)}</td>
       <td data-label="الحي">${esc(l.district || '—')}</td>
-      <td>${l.status === 'signed' ? leadBadge(l.status) : l.status === 'rejected' ? '<span class="badge off">غير مهتم</span>' : '<span class="badge done">مهتم</span>'}</td>
+      <td>${leadBadge(l.status)}${leadClient(l) ? ' <span class="tag green">عميل</span>' : ''}</td>
       <td data-label="النوع"><span class="tag gray">${esc(leadType(l))}</span>${(l.facility_type || 'laundry') === 'laundry' && LEAD_KIND[l.kind] ? `<span class="sub-cell">${esc(LEAD_KIND[l.kind])}</span>` : ''}</td>
       <td data-label="الطاقة" class="num">${l.machines != null ? `${l.machines} مغاسل` : '—'}${l.capacity_kg ? `<span class="sub-cell">${fmtNum(l.capacity_kg)} كجم/يوم</span>` : ''}</td>
       ${researcher ? `<td data-label="الباحث">${esc(this.names.get(l.created_by) || '—')}</td>` : ''}
@@ -360,7 +362,7 @@ Pages.leads = {
     $('#lMore', this.el)?.addEventListener('click', () => { f.limit += 100; this.draw(); });
     $('#lCsv', this.el)?.addEventListener('click', () => downloadCSV(`landria-leads-${todayStr()}.csv`,
       ['المغسلة', 'السجل التجاري', 'اسم السجل', 'الرقم الضريبي', 'المدير المفوض', 'جوال المدير', 'إيميل المدير', 'المسؤول', 'المسمى', 'جوال المسؤول', 'إيميل المسؤول', 'الحي', 'الشارع', 'رقم المبنى', 'الرمز البريدي', 'الرقم الإضافي', 'النوع', 'الحالة', 'الماكينات', 'الطاقة كجم/يوم', 'العمال', 'تخدم فنادق', 'توصيل', 'ترخيص', 'مستوى الأسعار', 'التقييم', 'المتابعة', 'الباحث', 'تاريخ الرصد', 'ملاحظات'],
-      all.map(l => [l.name, l.cr_number, l.cr_name, l.vat_number, l.manager_name, l.manager_phone, l.manager_email, l.contact_name, l.contact_title, l.contact_phone, l.contact_email, l.district, l.street, l.building_no, l.postal_code, l.additional_no, LEAD_KIND[l.kind], LEAD_STATUS[l.status][0], l.machines, l.capacity_kg, l.employees,
+      all.map(l => [l.name, l.cr_number, l.cr_name, l.vat_number, l.manager_name, l.manager_phone, l.manager_email, l.contact_name, l.contact_title, l.contact_phone, l.contact_email, l.district, l.street, l.building_no, l.postal_code, l.additional_no, LEAD_KIND[l.kind], leadLabel(l.status), l.machines, l.capacity_kg, l.employees,
         l.serves_hotels ? 'نعم' : 'لا', l.has_delivery ? 'نعم' : 'لا', l.has_license ? 'نعم' : 'لا', PRICE_LEVEL[l.price_level] || '', l.rating || '', l.next_followup || '',
         this.names.get(l.created_by) || '', fmtFull(Date.parse(l.created_at)), l.notes])));
     $$('[data-id]', this.el).forEach(b => { b.onclick = () => openLead(Number(b.dataset.id)); });
@@ -475,12 +477,12 @@ async function openLead(id) {
       ${has('research') && !l.is_draft && l.status !== 'rejected' && !l.details?.account_id ? `<button type="button" class="btn btn-primary btn-sm" id="btnConvert">${icon('checkCircle')}حوّل لعميل في لاندريا</button>` : ''}
       ${l.details?.account_username ? `<span class="tag green">${icon('checkCircle')}صار عميل: <span dir="ltr">@${esc(l.details.account_username)}</span></span>` : ''}</div>
 
-    ${l.status === 'rejected' ? `<div class="dv-sec"><h4>${icon('clipboard')}تسجيل زيارة أو متابعة</h4>
-      <p class="field-hint" style="margin:-4px 0 10px">المنشأة كانت غير مهتمة. لو رجعت تابعت معها وصارت مهتمة، سجّل المتابعة هنا.</p>
+    ${!leadClient(l) ? `<div class="dv-sec"><h4>${icon('clipboard')}تسجيل زيارة أو متابعة</h4>
+      <p class="field-hint" style="margin:-4px 0 10px">سجّل وش صار مع المنشأة، وحدّث حالتها: مهتم، متابعة، أو غير مهتم.</p>
       <form class="log-form" id="formLog" novalidate>
         <div class="row">
           <label class="field"><span>النوع</span><select name="kind" class="input"><option value="visit">زيارة ميدانية</option><option value="call">اتصال</option><option value="note">ملاحظة</option></select></label>
-          <label class="field"><span>الحالة بعد هذي المتابعة</span><select name="status" class="input"><option value="interested">مهتم</option><option value="rejected">غير مهتم</option></select></label>
+          <label class="field"><span>الحالة بعد هذي المتابعة</span><select name="status" class="input">${LEAD_FLOW.map(k => `<option value="${k}"${leadSt(l.status) === k ? ' selected' : ''}>${LEAD_STATUS[k][0]}</option>`).join('')}</select></label>
         </div>
         <div class="row">
           <label class="field"><span>موعد المتابعة القادمة <span class="field-hint">اختياري</span></span><input name="followup" type="date" class="input" dir="ltr" value="${l.next_followup || ''}"></label>
@@ -498,13 +500,13 @@ async function openLead(id) {
   $('#btnEditLead').onclick = () => { $('#dlgView').close(); openLeadForm(l); };
   $('#btnConvert')?.addEventListener('click', () => convertLead(l));
   const form = $('#formLog');
-  if (!form) return;   // تسجيل المتابعة بس للمنشأة غير المهتمة
+  if (!form) return;   // المنشأة اللي صارت عميل ما تحتاج متابعة هنا
   form.onsubmit = async e => {
     e.preventDefault();
     const err = $('.form-error', form);
     const note = form.note.value.trim();
     const status = form.status.value;
-    if (!note && status === l.status && form.followup.value === (l.next_followup || '')) { err.textContent = 'اكتب وش صار، أو غيّر الحالة أو موعد المتابعة'; err.hidden = false; return; }
+    if (!note && status === leadSt(l.status) && form.followup.value === (l.next_followup || '')) { err.textContent = 'اكتب وش صار، أو غيّر الحالة أو موعد المتابعة'; err.hidden = false; return; }
     await busy(e.submitter, async () => {
       try {
         await rpc(db, 'lead_log', { p_lead: id, p_kind: form.kind.value, p_note: note || null, p_status: status, p_followup: form.followup.value || null });
@@ -860,9 +862,10 @@ function buildLeadForm(host) {
           <div class="card-body">
             <div class="seg" role="radiogroup" aria-label="الحالة">
               <label class="seg-opt"><input type="radio" name="interest" value="yes" checked><span>مهتم</span></label>
+              <label class="seg-opt" id="ldFollowOpt"><input type="radio" name="interest" value="follow"><span>متابعة</span></label>
               <label class="seg-opt"><input type="radio" name="interest" value="no"><span>غير مهتم</span></label>
             </div>
-            <p class="field-hint" id="ldNiHint" style="margin:10px 0 0" hidden>غير مهتم: يكفي اسم العلامة التجارية واسم السجل التجاري، والباقي اختياري.</p>
+            <p class="field-hint" id="ldNiHint" style="margin:10px 0 0" hidden>يكفي اسم العلامة التجارية واسم السجل التجاري، والباقي اختياري.</p>
           </div>
         </section>
 
@@ -972,7 +975,7 @@ function buildLeadForm(host) {
   starSpans.push($('#ldMapWrap').closest('.field').firstElementChild);
   starSpans.forEach(sp => { sp.dataset.with = sp.innerHTML; sp.dataset.without = sp.innerHTML.replace(' *', ''); });
   form._sync = () => {
-    const ni = form.querySelector('input[name="interest"]:checked').value === 'no';
+    const ni = form.querySelector('input[name="interest"]:checked').value !== 'yes';   // متابعة أو غير مهتم: البيانات المطلوبة أقل
     $('#ldNiHint').hidden = !ni;
     starSpans.forEach(sp => { sp.innerHTML = ni ? sp.dataset.without : sp.dataset.with; });
     const fsets = fcards[2].querySelectorAll('fieldset');
@@ -1047,7 +1050,7 @@ function buildLeadForm(host) {
   const visCards = () => $$('.fac-card', form).filter(c => !c.hidden);
   // الخانات الإجبارية في الخطوة (حسب الحالة الحالية): [] = الخطوة اختيارية
   const reqItems = c => {
-    const ni = form.querySelector('input[name="interest"]:checked')?.value === 'no';
+    const ni = form.querySelector('input[name="interest"]:checked')?.value !== 'yes';
     const items = [];
     for (const fld of c.querySelectorAll('.field')) {
       if (fld.closest('[hidden]')) continue;
@@ -1274,7 +1277,7 @@ async function setupLeadForm(host, lead, invitation = null) {
     f.brand_name.value = lead.name || '';
     for (const k of ['cr_name', 'cr_number', 'vat_number', 'manager_name', 'manager_phone', 'manager_email', 'contact_name', 'contact_title', 'contact_phone', 'contact_email',
       'hours', 'machines', 'capacity_kg', 'employees', 'district', 'street', 'building_no', 'postal_code', 'additional_no']) f[k].value = lead[k] ?? '';
-    form.querySelector(`input[name="interest"][value="${lead.status === 'rejected' ? 'no' : 'yes'}"]`).checked = true;
+    form.querySelector(`input[name="interest"][value="${{ interested: 'yes', follow_up: 'follow', rejected: 'no' }[leadSt(lead.status)]}"]`).checked = true;
     form.querySelector(`input[name="ftype"][value="${lead.facility_type || 'laundry'}"]`).checked = true;
     f.ftype_other.value = lead.facility_type_other || '';
     const hasM = ['manager_name', 'manager_phone', 'manager_email'].some(k => lead[k]), hasC = ['contact_name', 'contact_phone', 'contact_email', 'contact_title'].some(k => lead[k]);
@@ -1306,6 +1309,7 @@ async function setupLeadForm(host, lead, invitation = null) {
     const chosen = form.querySelector(`input[name="ftype"][value="${invitation.facility_type}"]`);
     // النوع اللي اختاره الموظف يطلع محدد، والمنشأة تقدر تغيّره لو غلط
     if (chosen) chosen.checked = true;
+    $('#ldFollowOpt')?.remove();   // المنشأة نفسها: مهتم أو غير مهتم بس
     form.querySelector('.ld-info')?.remove();
     $('#ldFilesCard')?.setAttribute('hidden', '');
     $('#ldDraft')?.setAttribute('hidden', '');
@@ -1329,7 +1333,7 @@ async function setupLeadForm(host, lead, invitation = null) {
     e.preventDefault();
     const draft = e.submitter?.id === 'ldDraft';
     const err = $('#ldErr');
-    const ni = form.querySelector('input[name="interest"]:checked').value === 'no';
+    const ni = form.querySelector('input[name="interest"]:checked').value !== 'yes';   // متابعة أو غير مهتم: البيانات المطلوبة أقل
     const val = k => f[k].value.trim();
     const dig = k => normDigits(f[k].value).replace(/\s+/g, '');
     const num = k => { const v = dig(k); return v === '' ? null : /^\d+$/.test(v) ? Number(v) : NaN; };
@@ -1407,7 +1411,7 @@ async function setupLeadForm(host, lead, invitation = null) {
       serves_hotels: f.serves_hotels.checked, has_delivery: f.has_delivery.checked, has_license: f.has_license.checked,
       hours: val('hours') || null, price_level: form.querySelector('input[name="price_level"]:checked').value || null,
       rating: Number(f.rating.value) || null,
-      status: ni ? 'rejected' : (old && old.status !== 'rejected' ? old.status : 'interested'),
+      status: { yes: 'interested', follow: 'follow_up', no: 'rejected' }[form.querySelector('input[name="interest"]:checked').value],
       district: dd.district || null, street: dd.street || null, building_no: dd.b || null, postal_code: dd.pc || null, additional_no: dd.add || null,
       lat: p ? p.lat : null, lng: p ? p.lng : null,
       address: dd.district || dd.street ? `${dd.street ? dd.street + '، ' : ''}${dist}${dist ? '، ' : ''}الرياض${dd.pc ? ' ' + dd.pc : ''}${dd.b ? ' · مبنى ' + dd.b : ''}` : null,
@@ -1425,7 +1429,7 @@ async function setupLeadForm(host, lead, invitation = null) {
     }
     if (invitation) {
       if (draft) return;
-      row.interest = ni ? 'no' : 'yes';
+      row.interest = row.status === 'rejected' ? 'no' : 'yes';
       await busy(e.submitter, async () => {
         try {
           await rpc(db, 'submit_lead_invitation', { p_token_hash: invitation.token_hash, p_lead: row });
@@ -1445,7 +1449,7 @@ async function setupLeadForm(host, lead, invitation = null) {
     const job = {
       editId, row, draft, removed: [...ldRemoved],
       event: !editId || (!draft && wasDraft) ? { kind: 'visit', note: draft ? 'بدأ التسجيل (مسودة)' : 'رصد أولي' }
-        : old && old.status !== row.status ? { kind: 'status' } : null,
+        : old && leadSt(old.status) !== row.status ? { kind: 'status' } : null,
     };
     const toOutbox = async () => {
       try {
@@ -1470,14 +1474,14 @@ async function setupLeadForm(host, lead, invitation = null) {
           if (chk && (chk.match === 'cr' || chk.match === 'vat')) {
             const what = chk.match === 'cr' ? 'السجل التجاري' : 'الرقم الضريبي';
             const msg = chk.where === 'registered' ? `${what} هذا مسجّل فعلًا في لاندريا باسم «${chk.name}».`
-              : `${what} هذا مسجّل قبل: «${chk.name}» (${LEAD_STATUS[chk.status]?.[0] || ''}) سجّلها ${chk.by}.`;
+              : `${what} هذا مسجّل قبل: «${chk.name}» (${leadLabel(chk.status)}) سجّلها ${chk.by}.`;
             showFieldErrors(form, [{ name: chk.match === 'cr' ? 'cr_number' : 'vat_number', msg }], err);
             form._markErrors();
             return;
           }
           if (chk && !form.dataset.dupAck) {
             const w = $('#ldDup');
-            w.innerHTML = `${icon('bell')} فيه منشأة مسجلة بنفس ${chk.match === 'phone' ? 'الجوال' : 'الموقع'}: <b>${esc(chk.name)}</b> (${esc(LEAD_STATUS[chk.status]?.[0] || '')}) سجّلها ${esc(chk.by)}. إذا هي منشأة ثانية اضغط «إرسال المنشأة» مرة ثانية.`;
+            w.innerHTML = `${icon('bell')} فيه منشأة مسجلة بنفس ${chk.match === 'phone' ? 'الجوال' : 'الموقع'}: <b>${esc(chk.name)}</b> (${esc(leadLabel(chk.status))}) سجّلها ${esc(chk.by)}. إذا هي منشأة ثانية اضغط «إرسال المنشأة» مرة ثانية.`;
             w.hidden = false;
             form.dataset.dupAck = '1';
             w.scrollIntoView({ block: 'center', behavior: 'smooth' });
