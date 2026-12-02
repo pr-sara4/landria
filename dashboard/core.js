@@ -134,14 +134,14 @@ function goTo(go) {
   if (go.p) Object.assign(P, go.p);
   if (location.hash === '#' + go.page) P.show?.($('#page-' + go.page)); else location.hash = '#' + go.page;
 }
-function kpi({ ic, label, value, unit, delta, foot, footTone, go }) {
+function kpi({ ic, label, value, unit, delta, foot, footTone, go, trend }) {
   const ok = canGo(go);
   const tag = ok ? 'a' : 'div';
   const attrs = ok ? ` href="#${go.page}" data-kgo="${esc(JSON.stringify({ page: go.page, f: go.f || null, p: go.p || null }))}" title="اضغط للتفاصيل"` : '';
   return `<${tag} class="kpi${ok ? ' kpi-go' : ''}"${attrs}>
     <div class="kpi-top">${icon(ic)}<span>${esc(label)}</span>${ok ? `<span class="kpi-arrow">${icon('chevron')}</span>` : ''}</div>
     <b class="kpi-val">${value}${unit ? `<small>${esc(unit)}</small>` : ''}</b>
-    <div class="kpi-foot">${delta || ''}${foot ? `<span class="${footTone ? 'f-' + footTone : ''}">${foot}</span>` : ''}</div></${tag}>`;
+    <div class="kpi-foot">${delta || ''}${foot ? `<span class="${footTone ? 'f-' + footTone : ''}">${foot}</span>` : ''}</div>${trend ? `<div class="kpi-trend">${spark(trend)}</div>` : ''}</${tag}>`;
 }
 // الضغط على بطاقة: نجهّز فلتر الصفحة قبل ما نروح لها
 document.addEventListener('click', e => {
