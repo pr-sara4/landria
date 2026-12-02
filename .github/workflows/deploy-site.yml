@@ -82,11 +82,6 @@ jobs:
           upload "$ROOT/researcher" site/researcher/*
           upload "$ROOT/researcher" site/researcher/.htaccess
           upload "$ROOT/shared" $(find site/shared -maxdepth 1 -type f | sort)
-          # مرة وحدة: نشيل بوابتي المنشآت والمغاسل اللي انرفعت بالغلط (الموقع للباحث بس، والبوابات لها روابط خاصة)
-          for d in facility laundry; do
-            res=$("${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=fileop&op=unlink&sourcefiles=${ROOT}/${d}" || true)
-            echo "حذف ${d}: $(echo "$res" | jq -c '.cpanelresult.data // .cpanelresult.error // .' 2>/dev/null)"
-          done
           # شعار الهوية والأيقونات
           "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=${ROOT}/shared&name=brand" > /dev/null || true
           upload "$ROOT/shared/brand" site/shared/brand/*
