@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "لاندريا للمنشآت",
+    "slug": "landria-customer",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.lundria.customer" },
+    "android": { "package": "com.lundria.customer", "adaptiveIcon": { "backgroundColor": "#1162B4" } },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      ["expo-localization", { "locales": ["ar"], "defaultLocale": "ar", "forcesRTL": true }]
+    ],
+    "scheme": "landria-customer",
+    "experiments": { "typedRoutes": true }
+  }
+}
