@@ -64,7 +64,7 @@ const S = {
   showPassword: { ar: 'إظهار كلمة المرور', en: 'Show password', ur: 'پاس ورڈ دکھائیں' },
   hidePassword: { ar: 'إخفاء كلمة المرور', en: 'Hide password', ur: 'پاس ورڈ چھپائیں' },
   badUsername: { ar: 'اسم المستخدم حروف إنجليزية صغيرة وأرقام', en: 'Username is lowercase English letters and numbers', ur: 'یوزر نیم چھوٹے انگریزی حروف اور نمبر ہوتا ہے' },
-  onlyDrivers: { ar: 'هذا التطبيق للمناديب بس. المغاسل والفنادق يدخلون من الموقع.', en: 'This app is for drivers only. Laundries and hotels use the website.', ur: 'یہ ایپ صرف ڈرائیوروں کے لیے ہے۔ لانڈری اور ہوٹل ویب سائٹ استعمال کریں۔' },
+  onlyDrivers: { ar: 'هذا التطبيق للمناديب بس. العملاء يطلبون من تطبيق لاندريا.', en: 'This app is for drivers only. Laundries and hotels use the website.', ur: 'یہ ایپ صرف ڈرائیوروں کے لیے ہے۔ صارفین لاندریا ایپ استعمال کریں۔' },
   suspended: { ar: 'حسابك موقوف. تواصل مع المغسلة.', en: 'Your account is suspended. Contact your laundry.', ur: 'آپ کا اکاؤنٹ معطل ہے۔ لانڈری سے رابطہ کریں۔' },
 
   // الرئيسية
@@ -158,9 +158,9 @@ const S = {
   t_requested: { ar: 'وقت الطلب', en: 'Requested', ur: 'آرڈر کا وقت' },
   t_window: { ar: 'وقت الاستلام المفضل', en: 'Preferred pickup', ur: 'پسندیدہ پک اپ' },
   t_pickupAccepted: { ar: 'قبول الاستلام', en: 'Pickup accepted', ur: 'پک اپ قبول' },
-  t_collected: { ar: 'الاستلام من الفندق', en: 'Picked up from hotel', ur: 'ہوٹل سے وصول' },
+  t_collected: { ar: 'استلام الطلب من العميل', en: 'Picked up from customer', ur: 'صارف سے وصول' },
   t_returnAccepted: { ar: 'قبول التوصيل', en: 'Delivery accepted', ur: 'ڈیلیوری قبول' },
-  t_delivered: { ar: 'التسليم للفندق', en: 'Delivered to hotel', ur: 'ہوٹل کو حوالے' },
+  t_delivered: { ar: 'تسليم الطلب للعميل', en: 'Delivered to customer', ur: 'صارف کو حوالے' },
   today: { ar: 'اليوم', en: 'Today', ur: 'آج' },
   am: { ar: 'ص', en: 'AM', ur: 'صبح' },
   pm: { ar: 'م', en: 'PM', ur: 'شام' },

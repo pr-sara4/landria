@@ -96,7 +96,7 @@ function entityPage(kind) {
       const statusOpts = ['نشطة', 'بياناتها ناقصة', 'موقوفة'].map(s => `<option value="${s}"${state.status === s ? ' selected' : ''}>${s}</option>`).join('');
       const head = isL
         ? selHead + '<th>المغسلة</th><th>الحالة</th><th>الفروع</th><th>المناديب</th><th>الطلبات</th><th>القطع</th><th>متوسط الزمن</th><th>آخر طلب</th><th>التسجيل</th><th></th>'
-        : selHead + '<th>المنشأة</th><th>النوع</th><th>الحالة</th><th>الفروع</th><th>الطلبات</th><th>المستعجلة</th><th>القطع</th><th>آخر طلب</th><th>التسجيل</th><th></th>';
+        : selHead + '<th>العميل / المنشأة</th><th>النوع</th><th>الحالة</th><th>الفروع</th><th>الطلبات</th><th>المستعجلة</th><th>القطع</th><th>آخر طلب</th><th>التسجيل</th><th></th>';
       const body = rows.map(r => {
         const common = `<td data-label="الطلبات" class="num">${fmtNum(nz(r.st.orders))}${nz(r.st.active) ? `<span class="sub-cell">${r.st.active} جارية</span>` : ''}</td>`;
         const last = `<td data-label="آخر طلب" class="h-date">${r.st.last_order ? ago(Date.parse(r.st.last_order)) : '—'}</td>`;
@@ -249,7 +249,7 @@ Pages.orders = {
   icon: 'cart',
   group: 'التشغيل',
   title: () => 'الطلبات',
-  sub: () => 'كل طلبات المنشآت عبر لاندريا',
+  sub: () => 'كل طلبات الأفراد والمنشآت عبر لاندريا',
   allowed: () => has('orders'),
   f: { q: '', status: '', laundry: '', lname: '', day: '', urgent: false, days: 30, limit: 50 },
   rows: [],
@@ -264,7 +264,7 @@ Pages.orders = {
   async refresh() { await this.load(); this.draw(); },
   async load() {
     const [o, l, st] = await Promise.all([
-      db.from('orders').select('*').eq('source', 'hotel').order('id', { ascending: false }).limit(1500),
+      db.from('orders').select('*').in('source', ['hotel', 'customer']).order('id', { ascending: false }).limit(1500),
       db.from('profiles').select('id,name').eq('role', 'admin').limit(2000),
       db.from('app_settings').select('urgent_hours').eq('id', 1).maybeSingle(),
     ]);
@@ -298,7 +298,7 @@ Pages.orders = {
       + STATUS_ORDER.map(s => `<option value="${s}"${f.status === s ? ' selected' : ''}>${ORDER_STATUS[s][0]}</option>`).join('');
     const body = shown.map(o => `<tr>
       <td class="h-id">#${o.id}${o.urgent ? ` <span class="chip urgent">${icon('bolt')}مستعجل</span>` : ''}</td>
-      <td><span class="cell-name">${esc(o.customer)}</span><span class="sub-cell">${esc(o.branchName)}</span></td>
+      <td><span class="cell-name">${esc(o.customer)}</span><span class="sub-cell">${esc(o.branchName || (o.customerType === 'individual' ? 'عميل أفراد' : ''))}</span></td>
       <td data-label="المغسلة">${esc(this.laundries.get(o.laundryId) || '—')}</td>
       <td>${statusBadge(o.status)}</td>
       <td data-label="القطع" class="num">${o.items}</td>
@@ -316,7 +316,7 @@ Pages.orders = {
         ${f.day || f.lname ? `<div class="q-bar">الطلبات المعروضة: ${[f.lname ? `مغسلة «${esc(f.lname)}»` : '', f.day ? `يوم ${esc(fmtDay(f.day))}` : ''].filter(Boolean).join(' · ')}
           <button type="button" class="link-btn" id="oClearX">${icon('x')}مسح الفلتر</button></div>` : ''}
         <div class="toolbar">
-          <div class="search-box">${icon('search')}<input class="input" id="oQ" type="search" placeholder="رقم الطلب أو اسم المنشأة أو الفرع" value="${esc(f.q)}"></div>
+          <div class="search-box">${icon('search')}<input class="input" id="oQ" type="search" placeholder="رقم الطلب أو اسم العميل أو المنشأة" value="${esc(f.q)}"></div>
           <select class="input" id="oStatus"><option value="">كل الحالات</option>${statusOpts}</select>
           <select class="input" id="oLaundry"><option value="">كل المغاسل</option>${laundryOpts}</select>
           <select class="input" id="oDays">${[['month', 'هذا الشهر'], [7, 'آخر 7 أيام'], [30, 'آخر 30 يوم'], [90, 'آخر 90 يوم'], [0, 'كل الفترات']].map(([d, t]) => `<option value="${d}"${f.days === d ? ' selected' : ''}>${t}</option>`).join('')}</select>
@@ -324,7 +324,7 @@ Pages.orders = {
           <span class="grow"></span>
           <button type="button" class="btn btn-light btn-sm" id="oCsv">${icon('download')}تصدير CSV</button>
         </div>
-        ${shown.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>الطلب</th><th>المنشأة</th><th>المغسلة</th><th>الحالة</th><th>القطع</th><th>المبلغ</th><th>تاريخ الطلب</th><th></th></tr></thead><tbody>${body}</tbody></table></div>
+        ${shown.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>الطلب</th><th>العميل / المنشأة</th><th>المغسلة</th><th>الحالة</th><th>القطع</th><th>المبلغ</th><th>تاريخ الطلب</th><th></th></tr></thead><tbody>${body}</tbody></table></div>
           <div class="pager"><span>عرض ${shown.length} من ${all.length}</span>${all.length > shown.length ? '<button type="button" class="btn btn-light btn-sm" id="oMore">عرض المزيد</button>' : ''}</div>`
           : emptyHTML('cart', 'ما فيه طلبات', 'غيّر الفلتر أو الفترة')}
       </div></section></div>`;
@@ -338,7 +338,7 @@ Pages.orders = {
     $('#oUrgent', this.el).onchange = e => { f.urgent = e.target.checked; f.limit = 50; this.draw(); };
     $('#oMore', this.el)?.addEventListener('click', () => { f.limit += 100; this.draw(); });
     $('#oCsv', this.el).onclick = () => downloadCSV(`landria-orders-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['رقم الطلب', 'المنشأة', 'الفرع', 'المغسلة', 'الحالة', 'مستعجل', 'القطع', 'المبلغ', 'تاريخ الطلب', 'تاريخ التسليم'],
+      ['رقم الطلب', 'العميل / المنشأة', 'الفرع', 'المغسلة', 'الحالة', 'مستعجل', 'القطع', 'المبلغ', 'تاريخ الطلب', 'تاريخ التسليم'],
       all.map(o => [o.id, o.customer, o.branchName, this.laundries.get(o.laundryId) || '', ORDER_STATUS[o.status][0], o.urgent ? 'نعم' : 'لا', o.items, o.amount ?? '', fmtFull(o.requestedAt), o.deliveredAt ? fmtFull(o.deliveredAt) : '']));
     $$('[data-id]', this.el).forEach(b => { b.onclick = () => this.open(Number(b.dataset.id)); });
   },
@@ -346,15 +346,15 @@ Pages.orders = {
     const o = this.rows.find(x => x.id === id);
     if (!o) return;
     const steps = [
-      ['تم الطلب', o.requestedAt], ['قبل المندوب الطلب', o.pickupAcceptedAt], ['استلم الغسيل من المنشأة', o.collectedAt],
+      ['تم الطلب', o.requestedAt], ['قبل المندوب الطلب', o.pickupAcceptedAt], ['استلم الغسيل من العميل / المنشأة', o.collectedAt],
       ['تعيين مندوب التوصيل', o.returnAcceptedAt], ['تم التسليم', o.deliveredAt], ['أُلغي', o.cancelledAt],
     ].filter(s => s[1]);
     openView(`
       <div class="dv-head"><div><h2>طلب #${o.id} ${o.urgent ? `<span class="chip urgent">${icon('bolt')}مستعجل</span>` : ''}</h2>${statusBadge(o.status)}</div>
         <button type="button" class="btn btn-light btn-sm" data-close>إغلاق</button></div>
       <dl class="dv-grid">
-        ${dvRow('المنشأة', `${esc(o.customer)} <span class="tag gray">${esc(typeLabel(o.customerType))}</span>`)}
-        ${dvRow('الفرع', esc(o.branchName))}
+        ${dvRow('العميل / المنشأة', `${esc(o.customer)} <span class="tag gray">${o.customerType === 'individual' ? 'فرد' : esc(typeLabel(o.customerType))}</span>`)}
+        ${o.branchName ? dvRow('الفرع', esc(o.branchName)) : ''}
         ${dvRow('العنوان', esc(o.address))}
         ${dvRow('جوال التواصل', telLink(o.phone))}
         ${dvRow('المغسلة', esc(this.laundries.get(o.laundryId) || 'غير موزع') + (o.rejectedCount ? ` <span class="tag gray">رفضته ${fmtNum(o.rejectedCount)} ${o.rejectedCount === 1 ? 'مغسلة' : 'مغاسل'} قبلها</span>` : ''))}
@@ -368,7 +368,7 @@ Pages.orders = {
       ${o.lines?.length ? `<div class="dv-sec"><h4>${icon('layers')}الأصناف (${piecesText(o.items)})</h4>
         <div class="table-wrap"><table class="table"><thead><tr><th>الصنف</th><th>العدد</th><th>سعر القطعة</th></tr></thead>
         <tbody>${o.lines.map(l => `<tr><td>${esc(l.name)}</td><td class="num">${l.qty}</td><td class="num">${l.price == null ? '—' : fmtMoney(l.price)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
-      ${o.notes ? `<div class="dv-sec"><h4>${icon('edit')}ملاحظات المنشأة</h4><p style="margin:0">${esc(o.notes)}</p></div>` : ''}
+      ${o.notes ? `<div class="dv-sec"><h4>${icon('edit')}ملاحظات العميل</h4><p style="margin:0">${esc(o.notes)}</p></div>` : ''}
       <div class="dv-sec"><h4>${icon('clock')}مراحل الطلب</h4>
         <ul class="timeline">${steps.map(([t, ts]) => `<li>${esc(t)}<small>${fmtFull(ts)}</small></li>`).join('')}</ul></div>`);
     this.loadOrderIssues(o.id);

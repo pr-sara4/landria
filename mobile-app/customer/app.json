@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "لاندريا للمنشآت",
+    "name": "لاندريا",
     "slug": "landria-customer",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -30,6 +30,12 @@
               "ar"
             ]
           }
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "نحتاج موقعك لتحديد عنوان استلام الملابس من المنزل."
         }
       ]
     ],

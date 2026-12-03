@@ -5,7 +5,6 @@ import { AppState, Platform } from 'react-native';
 const SUPABASE_URL = 'https://zktdfjklyemsddarjsxl.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Qm8KGWjqlQvph8yh_-w7JQ_0ZeGEZY6';
 
-export const EMAIL_DOMAIN = 'laundria.local';
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
     storage: localStorage,
@@ -25,12 +24,15 @@ if (Platform.OS !== 'web') {
 
 export function errorMessage(error: unknown): string {
   const message = String((error as { message?: string })?.message ?? error ?? '');
-  if (/Invalid login credentials/i.test(message)) return 'اسم المستخدم أو كلمة المرور غير صحيحة.';
+  if (/Invalid login credentials/i.test(message)) return 'بيانات الدخول غير صحيحة.';
   if (/Failed to fetch|Network request failed/i.test(message)) return 'تعذر الاتصال بالإنترنت. حاول مرة ثانية.';
-  if (/PROFILE_INCOMPLETE/i.test(message)) return 'كمّلوا بيانات المنشأة والفروع من بوابة المنشأة أولًا.';
-  if (/NO_LAUNDRY/i.test(message)) return 'ما فيه مغسلة متاحة تخدم موقع الفرع حاليًا.';
-  if (/BAD_BRANCH/i.test(message)) return 'الفرع المحدد غير متاح.';
-  if (/NOT_ALLOWED/i.test(message)) return 'ما عندك صلاحية لتنفيذ هذا الإجراء.';
+  if (/ORDERS_CLOSED/i.test(message)) return 'استقبال الطلبات متوقف حاليًا. جرّب مرة ثانية لاحقًا.';
+  if (/BAD_PICKUP_WINDOW/i.test(message)) return 'اختر فترة استلام صحيحة.';
+  if (/BAD_ADDRESS/i.test(message)) return 'حدد عنوانًا صحيحًا وموقعه على الخريطة.';
+  if (/NO_LAUNDRY/i.test(message)) return 'عذرًا، ما فيه مغسلة تخدم موقعك حاليًا.';
+  if (/BAD_LINES/i.test(message)) return 'حدد كمية لقطعة واحدة على الأقل.';
+  if (/CANNOT_CANCEL/i.test(message)) return 'ما عاد تقدر تلغي الطلب بعد استلام المندوب له.';
+  if (/NOT_ALLOWED/i.test(message)) return 'الحساب غير نشط أو ما عندك صلاحية.';
   return message || 'صار خطأ غير متوقع.';
 }
 
