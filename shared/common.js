@@ -285,7 +285,7 @@ const ROLE_NAMES = { admin: 'مغسلة', hotel: 'منشأة', driver: 'مندو
 const ROLE_HOME = {
   admin: { app: 'admin', url: '../laundry/index.html' },
   hotel: { app: 'hotel', url: '../facility/index.html' },
-  staff: { app: 'staff', url: '../dashboard/index.html' },
+  staff: { app: 'staff', url: '../researcher/index.html' },
 };
 // ينقل الجلسة لصفحة الدور الصحيح ويحوّل عليها. يرجع false لو ما فيه صفحة (مثل المندوب)
 async function sendToRoleHome(db, role) {
