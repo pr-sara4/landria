@@ -578,12 +578,11 @@ function convertLead(l) {
         await callFunction(db, { action: 'lead_convert', id: l.id, username, password });
         await Pages.leads.load();
         if (current === 'leads') Pages.leads.draw();
-        const url = l.facility_type === 'laundry' ? 'laundry/index.html' : 'facility/index.html';
+        const link = window.LAUNDRIA_CONFIG.portals[l.facility_type === 'laundry' ? 'laundry' : 'facility'];
         $('#viewBody').innerHTML = `
           <div class="dlg-head"><h2>صارت «${esc(l.name)}» عميل في لاندريا ✓</h2><p>أعطوهم بيانات الدخول. أول ما يدخلون يطلب منهم يغيّرون كلمة المرور.</p></div>
           <dl class="dv-grid" style="margin-top:14px">${dvRow('اسم المستخدم', `<b dir="ltr">${esc(username)}</b>`)}${dvRow('كلمة المرور', `<b dir="ltr">${esc(password)}</b>`)}</dl>
           <div class="dv-actions"><button type="button" class="btn btn-primary" id="cvCopy">${icon('copy')}نسخ البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`;
-        const link = new URL(`../${url}`, location.href).href;
         $('#cvCopy').onclick = () => copyText(`لاندريا — ${l.name}\nاسم المستخدم: ${username}\nكلمة المرور المؤقتة: ${password}\n(تتغيّر أول ما تدخلون)\n${link}`).then(() => toast('تم النسخ ✓'));
       } catch (ex) {
         if (errCode(ex) === 'USERNAME_TAKEN') showFieldErrors(form, [{ name: 'username', msg: ERRORS.USERNAME_TAKEN }], err);

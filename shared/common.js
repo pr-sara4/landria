@@ -283,19 +283,22 @@ const EMAIL_DOMAIN = 'laundria.local';
 const ROLE_NAMES = { admin: 'مغسلة', hotel: 'منشأة', driver: 'مندوب', staff: 'فريق لاندريا' };
 // صفحة كل نوع حساب (مجلدات متجاورة) ومفتاح جلسته
 const ROLE_HOME = {
-  admin: { app: 'admin', url: '../laundry/index.html' },
-  hotel: { app: 'hotel', url: '../facility/index.html' },
-  staff: { app: 'staff', url: '../researcher/index.html' },
+  admin: { app: 'admin', url: window.LAUNDRIA_CONFIG.portals.laundry },
+  hotel: { app: 'hotel', url: window.LAUNDRIA_CONFIG.portals.facility },
+  staff: { app: 'staff', url: window.LAUNDRIA_CONFIG.portals.staff },
 };
 // ينقل الجلسة لصفحة الدور الصحيح ويحوّل عليها. يرجع false لو ما فيه صفحة (مثل المندوب)
 async function sendToRoleHome(db, role) {
   const dest = ROLE_HOME[role];
   if (!dest) return false;
-  try {
-    const { data: { session } } = await db.auth.getSession();
-    if (!session) return false;
-    localStorage.setItem(`laundria-${dest.app}`, JSON.stringify(session));
-  } catch { return false; }
+  // الجلسة ما تنتقل بين دومينين: لو الصفحة على دومين ثاني يسجّل دخوله هناك
+  if (new URL(dest.url, location.href).origin === location.origin) {
+    try {
+      const { data: { session } } = await db.auth.getSession();
+      if (!session) return false;
+      localStorage.setItem(`laundria-${dest.app}`, JSON.stringify(session));
+    } catch { return false; }
+  }
   await db.auth.signOut({ scope: 'local' });
   location.href = dest.url;
   return true;
