@@ -5,5 +5,11 @@ window.LAUNDRIA_CONFIG = {
   key: 'sb_publishable_Qm8KGWjqlQvph8yh_-w7JQ_0ZeGEZY6',
   // روابط التسجيل اللي ترسلها لوحة الإدارة للمغاسل والمنشآت (روابط خاصة، تنحط لما تجهز).
   // فاضي = زر «رابط التسجيل» ما يطلع. صفحة التسجيل تفتح على طول لو الرابط فيه ?signup
-  signupLinks: { laundry: '', facility: '' },
+  signupLinks: { laundry: 'https://partner.lundria.com/laundry/?signup', facility: 'https://business.lundria.com/facility/?signup' },
+  // عنوان كل بوابة (كل واحدة على دومينها)
+  portals: {
+    laundry: 'https://partner.lundria.com/laundry/',
+    facility: 'https://business.lundria.com/facility/',
+    staff: 'https://survey.lundria.com/researcher/',
+  },
 };
