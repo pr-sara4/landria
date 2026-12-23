@@ -5,7 +5,7 @@
 #   CPANEL_HOST   اسم سيرفر هوستقيتر (مثل gator1234.hostgator.com) عشان تتطابق شهادة https
 #   CPANEL_USER   اسم مستخدم cPanel
 #   CPANEL_TOKEN  توكن من cPanel ← Manage API Tokens
-name: نشر صفحة الباحث
+name: نشر المواقع
 
 on:
   push:
@@ -13,6 +13,8 @@ on:
     paths:
       - 'researcher/**'
       - 'shared/**'
+      - 'laundry/**'
+      - 'facility/**'
       - 'deploy/**'
       - '.github/workflows/deploy-site.yml'
   workflow_dispatch:   # تشغيل يدوي من تبويب Actions
@@ -45,6 +47,14 @@ jobs:
           V="${GITHUB_SHA::8}"
           for f in site/researcher/*.html; do
             sed -i -E "s#((src|href)=\"[^\"]+\.(js|css))\"#\1?v=${V}\"#g; s#((src|href)=\"https?://[^\"]+)\?v=${V}\"#\1\"#g" "$f"
+          done
+          # بوابتا المغاسل والمنشآت: كل دومين فيه مجلده ومعه shared وصفحة تحويل
+          for p in laundry:partner.lundria.com facility:business.lundria.com; do
+            app="${p%:*}"; out="portals/${p#*:}"
+            mkdir -p "$out"
+            cp -r "$app" shared "$out/"
+            printf '<!doctype html>\n<meta charset="utf-8">\n<script>location.replace("%s/" + location.search + location.hash);</script>\n' "$app" > "$out/index.html"
+            sed -i -E "s#((src|href)=\"[^\"]+\.(js|css))\"#\1?v=${V}\"#g; s#((src|href)=\"https?://[^\"]+)\?v=${V}\"#\1\"#g" "$out/$app"/*.html
           done
           grep -ho 'src="[^"]*"' site/researcher/index.html
           find site -type f | sort
@@ -91,3 +101,14 @@ jobs:
           "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=${ROOT}/researcher&name=admin" > /dev/null || true
           upload "$ROOT/researcher/admin" site/researcher-old/index.html
           echo "تم النشر على https://survey.lundria.com"
+
+          mk() { "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=$1&name=$2" > /dev/null || true; }
+          for p in laundry:partner.lundria.com facility:business.lundria.com; do
+            app="${p%:*}"; domain="${p#*:}"; dest="public_html/${domain}"; src="portals/${domain}"
+            mk "$dest" "$app"; mk "$dest" shared; mk "$dest/shared" brand
+            upload "$dest" "$src/index.html"
+            upload "$dest/$app" "$src/$app"/*
+            upload "$dest/shared" $(find "$src/shared" -maxdepth 1 -type f | sort)
+            upload "$dest/shared/brand" "$src/shared/brand"/*
+            echo "تم النشر على https://${domain}"
+          done
