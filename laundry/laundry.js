@@ -234,7 +234,50 @@ document.addEventListener('click', async e => {
 
 /* ============ صفحة الطلبات (المراحل) ============ */
 
+/* ============ الخانات الأربع فوق صفحة الطلبات ============ */
+let countView = 'prep';   // prep = لوحة المراحل، والباقي قائمة
+const isCompleted = o => o.stage > 3;   // استلمه المندوب
+const COUNT_BOXES = [
+  { key: 'all', label: 'جميع الطلبات', icon: 'clipboard', test: o => !o.cancelledAt && (inLaundry(o) || isIncoming(o)) },
+  { key: 'done', label: 'الطلبات المكتملة', icon: 'check', test: o => !o.cancelledAt && isCompleted(o) },
+  { key: 'prep', label: 'قيد التجهيز', icon: 'clock', test: o => !o.cancelledAt && isActive(o) },
+  { key: 'ready', label: 'الطلبات الجاهزة', icon: 'truck', test: o => !o.cancelledAt && isWaiting(o) },
+];
+const countStatus = o => o.stage == null ? 'في الطريق للمغسلة' : isActive(o) ? STAGES[o.stage].name : isWaiting(o) ? 'جاهز' : 'مكتمل';
+
+function renderCounts() {
+  $('#orderCounts').innerHTML = COUNT_BOXES.map(b => `
+    <button type="button" class="stat" data-count="${b.key}" aria-pressed="${b.key === countView}">
+      <div class="stat-icon">${icon(b.icon)}</div>
+      <div class="stat-label">${b.label}</div>
+      <div class="stat-value">${orders.filter(b.test).length}</div>
+    </button>`).join('');
+
+  const box = COUNT_BOXES.find(b => b.key === countView);
+  const prep = countView === 'prep';
+  $('#board').hidden = !prep;
+  $('#countList').hidden = prep;
+  if (prep) return;
+  const q = norm(state.search);
+  const list = orders.filter(o => box.test(o) && matches(o, q)).sort((a, b) => b.id - a.id);
+  $('#countList').innerHTML = !list.length
+    ? '<p class="muted-note">لا توجد طلبات</p>'
+    : `<div class="table-wrap"><table class="table">
+      <thead><tr><th>الطلب</th><th>العميل</th><th>القطع</th><th>الحالة</th></tr></thead>
+      <tbody>${list.slice(0, 200).map(o => `
+        <tr><td><span class="pill">#${o.id}</span></td><td>${esc(o.customer)}</td><td>${o.items ?? '—'}</td><td><span class="chip">${countStatus(o)}</span></td></tr>`).join('')}
+      </tbody></table></div>
+      ${list.length > 200 ? `<p class="table-note">يظهر أحدث 200 طلب من ${list.length}</p>` : ''}`;
+}
+$('#orderCounts').addEventListener('click', e => {
+  const b = e.target.closest('[data-count]');
+  if (!b) return;
+  countView = b.dataset.count;
+  renderCounts();
+});
+
 function renderBoard() {
+  renderCounts();
   const all = orders.filter(isActive);
   const incoming = orders.filter(isIncoming);
   const waiting = orders.filter(isWaiting).length;

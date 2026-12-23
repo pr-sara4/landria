@@ -12,6 +12,12 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
   <link rel="stylesheet" href="../shared/style.css">
+  <style>
+    #orderCounts { grid-template-columns: repeat(4, 1fr); }
+    #orderCounts .stat { font: inherit; color: inherit; text-align: start; cursor: pointer; }
+    #orderCounts .stat[aria-pressed="true"] { border-color: var(--blue-600); box-shadow: 0 0 0 2px var(--blue-600); }
+    @media (max-width: 640px) { #orderCounts { grid-template-columns: repeat(2, 1fr); } }
+  </style>
 </head>
 <body class="booting">
   <div class="app">
@@ -56,9 +62,11 @@
             </div>
           </div>
         </header>
+        <div class="stats" id="orderCounts"></div>
         <section class="issues-box" id="issuesBox" hidden aria-label="بلاغات المنشآت"></section>
         <section class="incoming" id="incoming" hidden aria-label="طلبات المنشآت قبل وصولها"></section>
         <div class="board" id="board"></div>
+        <div class="card" id="countList" hidden></div>
       </section>
 
       <!-- ============ صفحة الإحصائيات ============ -->
