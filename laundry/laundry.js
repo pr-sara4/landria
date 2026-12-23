@@ -311,18 +311,22 @@ function renderBoard() {
   }).join('') + deliveredColumn(q);
 }
 
-// العمود الرابع: تم التسليم (طلب المنشأة لما يوصل العميل، وغيره لما يستلمه المندوب)
+// العمود الرابع: الجاهز ينتظر هنا، ولما يستلمه المندوب يضغطون الزر ويصير «تم التسليم»
 function deliveredColumn(q) {
-  const all = orders.filter(o => !o.cancelledAt && isCompleted(o) && (o.source !== 'hotel' || o.deliveredAt));
+  const waiting = orders.filter(o => !o.cancelledAt && isWaiting(o) && matches(o, q)).sort((a, b) => a.id - b.id);
+  const all = orders.filter(o => !o.cancelledAt && isCompleted(o));
   const list = all.filter(o => matches(o, q)).sort((a, b) => b.id - a.id);
-  const body = list.length
-    ? list.slice(0, 20).map(o => `
-      <article class="order-card">
+  const card = (o, foot) => `
+      <article class="order-card" data-id="${o.id}">
         <div class="oc-top"><span class="oc-id">#${o.id}</span></div>
         <div class="oc-name">${esc(o.customer)}</div>
         <div class="oc-meta">${itemsMeta(o)}</div>
-      </article>`).join('')
-    : `<div class="col-empty">${q ? 'لا توجد نتائج' : 'ما فيه طلبات مسلّمة'}</div>`;
+        ${foot}
+      </article>`;
+  const body = [
+    ...waiting.map(o => card(o, '<button class="btn btn-primary btn-sm" data-act="handover">استلمه المندوب</button>')),
+    ...list.slice(0, 20).map(o => card(o, '<span class="chip">تم التسليم</span>')),
+  ].join('') || `<div class="col-empty">${q ? 'لا توجد نتائج' : 'ما فيه طلبات'}</div>`;
   return `
     <section class="col" aria-label="تم التسليم">
       <header class="col-head">
@@ -390,6 +394,7 @@ $('#board').addEventListener('click', e => {
   if (!o) return;
 
   const act = btn.dataset.act;
+  if (act === 'handover') { openHandover(o); return; }
   if (act === 'next') {
     if (o.stage === BOARD_STAGES - 1) { markReady(btn, o); return; }
     run(btn, () => rpc(db, 'admin_advance', { p_id: o.id, p_from: o.stage }),
