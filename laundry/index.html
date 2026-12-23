@@ -16,6 +16,7 @@
     #orderCounts { grid-template-columns: repeat(4, 1fr); }
     #orderCounts .stat { font: inherit; color: inherit; text-align: start; cursor: pointer; }
     #orderCounts .stat[aria-pressed="true"] { border-color: var(--blue-600); box-shadow: 0 0 0 2px var(--blue-600); }
+    @media (min-width: 901px) { #board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     @media (max-width: 640px) { #orderCounts { grid-template-columns: repeat(2, 1fr); } }
   </style>
 </head>

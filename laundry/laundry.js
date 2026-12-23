@@ -308,7 +308,30 @@ function renderBoard() {
         </header>
         <div class="col-body">${body}</div>
       </section>`;
-  }).join('');
+  }).join('') + deliveredColumn(q);
+}
+
+// العمود الرابع: تم التسليم (طلب المنشأة لما يوصل العميل، وغيره لما يستلمه المندوب)
+function deliveredColumn(q) {
+  const all = orders.filter(o => !o.cancelledAt && isCompleted(o) && (o.source !== 'hotel' || o.deliveredAt));
+  const list = all.filter(o => matches(o, q)).sort((a, b) => b.id - a.id);
+  const body = list.length
+    ? list.slice(0, 20).map(o => `
+      <article class="order-card">
+        <div class="oc-top"><span class="oc-id">#${o.id}</span></div>
+        <div class="oc-name">${esc(o.customer)}</div>
+        <div class="oc-meta">${itemsMeta(o)}</div>
+      </article>`).join('')
+    : `<div class="col-empty">${q ? 'لا توجد نتائج' : 'ما فيه طلبات مسلّمة'}</div>`;
+  return `
+    <section class="col" aria-label="تم التسليم">
+      <header class="col-head">
+        <span class="col-dot" style="background: var(--blue-600)"></span>
+        <h2>تم التسليم</h2>
+        <span class="col-count">${list.length}</span>
+      </header>
+      <div class="col-body">${body}</div>
+    </section>`;
 }
 
 // نوع العميل حسب ما سجّل: فندق / شقق مفروشة / مطعم
