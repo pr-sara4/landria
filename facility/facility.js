@@ -1,7 +1,6 @@
 'use strict';
-<html lang="ar" dir="rtl" data-i18n="1"></html>
 /* =====================================================
-   لاندريا — بوابة المنشآت (فنادق، شقق مفروشة، مطاعم، مستشفيات…)
+   لندريا — بوابة المنشآت (فنادق، شقق مفروشة، مطاعم، مستشفيات…)
    الرئيسية · طلبات الغسيل · طلب جديد · معلومات المنشأة · إدارة الفروع
    ===================================================== */
 
@@ -35,7 +34,7 @@ const PERMS = {
   invoices: ['الفواتير', 'يشوف الفواتير والمستحق'],
 };
 const PAGE_PERM = { orders: 'orders', new: 'new', invoices: 'invoices' };
-// استقبال الطلبات: يفتحه فريق لاندريا من لوحة الإدارة (الحين مقفل، نجمع المنشآت أول)
+// استقبال الطلبات: يفتحه فريق لندريا من لوحة الإدارة (الحين مقفل، نجمع المنشآت أول)
 const ordersOpen = () => settings.orders_open === true;
 const can = p => (p !== 'new' || ordersOpen()) && (!isBranchUser() || (me.perms || []).includes(p));
 const scoped = q => { const b = viewBranch(); return b ? q.eq('branch_id', b) : q; };
@@ -110,7 +109,7 @@ function badgeOf(o) {
   if (st === 'delivered') return ['مكتمل', 'done', 'checkCircle'];
   return ['قيد التوصيل', 'deliv', 'truck'];
 }
-// مين سوّى الطلب. الطلبات القديمة (قبل حسابات الفروع) ما فيها اسم، وكلها من الحساب الرئيسي
+// مين سوّى الطلب. الطلب اللي ما فيه ordered_by انطلب من الحساب الرئيسي
 function requesterOf(o) {
   const id = o.orderedBy;
   if (!id || id === orgId()) return 'الحساب الرئيسي';
@@ -192,13 +191,19 @@ function renderHeader() {
     $('#welcomeSub').textContent = `حساب أعمال – ${type}`;
     $('#userName').textContent = facility?.contact_name || me.name;
     $('#userTitle').textContent = facility?.contact_title || '';
-    // قائمة الفروع: الحساب الرئيسي يختار فرع ويشوف بياناته
+    // قائمة الفروع: الحساب الرئيسي يختار فرع ويشوف بياناته.
+    // ما نعيد بناءها إلا لو تغيّرت الفروع، عشان التحديث الدوري ما يقفلها لو كانت مفتوحة
     const sel = $('#branchView');
     const list = activeBranches();
     sel.hidden = false;   // مكان «متصل»: الحساب الرئيسي يختار الفرع
-    sel.innerHTML = '<option value="">كل الفروع</option>'
-      + list.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
-    sel.value = branchView ? String(branchView) : '';
+    const key = JSON.stringify(list.map(b => [b.id, b.name]));
+    if (sel.dataset.key !== key) {
+      sel.dataset.key = key;
+      sel.innerHTML = '<option value="">كل الفروع</option>'
+        + list.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
+    }
+    const want = branchView ? String(branchView) : '';
+    if (sel.value !== want) sel.value = want;
   }
   $('#urgentHint').textContent = `يرجع خلال ${settings.urgent_hours} ساعات أو أقل · سعره أعلى`;
 }
@@ -253,7 +258,7 @@ const monthKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pa
 const monthName = key => { const [y, m] = key.split('-'); return `${MONTHS[Number(m) - 1]} ${y}`; };
 
 let delivered = [];          // كل الطلبات اللي انسلمت (للفواتير)
-let paidMonths = new Set();  // الشهور المسددة (تتسجل من داشبورد لاندريا)
+let paidMonths = new Set();  // الشهور المسددة (تتسجل من داشبورد لندريا)
 
 async function loadInvoices() {
   const [o, p] = await Promise.all([
@@ -349,7 +354,7 @@ $('#btnPrintInvoice').addEventListener('click', () => {
 });
 
 const VAT_RATE = 0.15;
-// الفاتورة تصير «ضريبية» لما تنعبّى بيانات لاندريا (الاسم والرقم الضريبي) من لوحة الإدارة ← الأسعار
+// الفاتورة تصير «ضريبية» لما تنعبّى بيانات لندريا (الاسم والرقم الضريبي) من لوحة الإدارة ← الأسعار
 const taxInfoReady = () => Boolean(settings.company_name && /^3\d{13}3$/.test(settings.company_vat || ''));
 // رمز QR حسب هيئة الزكاة (المرحلة الأولى): TLV بالـ base64 للاسم والرقم الضريبي والوقت والإجمالي والضريبة
 function zatcaQrSvg(name, vatNo, ts, total, vatAmt) {
@@ -384,7 +389,7 @@ function invoiceDocHTML(m) {
     <article class="invoice-doc" translate="no" lang="ar" dir="rtl">
       <header class="iv-head">
         <div class="iv-brand">
-          <img class="iv-logo" src="../shared/brand/wordmark-blue.png" alt="لاندريا LUNDRIA" width="560" height="101">
+          <img class="iv-logo" src="../shared/brand/wordmark-blue.png" alt="لندريا LUNDRIA" width="560" height="101">
           <div><span>Laundry in one click · خدمات الغسيل للأعمال</span></div>
         </div>
         <div class="iv-title">
@@ -437,7 +442,7 @@ function invoiceDocHTML(m) {
 
       <div class="iv-bottom">
         <div class="iv-note">
-          ${priced ? '' : '<p><b>بانتظار التسعير:</b> المبالغ تظهر بعد ما تتحدد الأسعار من لاندريا.</p>'}
+          ${priced ? '' : '<p><b>بانتظار التسعير:</b> المبالغ تظهر بعد ما تتحدد الأسعار من لندريا.</p>'}
           <p>عدد الطلبات: ${m.orders.length} · عدد القطع: ${m.items}</p>
           ${taxReady && priced ? `<div class="iv-qr" aria-label="رمز الفاتورة الضريبية">${zatcaQrSvg(settings.company_name, settings.company_vat, issued, sub + vat, vat)}</div>` : ''}
         </div>
@@ -448,7 +453,7 @@ function invoiceDocHTML(m) {
         </dl>
       </div>
 
-      <footer class="iv-foot">شكرًا لتعاملكم مع لاندريا</footer>
+      <footer class="iv-foot">شكرًا لتعاملكم مع لندريا</footer>
     </article>`;
 }
 
@@ -457,36 +462,47 @@ function invoiceDocHTML(m) {
 const setupDone = () => isBranchUser() || (facilityComplete(facility, true) && activeBranches().length > 0);
 const SETUP_PAGES = ['facility', 'branches'];
 
-function renderSetup() {
-  const done = setupDone();
-  document.body.classList.toggle('setup-mode', !done);
-  const fOk = facilityComplete(facility, true);
-  const bOk = branches.length > 0;
-  $$('[data-setup]').forEach(el => {
-    el.hidden = done;
-    if (done) return;
-    el.innerHTML = `
-      <div>
-        <b>أهلاً فيكم في لاندريا 👋</b>
-        <p>قبل ما تبدأون الطلب، كمّلوا بيانات المنشأة كاملة وأضيفوا فرع واحد على الأقل.</p>
-      </div>
-      <ol class="setup-steps">
-        <li class="${fOk ? 'ok' : ''}"><a href="#facility">${icon(fOk ? 'checkCircle' : 'building')}معلومات المنشأة</a></li>
-        <li class="${bOk ? 'ok' : ''}"><a href="#branches">${icon(bOk ? 'checkCircle' : 'pin')}الفروع</a></li>
-      </ol>`;
-  });
-}
+/* ============ التنقل ============ */
 
-// لما تكتمل البيانات أول مرة: نفتح البوابة
-function afterSetupChange(wasDone) {
-  renderAll();
-  if (!wasDone && setupDone()) {
-    toast('اكتملت بياناتكم ✓ تقدرون تطلبون الحين');
-    location.hash = '#home';
-  } else if (!setupDone() && currentPage() === 'facility' && facilityComplete(facility, true)) {
-    location.hash = '#branches';
-  }
-}
+const { currentPage, renderSetup, afterSetupChange, route } = portalNav({
+  pages: PAGES,
+  home: 'home',
+  setupPages: SETUP_PAGES,
+  setupDone,
+  setupPage: () => (facilityComplete(facility, true) ? 'branches' : 'facility'),
+  // حساب الفرع ما يفتح صفحات الإكمال، وكل صفحة لها صلاحيتها
+  allowed: page => !((isBranchUser() && SETUP_PAGES.includes(page)) || (PAGE_PERM[page] && !can(PAGE_PERM[page]))),
+  bars: () => $$('[data-setup]'),
+  intro: 'قبل ما تبدأون الطلب، كمّلوا بيانات المنشأة كاملة وأضيفوا فرع واحد على الأقل.',
+  steps: () => [
+    { ok: facilityComplete(facility, true), href: '#facility', icon: 'building', label: 'معلومات المنشأة' },
+    { ok: activeBranches().length > 0, href: '#branches', icon: 'pin', label: 'الفروع' },
+  ],
+  onSetupChange: () => renderAll(),
+  doneToast: 'اكتملت بياناتكم، تقدرون تطلبون الحين ✓',
+  setupNext: () => (!setupDone() && currentPage() === 'facility' && facilityComplete(facility, true) ? 'branches' : null),
+  show: page => {
+    if (page === 'orders') renderOrders();
+    if (page === 'invoices') renderInvoices();
+    if (page === 'new') renderNewForm();
+    if (page === 'facility' && !mounted.facility) {
+      mounted.facility = true;
+      renderFacilityForm($('#facilityForm'), {
+        db, me, types: HOTEL_TYPES,
+        onSaved: f => { const was = setupDone(); facility = f; afterSetupChange(was); },
+      });
+    }
+    if (page === 'branches' && !mounted.branches) {
+      mounted.branches = true;
+      renderBranches($('#branchesBox'), {
+        db,
+        onChange: list => { const was = setupDone(); branches = list; afterSetupChange(was); },
+        onAccounts: openBranchAccounts,
+      });
+    }
+    window.scrollTo(0, 0);
+  },
+});
 
 $('#branchView').addEventListener('change', async e => {
   branchView = e.target.value ? Number(e.target.value) : null;
@@ -552,8 +568,8 @@ function renderOrderDetails() {
     <footer class="dlg-foot">
       ${canCancel ? `<button type="button" class="btn btn-light" data-cancel="${o.id}">${icon('x')}إلغاء الطلب</button>` : ''}
       ${o.collectedAt && !o.cancelledAt ? `<button type="button" class="btn btn-light" data-issue="${o.id}">${icon('alert')}بلّغ عن نقص أو تلف</button>` : ''}
-      ${o.lines?.length && can('new') && st !== 'requested' ? `<button type="button" class="btn btn-light" data-reorder="${o.id}">${icon('refresh')}اطلب نفس الطلب</button>` : ''}
-      ${d?.phone ? `<a class="btn btn-light" href="${telHref(d.phone)}">${icon('phone')}اتصل بالمندوب</a>` : ''}
+      ${o.lines?.length && can('new') && st !== 'requested' ? `<button type="button" class="btn btn-light" data-reorder="${o.id}">${icon('refresh')}اطلبوا نفس الطلب</button>` : ''}
+      ${d?.phone ? `<a class="btn btn-light" href="${telHref(d.phone)}">${icon('phone')}اتصلوا بالمندوب</a>` : ''}
       <button type="button" class="btn btn-primary" data-close>إغلاق</button>
     </footer>`;
   loadIssues(o);
@@ -577,7 +593,7 @@ function openIssueForm(o) {
   const items = (o.lines || []).map(l => l.name);
   $('#issueBody').innerHTML = `
     <form id="formIssue" novalidate>
-      <header class="dlg-head"><h2>بلاغ عن الطلب #${o.id}</h2><p>وضّحوا المشكلة، وتوصل للمغسلة وفريق لاندريا.</p></header>
+      <header class="dlg-head"><h2>بلاغ عن الطلب #${o.id}</h2><p>وضّحوا المشكلة، وتوصل للمغسلة وفريق لندريا.</p></header>
       <div class="field"><span>وش المشكلة؟</span>
         <div class="seg seg-wrap" role="radiogroup">${Object.entries(ISSUE_KIND).map(([k, t], i) => `<label class="seg-opt"><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}><span>${t}</span></label>`).join('')}</div></div>
       <div class="form-grid" style="margin-top:12px">
@@ -590,7 +606,7 @@ function openIssueForm(o) {
       <p class="form-error" hidden></p>
       <footer class="dlg-foot">
         <button type="button" class="btn btn-light" data-iss-close>إلغاء</button>
-        <button type="submit" class="btn btn-primary">${icon('check')}أرسل البلاغ</button>
+        <button type="submit" class="btn btn-primary">${icon('check')}أرسلوا البلاغ</button>
       </footer>
     </form>`;
   const form = $('#formIssue');
@@ -616,7 +632,7 @@ function openIssueForm(o) {
         toast('تم إرسال البلاغ ✓');
         loadIssues(o);
       } catch (ex) {
-        err.textContent = /order_issues|hotel_report_issue|issue-files|bucket/i.test(String(ex?.message || '')) ? 'البلاغات تحتاج تحديث من فريق لاندريا، جرّبوا بعدين' : errText(ex);
+        err.textContent = /order_issues|hotel_report_issue|issue-files|bucket/i.test(String(ex?.message || '')) ? 'إرسال البلاغات مو متاح الحين. حاولوا بعد شوي، أو تواصلوا مع لندريا' : errText(ex);
         err.hidden = false;
       }
     });
@@ -678,8 +694,13 @@ const formNew = $('#formNew');
 
 function renderNewForm() {
   const box = $('#noBranch');
-  if (!branches.length) {
-    box.innerHTML = `
+  // الطلب يحتاج فرع نشط (الفرع الموقوف ما ينطلب منه)
+  if (!activeBranches().length) {
+    box.innerHTML = branches.length ? `
+      <div class="h-notice">
+        <p>كل فروعكم موقوفة. فعّلوا فرع من «إدارة الفروع» عشان تطلبون.</p>
+        <a class="btn btn-primary btn-sm" href="#branches">${icon('branches')}إدارة الفروع</a>
+      </div>` : `
       <div class="h-notice">
         <p>ما عندكم فروع بعد. أضيفوا فرع (موقعه على الخريطة) عشان يعرف المندوب وين يروح.</p>
         <a class="btn btn-primary btn-sm" href="#branches">${icon('plus')}إضافة فرع</a>
@@ -787,7 +808,7 @@ formNew.addEventListener('submit', async e => {
   e.preventDefault();
   const err = $('#noError');
   const show = m => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
-  if (!branches.length) return show('أضيفوا فرع أول من «إدارة الفروع».');
+  if (!activeBranches().length) return show(branches.length ? 'كل فروعكم موقوفة. فعّلوا فرع من «إدارة الفروع» عشان تطلبون.' : 'أضيفوا فرع أول من «إدارة الفروع».');
   const lines = readItems();
   const bad = lines.filter(l => !(l.qty >= 1 && l.qty <= 9999));
   const errors = [];
@@ -801,7 +822,7 @@ formNew.addEventListener('submit', async e => {
   const waiting = active.find(o => tripStatus(o) === 'requested');
   if (waiting) {
     const ok = await confirmAsk('عندكم طلب بانتظار مندوب',
-      `الطلب #${waiting.id} ما زال بانتظار مندوب. تبون ترسلون طلب ثاني منفصل؟`, 'أرسل طلب ثاني');
+      `الطلب #${waiting.id} ما زال بانتظار مندوب. تبون ترسلون طلب ثاني منفصل؟`, 'أرسلوا طلب ثاني');
     if (!ok) return;
   }
 
@@ -840,11 +861,6 @@ formNew.addEventListener('submit', async e => {
 
 let buBranch = null;
 let buUsers = [];
-
-function genPass() {
-  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return Array.from(crypto.getRandomValues(new Uint8Array(10)), b => chars[b % chars.length]).join('');
-}
 
 function ensureBranchUsersDialog() {
   if ($('#dlgBranchUsers')) return;
@@ -893,7 +909,7 @@ function ensureBranchUsersDialog() {
   const form = $('#formBU');
   $('#buAddBtn').onclick = () => showBUForm(true);
   $('[data-bu-cancel]', form).onclick = () => showBUForm(false);
-  $('[data-gen]', form).onclick = () => { form.elements.password.value = genPass(); form.elements.password.type = 'text'; };
+  $('[data-gen]', form).onclick = () => { form.elements.password.value = genPassword(); form.elements.password.type = 'text'; };
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const f = form.elements;
@@ -957,7 +973,7 @@ function ensureBranchUsersDialog() {
     if (btn.dataset.bu === 'pass') {
       const ok = await confirmAsk('كلمة مرور جديدة', `نسوي كلمة مرور جديدة لحساب ${u.name}؟ القديمة ما تشتغل بعدها.`, 'سوّ كلمة مرور جديدة');
       if (!ok) return;
-      const password = genPass();
+      const password = genPassword();
       await busy(btn, async () => {
         try {
           await callFunction(db, { action: 'branch_user_update', id: u.id, password });
@@ -1009,7 +1025,7 @@ async function loadBranchUsers() {
           <td>${esc(u.name)}${u.phone ? `<div class="cell-sub" dir="ltr">${esc(u.phone)}</div>` : ''}</td>
           <td><span dir="ltr">${esc(u.username)}</span>${u.email ? `<div class="cell-sub" dir="ltr">${esc(u.email)}</div>` : ''}</td>
           <td><div class="perm-chips">${Object.entries(PERMS).map(([k, [t]]) => `
-            <button type="button" class="perm-chip${(u.perms || []).includes(k) ? ' on' : ''}" data-perm="${k}" aria-pressed="${(u.perms || []).includes(k)}" title="اضغط لتشغيل أو إيقاف الصلاحية">${icon((u.perms || []).includes(k) ? 'check' : 'x')}${t}</button>`).join('')}
+            <button type="button" class="perm-chip${(u.perms || []).includes(k) ? ' on' : ''}" data-perm="${k}" aria-pressed="${(u.perms || []).includes(k)}" title="اضغطوا لتشغيل أو إيقاف الصلاحية">${icon((u.perms || []).includes(k) ? 'check' : 'x')}${t}</button>`).join('')}
           </div></td>
           <td><span class="status-dot ${u.active ? '' : 'off'}">${u.active ? 'نشط' : 'موقوف'}</span></td>
           <td><div class="cell-actions">
@@ -1029,47 +1045,6 @@ function openBranchAccounts(b) {
   $('#buList').innerHTML = '<p class="muted-note">جاري التحميل…</p>';
   $('#dlgBranchUsers').showModal();
   loadBranchUsers();
-}
-
-/* ============ التنقل ============ */
-
-function currentPage() {
-  const p = location.hash.slice(1);
-  return PAGES.includes(p) ? p : 'home';
-}
-
-function route() {
-  let page = currentPage();
-  if ((isBranchUser() && SETUP_PAGES.includes(page)) || (PAGE_PERM[page] && !can(PAGE_PERM[page]))) {
-    if (location.hash !== '#home') { location.hash = '#home'; return; }
-    page = 'home';
-  }
-  // ما يقدر يستخدم البوابة لين يكمّل كل البيانات ويضيف فرع
-  if (!setupDone() && !SETUP_PAGES.includes(page)) {
-    page = facilityComplete(facility, true) ? 'branches' : 'facility';
-    if (location.hash !== `#${page}`) { location.hash = `#${page}`; return; }
-  }
-  PAGES.forEach(p => { $(`#page-${p}`).hidden = p !== page; });
-  $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
-  if (page === 'orders') renderOrders();
-  if (page === 'invoices') renderInvoices();
-  if (page === 'new') renderNewForm();
-  if (page === 'facility' && !mounted.facility) {
-    mounted.facility = true;
-    renderFacilityForm($('#facilityForm'), {
-      db, me, types: HOTEL_TYPES,
-      onSaved: f => { const was = setupDone(); facility = f; afterSetupChange(was); },
-    });
-  }
-  if (page === 'branches' && !mounted.branches) {
-    mounted.branches = true;
-    renderBranches($('#branchesBox'), {
-      db,
-      onChange: list => { const was = setupDone(); branches = list; afterSetupChange(was); },
-      onAccounts: openBranchAccounts,
-    });
-  }
-  window.scrollTo(0, 0);
 }
 
 /* ============ التشغيل ============ */

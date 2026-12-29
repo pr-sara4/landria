@@ -39,7 +39,6 @@ jobs:
           cp deploy/site-root.html site/index.html
           cp deploy/redirect-admin.html site/admin/index.html
           cp deploy/redirect-invitation.html site/invitation/index.html
-          cp deploy/researcher.htaccess site/researcher/.htaccess
           mkdir -p site/researcher-old
           cp deploy/redirect-researcher-admin.html site/researcher-old/index.html
           # كلاودفلير يخزّن ملفات js/css 4 ساعات: نضيف رقم النسخة لروابطها في الصفحات
@@ -55,9 +54,13 @@ jobs:
             cp -r "$app" shared "$out/"
             printf '<!doctype html>\n<meta charset="utf-8">\n<script>location.replace("%s/" + location.search + location.hash);</script>\n' "$app" > "$out/index.html"
             sed -i -E "s#((src|href)=\"[^\"]+\.(js|css))\"#\1?v=${V}\"#g; s#((src|href)=\"https?://[^\"]+)\?v=${V}\"#\1\"#g" "$out/$app"/*.html
+            # هيدرات الحماية والتخزين للدومين كامل
+            node deploy/build-htaccess.js "$out/.htaccess" "$out"
           done
+          # هيدرات الحماية (مع بصمات السكربتات المكتوبة داخل الصفحات، ومنها صفحة التحويل القديمة researcher/admin)
+          node deploy/build-htaccess.js site/researcher/.htaccess site/researcher site/researcher-old
           grep -ho 'src="[^"]*"' site/researcher/index.html
-          find site -type f | sort
+          find site portals -type f | sort
 
       - name: الرفع على هوستقيتر (cPanel)
         env:
@@ -107,6 +110,7 @@ jobs:
             app="${p%:*}"; domain="${p#*:}"; dest="public_html/${domain}"; src="portals/${domain}"
             mk "$dest" "$app"; mk "$dest" shared; mk "$dest/shared" brand
             upload "$dest" "$src/index.html"
+            upload "$dest" "$src/.htaccess"
             upload "$dest/$app" "$src/$app"/*
             upload "$dest/shared" $(find "$src/shared" -maxdepth 1 -type f | sort)
             upload "$dest/shared/brand" "$src/shared/brand"/*

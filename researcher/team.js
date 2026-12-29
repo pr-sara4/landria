@@ -55,7 +55,7 @@ Pages.team = {
   icon: 'users',
   group: 'الإدارة',
   title: () => 'إدارة الموظفين',
-  sub: () => 'حسابات فريق لاندريا: القسم والدور والفرع لكل موظف',
+  sub: () => 'حسابات فريق لندريا: القسم والدور والفرع لكل موظف',
   allowed: () => has('team'),
   f: { q: '', dept: '', role: '' },
 
@@ -97,13 +97,13 @@ Pages.team = {
       <div class="kpi-grid">${kpis}</div>
       <div class="a-row"><section class="card a-card"><div class="card-body">
         <div class="toolbar">
-          <div class="search-box">${icon('search')}<input class="input" id="tQ" type="search" placeholder="ابحث بالاسم أو اسم المستخدم" value="${esc(f.q)}"></div>
+          <div class="search-box">${icon('search')}<input class="input" id="tQ" type="search" placeholder="ابحثوا بالاسم أو اسم المستخدم" value="${esc(f.q)}"></div>
           <select class="input" id="tDept">${optionsHTML(Meta.depts.map(d => [d.id, d.name]), f.dept, 'كل الأقسام')}</select>
           <select class="input" id="tRole">${optionsHTML(Meta.roles.map(r => [r.key, r.name]), f.role, 'كل الأدوار')}</select>
           <span class="grow"></span><span class="count">${rows.length} من ${all.length}</span>
         </div>
         ${rows.length ? `<div class="table-wrap"><table class="table team-table h-table"><thead><tr><th>الموظف</th><th>القسم</th><th>الدور</th><th>الحالة</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`
-          : emptyHTML('users', 'ما فيه موظفين', 'غيّر الفلتر')}
+          : emptyHTML('users', 'ما فيه موظفين', 'غيّروا الفلتر')}
       </div></section></div>`;
 
     const q$ = $('#tQ', this.el);
@@ -117,7 +117,7 @@ Pages.team = {
         if (e.target.closest('[data-act]') || e.target.closest('.cell-name')) { this.activity(x); return; }
         const del = e.target.closest('[data-del]');
         if (del) {
-          const ok = await confirmAsk('حذف الحساب نهائيًا؟', `بينحذف حساب ${x.name} (@${x.username}) نهائيًا وما يرجع. لو تبي توقفه مؤقتًا استخدم «إيقاف».`, 'حذف نهائي');
+          const ok = await confirmAsk('حذف الحساب نهائيًا؟', `بينحذف حساب ${x.name} (@${x.username}) نهائيًا وما يرجع. لو تبون توقفونه مؤقتًا استخدموا «إيقاف».`, 'حذف نهائي');
           if (!ok) return;
           await busy(del, async () => {
             try { await callFunction(db, { action: 'staff_delete', id: x.id }); await this.refresh(); toast(`انحذف حساب ${x.name}`); }
@@ -182,9 +182,9 @@ Pages.team = {
     const role = roleOf(x.staff_role), d = deptOf(x.staff_dept);
     const myPerms = PERM_SECTIONS.filter(s => Object.values(s[3]).some(p => ep.has(p))).map(s => s[1]);
     const tiles = [
-      doesField ? [`منشآت سجّلها`, seeLeads ? fmtNum(leads.length) : '—', seeLeads ? `${fmtNum(leads.filter(l => l.is_draft).length)} مسودة` : 'ما عندك صلاحية تشوفها'] : null,
+      doesField ? [`منشآت سجّلها`, seeLeads ? fmtNum(leads.length) : '—', seeLeads ? `${fmtNum(leads.filter(l => l.is_draft).length)} مسودة` : 'ما عندكم صلاحية تشوفونها'] : null,
       doesField ? [`زيارات وملاحظات`, seeLeads ? fmtNum(items.filter(i => i.k === 'events').length) : '—', ''] : null,
-      doesExp || exps.length ? [`مصروفات أضافها`, seeExp ? fmtNum(exps.length) : '—', seeExp ? fmtMoney(exps.reduce((s, r) => s + Number(r.amount || 0), 0)) : 'ما عندك صلاحية تشوفها'] : null,
+      doesExp || exps.length ? [`مصروفات أضافها`, seeExp ? fmtNum(exps.length) : '—', seeExp ? fmtMoney(exps.reduce((s, r) => s + Number(r.amount || 0), 0)) : 'ما عندكم صلاحية تشوفونها'] : null,
       att.length ? [`أيام حضور`, fmtNum(att.length), ''] : null,
     ].filter(Boolean);
     const groups = [['all', 'الكل'], ['audit', 'التعديلات'], ['leads', 'المنشآت'], ['events', 'الزيارات'], ['exps', 'المصروفات'], ['hr', 'الحضور والإجازات']]
@@ -207,7 +207,7 @@ Pages.team = {
       ${items.length ? `${groups.length > 2 ? `<div class="seg-mini act-filter">${groups.map(([k, t], i) => `<button type="button" data-g="${k}" class="${i ? '' : 'on'}">${t} <small>${fmtNum(k === 'all' ? items.length : items.filter(x => x.k === k).length)}</small></button>`).join('')}</div>` : ''}
         <ol class="act-list">${items.slice(0, 300).map(i => `<li data-k="${i.k}"><span class="act-ic">${icon(i.ic)}</span>
           <div><b>${i.title}</b>${i.sub ? `<small>${i.sub}</small>` : ''}</div><time>${fmtDateTime(i.t)}</time></li>`).join('')}</ol>`
-        : `<p class="muted-note">${doesField && !seeLeads ? 'ما عندك صلاحية «الزيارات الميدانية (كل الباحثين)» عشان تشوف منشآته وزياراته.' : 'ما سوّى شي مسجل للحين.'}</p>`}
+        : `<p class="muted-note">${doesField && !seeLeads ? 'ما عندكم صلاحية «الزيارات الميدانية (كل الباحثين)» عشان تشوفون منشآته وزياراته.' : 'ما سوّى شي مسجل للحين.'}</p>`}
     `);
     $$('.act-filter [data-g]').forEach(b => { b.onclick = () => {
       $$('.act-filter [data-g]').forEach(y => y.classList.toggle('on', y === b));
@@ -229,7 +229,7 @@ Pages.team = {
         <div class="rm-opts">
           ${canMove ? `<label class="rm-opt"><input type="radio" name="mode" value="transfer" checked>
             <span><b>انقل بياناته لموظف ثاني، واحذف الحساب</b>
-            <small>المنشآت والزيارات والمصروفات تنتقل للموظف اللي تختاره. ${c.attendance || c.leaves ? 'حضوره وإجازاته الشخصية تنحذف.' : ''}</small>
+            <small>المنشآت والزيارات والمصروفات تنتقل للموظف اللي تختارونه. ${c.attendance || c.leaves ? 'حضوره وإجازاته الشخصية تنحذف.' : ''}</small>
             <select name="to" class="input">${others.map(s => `<option value="${s.id}"${s.id === me.id ? ' selected' : ''}>${esc(s.name)} (@${esc(s.username)})</option>`).join('')}</select></span></label>` : ''}
           <label class="rm-opt danger"><input type="radio" name="mode" value="purge"${canMove ? '' : ' checked'}>
             <span><b>احذف الحساب مع كل بياناته نهائيًا</b>
@@ -249,7 +249,7 @@ Pages.team = {
       e.preventDefault();
       const mode = f.mode.value;
       if (mode === 'purge') {
-        const ok = await confirmAsk('متأكد؟', `بينحذف حساب ${x.name} وكل بياناته نهائيًا، وما يمديك ترجعها.`, 'احذف نهائيًا');
+        const ok = await confirmAsk('متأكدين؟', `بينحذف حساب ${x.name} وكل بياناته نهائيًا، وما يمديكم ترجعونها.`, 'احذف نهائيًا');
         if (!ok) return;
       }
       const err = $('.form-error', form);
@@ -270,7 +270,7 @@ Pages.team = {
     openView(`
       <form id="formStaff" novalidate>
         <header class="dlg-head"><h2>${u ? 'تعديل: ' + esc(u.name) : 'إضافة موظف'}</h2>
-          <p>${u ? 'عدّل البيانات، أو حط كلمة مرور جديدة.' : 'اختر الدور، وتطلع صلاحياته تحت. تقدر تزيد أو تشيل منها لهذا الموظف بالذات.'}</p></header>
+          <p>${u ? 'عدّلوا البيانات، أو حطوا كلمة مرور جديدة.' : 'اختاروا الدور، وتطلع صلاحياته تحت. تقدرون تزيدون أو تشيلون منها لهذا الموظف بالذات.'}</p></header>
         <section class="st-sec"><h3><span class="st-n">1</span>بيانات الموظف</h3><div class="form-grid">
           <label class="field"><span>الاسم *</span><input name="name" class="input" maxlength="80" value="${esc(u?.name || '')}"></label>
           <label class="field"><span>الجوال</span><input name="phone" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="05xxxxxxxx" value="${esc(u?.phone || '')}"></label>
@@ -286,7 +286,7 @@ Pages.team = {
           <div id="stPerms" class="st-perms"></div></section>
         <section class="st-sec"><h3><span class="st-n">4</span>بيانات الدخول</h3><div class="form-grid">
           <label class="field"><span>اسم المستخدم * <span class="field-hint">إنجليزي صغير وأرقام</span></span><input name="username" class="input" dir="ltr" maxlength="32" autocapitalize="none" value="${esc(u?.username || '')}"${u ? ' readonly' : ''}></label>
-          <label class="field"><span>${u ? 'كلمة مرور جديدة <span class="field-hint">اتركها فاضية لو ما تبي تغيّرها</span>' : 'كلمة المرور * <span class="field-hint">8 أحرف على الأقل</span>'}</span>
+          <label class="field"><span>${u ? 'كلمة مرور جديدة <span class="field-hint">اتركوها فاضية لو ما تبون تغيّرونها</span>' : 'كلمة المرور * <span class="field-hint">8 أحرف على الأقل</span>'}</span>
             <div class="input-row"><input name="password" class="input" dir="ltr" type="password" autocomplete="new-password" maxlength="72"><button type="button" class="btn btn-light btn-sm" id="stGen">توليد</button></div></label>
         </div></section>
         <p class="form-error" id="stErr" hidden></p>
@@ -316,7 +316,7 @@ Pages.team = {
         const pm = sec[3][k];
         if (!pm) return '<td class="pm-na" aria-hidden="true">–</td>';
         const on = perms.has(pm), ok = on || has(pm);
-        return `<td><input type="checkbox" data-sp="${pm}" data-ssec="${sec[0]}" aria-label="${esc(sec[1])}: ${PERM_COLS[k]}"${on ? ' checked' : ''}${ok ? '' : ' disabled title="ما تقدر تعطي صلاحية ما عندك"'}></td>`;
+        return `<td><input type="checkbox" data-sp="${pm}" data-ssec="${sec[0]}" aria-label="${esc(sec[1])}: ${PERM_COLS[k]}"${on ? ' checked' : ''}${ok ? '' : ' disabled title="ما تقدرون تعطون صلاحية ما عندكم"'}></td>`;
       };
       const cnt = g => { const ps = PERM_SECTIONS.filter(x => x[2] === g).flatMap(x => Object.values(x[3])); return [ps.filter(p => perms.has(p)).length, ps.length]; };
       const row = sec => {
@@ -332,7 +332,7 @@ Pages.team = {
       const others = PERM_SECTIONS.length - mine.length;
       if (!showAll) {
         $('#stPerms').innerHTML = `${table(mine)}
-          ${others ? `<button type="button" class="link-btn pm-more" data-more="1">${icon('plus')}أضف صلاحية من قسم ثاني (${others})</button>` : ''}`;
+          ${others ? `<button type="button" class="link-btn pm-more" data-more="1">${icon('plus')}أضيفوا صلاحية من قسم ثاني (${others})</button>` : ''}`;
       } else {
         $('#stPerms').innerHTML = `<div class="pm-tabs" role="tablist">${groups.map(g => { const [n, t] = cnt(g); return `<button type="button" role="tab" class="pm-tab${g === pg ? ' sel' : ''}" aria-selected="${g === pg}" data-pg="${esc(g)}">${esc(g)}<span class="pm-c${n ? ' on' : ''}">${n}/${t}</span></button>`; }).join('')}</div>
           ${table(PERM_SECTIONS.filter(x => x[2] === pg))}
@@ -374,8 +374,8 @@ Pages.team = {
       const body = { name: f.name.value.trim(), title: f.title.value.trim(), role_key: f.role_key.value, dept: f.dept.value || null,
         email: f.email.value.trim().toLowerCase(), phone: normDigits(f.phone.value).trim() };
       const errors = [];
-      if (!body.name) errors.push({ name: 'name', msg: 'اكتب الاسم' });
-      if (!mailOk(body.email)) errors.push({ name: 'email', msg: body.email ? 'الإيميل غير صحيح' : 'اكتب الإيميل' });
+      if (!body.name) errors.push({ name: 'name', msg: 'اكتبوا الاسم' });
+      if (!mailOk(body.email)) errors.push({ name: 'email', msg: body.email ? 'الإيميل غير صحيح' : 'اكتبوا الإيميل' });
       if (body.phone && !phoneOk(body.phone)) errors.push({ name: 'phone', msg: 'رقم الجوال مثل 05xxxxxxxx' });
       body.perms = [...perms];
       if (!body.perms.length) errors.push({ name: 'role_key', msg: 'لازم يكون للموظف صلاحية وحدة على الأقل' });
@@ -396,12 +396,12 @@ Pages.team = {
           if (!u) {
             const mailNote = res?.emailed
               ? `<p class="mail-ok">${icon('checkCircle')}انرسلت بيانات الدخول على إيميله <b dir="ltr">${esc(body.email)}</b>، وأول ما يدخل بيغيّر كلمة المرور.</p>`
-              : `<p class="mail-warn">${icon('alert')}ما قدرنا نرسل الإيميل${res?.email_error === 'EMAIL_NOT_CONFIGURED' ? ' (إرسال الإيميلات مو مفعّل)' : ''}. انسخ البيانات وأرسلها له بنفسك. أول ما يدخل بيغيّر كلمة المرور.</p>`;
+              : `<p class="mail-warn">${icon('alert')}ما قدرنا نرسل الإيميل${res?.email_error === 'EMAIL_NOT_CONFIGURED' ? ' (إرسال الإيميلات مو مفعّل)' : ''}. انسخوا البيانات وأرسلوها له بأنفسكم. أول ما يدخل بيغيّر كلمة المرور.</p>`;
             $('#viewBody').innerHTML = `
               <div class="dlg-head"><h2>تم إنشاء الحساب ✓</h2>${mailNote}</div>
               <dl class="dv-grid" style="margin-top:16px">${dvRow('الاسم', esc(body.name))}${dvRow('اسم المستخدم', `<b dir="ltr">${esc(body.username)}</b>`)}${dvRow('كلمة المرور', `<b dir="ltr">${esc(pass)}</b>`)}${dvRow('رابط الدخول', `<span dir="ltr">${esc(location.href.split('#')[0])}</span>`)}</dl>
               <div class="dv-actions"><button type="button" class="btn btn-primary" id="stCopy">${icon('copy')}نسخ البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`;
-            $('#stCopy').onclick = () => copyText(`لوحة إدارة لاندريا\nالرابط: ${location.href.split('#')[0]}\nاسم المستخدم: ${body.username}\nكلمة المرور: ${pass}`).then(() => toast('تم النسخ ✓'));
+            $('#stCopy').onclick = () => copyText(`لوحة إدارة لندريا\nالرابط: ${location.href.split('#')[0]}\nاسم المستخدم: ${body.username}\nكلمة المرور: ${pass}`).then(() => toast('تم النسخ ✓'));
           } else { $('#dlgView').close(); toast('تم الحفظ ✓'); }
         } catch (ex) {
           if (errCode(ex) === 'USERNAME_TAKEN') showFieldErrors(form, [{ name: 'username', msg: ERRORS.USERNAME_TAKEN }], err);

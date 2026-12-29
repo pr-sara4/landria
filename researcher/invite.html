@@ -9,15 +9,19 @@
   <meta name="theme-color" content="#1162B4">
   <link rel="icon" type="image/png" href="../shared/brand/icon-64.png">
   <link rel="apple-touch-icon" href="../shared/brand/icon-180.png">
-  <title>تسجيل المنشأة · لاندريا</title>
+  <title>تسجيل المنشأة · لندريا</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
   <link rel="stylesheet" href="../shared/style.css">
   <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="lead-form.css">
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="home.css">
+  <link rel="stylesheet" href="theme.css">
   <style>
-    body { background: #f5f7fb; }
+    body { background: var(--bg); }
     .invite-shell { max-width: 1120px; margin: 24px auto; padding: 0 16px; }
     .invite-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
     .invite-head { flex-wrap: wrap; }
@@ -33,8 +37,8 @@
 <body>
   <main class="invite-shell">
     <header class="invite-head">
-      <img class="invite-logo" src="../shared/brand/logo-blue.png" alt="لاندريا LUNDRIA" width="720" height="190">
-      <div><h1>تسجيل بيانات المنشأة</h1><p>عبّوا بيانات منشأتكم، وتوصل لفريق لاندريا مباشرة.</p></div>
+      <img class="invite-logo" src="../shared/brand/logo-blue.png" alt="لندريا LUNDRIA" width="720" height="190">
+      <div><h1>تسجيل بيانات المنشأة</h1><p>عبّوا بيانات منشأتكم، وتوصل لفريق لندريا مباشرة.</p></div>
     </header>
     <div id="invitationForm"><section class="card invite-msg">جاري التحقق من الرابط…</section></div>
   </main>
@@ -44,7 +48,11 @@
   <script src="../shared/common.js"></script>
   <script src="../shared/facility-forms.js"></script>
   <script src="core.js"></script>
+  <script src="lead-fields.js"></script>
   <script src="leads.js"></script>
+  <script src="lead-outbox.js"></script>
+  <script src="lead-photos.js"></script>
+  <script src="lead-form.js"></script>
   <script src="text-fill.js"></script>
   <script src="invite.js"></script>
 </body>

@@ -15,7 +15,7 @@
     if (token) { sessionStorage.setItem('landria-invite', token); history.replaceState(null, '', location.pathname); }
     else token = sessionStorage.getItem('landria-invite') || '';
   } catch { /* التخزين مقفل: عادي */ }
-  if (!/^[a-f0-9]{64}$/i.test(token)) { fail('الرابط غير صحيح', 'تأكدوا من الرابط اللي وصلكم من فريق لاندريا.'); return; }
+  if (!/^[a-f0-9]{64}$/i.test(token)) { fail('الرابط غير صحيح', 'تأكدوا من الرابط اللي وصلكم من فريق لندريا.'); return; }
   if (!window.crypto?.subtle) { fail('المتصفح ما يدعم الصفحة', 'افتحوا الرابط من متصفح حديث (كروم أو سفاري).'); return; }
   try {
     const tokenHash = await sha256Hex(token.toLowerCase());

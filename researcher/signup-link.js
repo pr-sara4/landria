@@ -17,7 +17,7 @@ function openSignupLinkDialog(kind) {
   dlg.innerHTML = `
     <form method="dialog" id="formSignupLink">
       <header class="dlg-head"><h2>رابط تسجيل ${isL ? 'مغسلة' : 'منشأة'}</h2>
-        <p>أرسل الرابط ${isL ? 'للمغسلة' : 'للمنشأة'}، ويفتح لهم صفحة إنشاء الحساب على طول: يعبّون بياناتهم ويختارون اسم المستخدم وكلمة المرور، وبعدها يظهرون هنا في «${isL ? 'المغاسل' : 'المنشآت'}».</p></header>
+        <p>أرسلوا الرابط ${isL ? 'للمغسلة' : 'للمنشأة'}، ويفتح لهم صفحة إنشاء الحساب على طول: يعبّون بياناتهم ويختارون اسم المستخدم وكلمة المرور، وبعدها يظهرون هنا في «${isL ? 'المغاسل' : 'المنشآت'}».</p></header>
       <div class="dialog-body">
         <label class="field"><span>رابط التسجيل</span><input class="input" dir="ltr" readonly value="${esc(link)}" id="suUrl"></label>
         <label class="field" style="margin-top:12px"><span>رقم واتساب (اختياري) <span class="field-hint">لو كتبته، الرابط يروح له على واتساب مباشرة</span></span>
@@ -46,7 +46,7 @@ function openSignupLinkDialog(kind) {
     if (/^05\d{8}$/.test(wa)) wa = '966' + wa.slice(1);
     else if (/^5\d{8}$/.test(wa)) wa = '966' + wa;
     if (wa && !/^9665\d{8}$/.test(wa)) { showFieldErrors(form, [{ name: 'wa', msg: 'رقم الجوال مثل 05xxxxxxxx' }], err); return; }
-    const text = `السلام عليكم، هذا رابط تسجيل ${isL ? 'مغسلتكم' : 'منشأتكم'} في لاندريا. افتحوه وسجّلوا حسابكم:\n${link}`;
+    const text = `السلام عليكم، هذا رابط تسجيل ${isL ? 'مغسلتكم' : 'منشأتكم'} في لندريا. افتحوه وسجّلوا حسابكم:\n${link}`;
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
   dlg.showModal();

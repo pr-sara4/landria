@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================
-   لوحة إدارة لاندريا — النواة: التنقل حسب الصلاحيات، وأدوات الرسوم المشتركة
+   لوحة إدارة لندريا — النواة: التنقل حسب الصلاحيات، وأدوات الرسوم المشتركة
    كل صفحة تسجّل نفسها في Pages (في ملفاتها) وتظهر بس لمن عنده صلاحيتها.
    ===================================================== */
 
@@ -61,7 +61,7 @@ async function route() {
   let name = location.hash.slice(1).split('/')[0];
   if (!Pages[name]?.allowed()) {
     name = firstPage();
-    if (!name) { $('#pageTitle').textContent = 'ما فيه صلاحيات'; $('#pageSub').textContent = 'حسابك ما عنده أي صلاحية بعد. تواصل مع مدير النظام.'; return; }
+    if (!name) { $('#pageTitle').textContent = 'ما فيه صلاحيات'; $('#pageSub').textContent = 'حسابكم ما عنده أي صلاحية بعد. تواصلوا مع مدير النظام.'; return; }
     if (location.hash !== `#${name}`) { location.hash = `#${name}`; return; }
   }
   const p = Pages[name];
@@ -109,8 +109,9 @@ function armReveal(root) {
     revealIO.observe(el);
   }
 }
+// صفحة رابط التعبئة (invite.html) ما فيها .main، وبدون الشرط يوقف باقي الملف
 let revealQueued = false;
-new MutationObserver(() => {
+if ($('.main')) new MutationObserver(() => {
   if (!revealArmed || revealQueued) return;
   revealQueued = true;
   requestAnimationFrame(() => { revealQueued = false; const pg = $(`#page-${current}`); if (pg) armReveal(pg); });
@@ -141,11 +142,11 @@ const statusBadge = s => { const [t, tone] = ORDER_STATUS[s] || [s, 'off']; retu
 // حالات الزيارة الميدانية: ثلاث بس
 const LEAD_STATUS = { interested: ['مهتم', 'done'], follow_up: ['متابعة', 'wait'], rejected: ['غير مهتم', 'off'] };
 const LEAD_FLOW = ['interested', 'follow_up', 'rejected'];
-// الحالات القديمة (قبل التبسيط) تنقرا بالجديدة
+// حالات مسجّلة بأسماء ثانية (negotiating، signed وغيرها) تنقرا وحدة من الثلاث
 const leadSt = s => (s in LEAD_STATUS ? s : ['negotiating', 'signed'].includes(s) ? 'interested' : 'follow_up');
 const leadLabel = s => LEAD_STATUS[leadSt(s)][0];
 const leadBadge = s => { const [t, tone] = LEAD_STATUS[leadSt(s)]; return `<span class="badge ${tone}">${esc(t)}</span>`; };
-const leadClient = l => !!l?.details?.account_id;   // صارت عميل في لاندريا
+const leadClient = l => !!l?.details?.account_id;   // صارت عميل في لندريا
 const LEAD_KIND = { traditional: 'مغسلة تقليدية', industrial: 'مغسلة صناعية', dry_clean: 'تنظيف جاف', self_service: 'ذاتية الخدمة', other: 'أخرى' };
 const LEAD_SERVICES = { wash: 'غسيل', iron: 'كوي', dry_clean: 'تنظيف جاف', carpets: 'سجاد', curtains: 'ستائر', uniforms: 'ملابس موظفين', bedding: 'مفارش' };
 const PRICE_LEVEL = { low: 'منخفضة', mid: 'متوسطة', high: 'مرتفعة' };
@@ -163,7 +164,7 @@ function spark(values) {
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">
     <polygon points="0,${H} ${line} ${W},${H}" fill="var(--viz-1)" opacity=".12"/>
     <polyline points="${line}" fill="none" stroke="var(--viz-1)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="3" fill="var(--viz-1)" stroke="#fff" stroke-width="1.5"/></svg>`;
+    <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="3" fill="var(--viz-1)" stroke="var(--surface)" stroke-width="1.5"/></svg>`;
 }
 
 // مؤشر: أيقونة + عنوان، رقم كبير، وسطر تحته (foot) ممكن يتلوّن: up أخضر، down أحمر
@@ -180,7 +181,7 @@ function goTo(go) {
 function kpi({ ic, label, value, unit, delta, foot, footTone, go, trend }) {
   const ok = canGo(go);
   const tag = ok ? 'a' : 'div';
-  const attrs = ok ? ` href="#${go.page}" data-kgo="${esc(JSON.stringify({ page: go.page, f: go.f || null, p: go.p || null }))}" title="اضغط للتفاصيل"` : '';
+  const attrs = ok ? ` href="#${go.page}" data-kgo="${esc(JSON.stringify({ page: go.page, f: go.f || null, p: go.p || null }))}" title="اضغطوا للتفاصيل"` : '';
   return `<${tag} class="kpi${ok ? ' kpi-go' : ''}"${attrs}>
     <div class="kpi-top">${icon(ic)}<span>${esc(label)}</span>${ok ? `<span class="kpi-arrow">${icon('chevron')}</span>` : ''}</div>
     <b class="kpi-val">${value}${unit ? `<small>${esc(unit)}</small>` : ''}</b>
@@ -285,7 +286,7 @@ function baseChartOptions({ legend = true, titles = [], suffix = '' } = {}) {
     plugins: {
       legend: { display: legend, position: 'top', align: 'start', rtl: true, textDirection: 'rtl', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14, color: themeVar('--ink-2') } },
       tooltip: {
-        rtl: true, textDirection: 'rtl', backgroundColor: '#0f1f3d', padding: 10, cornerRadius: 10, titleFont: { weight: '600' }, boxPadding: 4,
+        rtl: true, textDirection: 'rtl', backgroundColor: themeVar('--chart-tip'), padding: 10, cornerRadius: 10, titleFont: { weight: '600' }, boxPadding: 4,
         callbacks: { title: items => titles[items[0].dataIndex] || items[0].label, label: c => ` ${c.dataset.label}: ${c.formattedValue}${suffix}` },
       },
     },
@@ -311,20 +312,6 @@ const dvRow = (label, value) => `<div><dt>${esc(label)}</dt><dd>${value == null 
 const mapLink = (lat, lng, label = 'فتح في الخريطة') =>
   lat != null && lng != null ? `<a class="link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}">${icon('pin')}${esc(label)}</a>` : '';
 const telLink = p => (p ? `<a dir="ltr" href="${telHref(p)}">${esc(p)}</a>` : '—');
-
-// تصدير CSV (يفتح بالإكسل بالعربي)
-function downloadCSV(name, header, rows) {
-  const q = v => {
-    let s = String(v ?? '');
-    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return `"${s.replace(/"/g, '""')}"`;
-  };
-  const text = '﻿' + [header, ...rows].map(r => r.map(q).join(',')).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  a.download = name;
-  document.body.append(a); a.click(); a.remove();
-}
 
 const skeleton = (n = 3) => `<div class="a-row" style="margin-top:0">${Array.from({ length: n }, () => '<div class="skeleton"></div>').join('')}</div>`;
 

@@ -43,7 +43,7 @@ function entityPage(kind) {
     icon: isL ? 'washer' : 'building',
     group: 'التشغيل',
     title: () => (isL ? 'المغاسل' : 'المنشآت'),
-    sub: () => (isL ? 'المغاسل المسجلة في لاندريا، وأداء كل مغسلة' : 'الفنادق والشقق والمطاعم المسجلة، وطلباتها'),
+    sub: () => (isL ? 'المغاسل المسجلة في لندريا، وأداء كل مغسلة' : 'الفنادق والشقق والمطاعم المسجلة، وطلباتها'),
     allowed: () => has(perm),
     async show(el) {
       this.el = el;
@@ -88,9 +88,9 @@ function entityPage(kind) {
       const orders = all.reduce((s, r) => s + nz(r.st.orders), 0);
       const kpis = [
         kpi({ ic: isL ? 'washer' : 'building', label: isL ? 'المغاسل المسجلة' : 'المنشآت المسجلة', value: fmtNum(all.length), foot: `${fmtNum(all.reduce((s, r) => s + r.branches, 0))} فرع نشط` }),
-        kpi({ ic: 'checkCircle', label: 'نشطة وجاهزة', value: fmtNum(active), foot: isL ? 'تستقبل الطلبات' : 'تقدر ترسل طلبات', tone: ['#e6f6e6', '#1d7a3a'] }),
-        kpi({ ic: 'clock', label: 'بياناتها ناقصة', value: fmtNum(incomplete), foot: 'ما كمّلت التسجيل', tone: ['#fdf1dc', '#a35b00'] }),
-        kpi({ ic: 'cart', label: 'إجمالي الطلبات', value: fmtNum(orders), foot: `${fmtNum(off)} حساب موقوف`, tone: ['#ede9fe', '#6d28d9'] }),
+        kpi({ ic: 'checkCircle', label: 'نشطة وجاهزة', value: fmtNum(active), foot: isL ? 'تستقبل الطلبات' : 'تقدر ترسل طلبات' }),
+        kpi({ ic: 'clock', label: 'بياناتها ناقصة', value: fmtNum(incomplete), foot: 'ما كمّلت التسجيل' }),
+        kpi({ ic: 'cart', label: 'إجمالي الطلبات', value: fmtNum(orders), foot: `${fmtNum(off)} حساب موقوف` }),
       ].join('');
 
       const statusOpts = ['نشطة', 'بياناتها ناقصة', 'موقوفة'].map(s => `<option value="${s}"${state.status === s ? ' selected' : ''}>${s}</option>`).join('');
@@ -115,7 +115,7 @@ function entityPage(kind) {
         <div class="kpi-grid">${kpis}</div>
         <div class="a-row"><section class="card a-card"><div class="card-body">
           <div class="toolbar">
-            <div class="search-box">${icon('search')}<input class="input" id="entQ" type="search" placeholder="ابحث بالاسم أو الجوال أو السجل التجاري" value="${esc(state.q)}"></div>
+            <div class="search-box">${icon('search')}<input class="input" id="entQ" type="search" placeholder="ابحثوا بالاسم أو الجوال أو السجل التجاري" value="${esc(state.q)}"></div>
             <select class="input" id="entStatus"><option value="">كل الحالات</option>${statusOpts}</select>
             <select class="input" id="entSort"><option value="new"${state.sort === 'new' ? ' selected' : ''}>الأحدث تسجيلًا</option><option value="orders"${state.sort === 'orders' ? ' selected' : ''}>الأكثر طلبات</option></select>
             <span class="grow"></span><span class="count">${rows.length} من ${all.length}</span>
@@ -126,7 +126,7 @@ function entityPage(kind) {
             <button type="button" class="btn btn-light btn-sm br-off" data-bulk="off">${icon('power')}إيقاف</button>
             <button type="button" class="btn btn-danger btn-sm" data-bulk="del">${icon('trash')}حذف</button></span></div>` : ''}
           ${rows.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`
-            : emptyHTML(page.icon, all.length ? 'ما فيه نتائج' : (isL ? 'ما فيه مغاسل مسجلة بعد' : 'ما فيه منشآت مسجلة بعد'), all.length ? 'غيّر البحث أو الفلتر' : 'تظهر هنا أول ما يسجّلون')}
+            : emptyHTML(page.icon, all.length ? 'ما فيه نتائج' : (isL ? 'ما فيه مغاسل مسجلة بعد' : 'ما فيه منشآت مسجلة بعد'), all.length ? 'غيّروا البحث أو الفلتر' : 'تظهر هنا أول ما يسجّلون')}
         </div></section></div>`;
 
       const q$ = $('#entQ', this.el);
@@ -160,7 +160,7 @@ function entityPage(kind) {
             const r = await callFunction(db, { action: 'accounts_delete', ids });
             state.sel.clear();
             await this.refresh();
-            if (r.skipped?.length) await confirmAsk(`انحذف ${fmtNum(r.deleted)}، وما انحذف ${fmtNum(r.skipped.length)}`, `عندهم طلبات مسجلة، فما ينحذفون عشان ما تضيع الفواتير: ${r.skipped.join('، ')}. تقدر توقفهم بدل الحذف.`, 'تمام');
+            if (r.skipped?.length) await confirmAsk(`انحذف ${fmtNum(r.deleted)}، وما انحذف ${fmtNum(r.skipped.length)}`, `عندهم طلبات مسجلة، فما ينحذفون عشان ما تضيع الفواتير: ${r.skipped.join('، ')}. تقدرون توقفونهم بدل الحذف.`, 'تمام');
             else toast(`انحذف ${fmtNum(r.deleted)} ${what}`);
           } catch (ex) { toast(errText(ex)); }
         });
@@ -249,7 +249,7 @@ Pages.orders = {
   icon: 'cart',
   group: 'التشغيل',
   title: () => 'الطلبات',
-  sub: () => 'كل طلبات المنشآت عبر لاندريا',
+  sub: () => 'كل طلبات المنشآت من خلال لندريا',
   allowed: () => has('orders'),
   f: { q: '', status: '', laundry: '', lname: '', day: '', urgent: false, days: 30, limit: 50 },
   rows: [],
@@ -309,8 +309,8 @@ Pages.orders = {
       <div class="kpi-grid">
         ${kpi({ ic: 'cart', label: 'الطلبات (حسب الفلتر)', value: fmtNum(sum.length), foot: `${fmtNum(all.length - sum.length)} ملغي` })}
         ${kpi({ ic: 'layers', label: 'القطع', value: fmtNum(sum.reduce((s, o) => s + o.items, 0)), unit: 'قطعة' })}
-        ${kpi({ ic: 'bolt', label: 'المستعجلة', value: fmtNum(sum.filter(o => o.urgent).length), foot: pct(sum.filter(o => o.urgent).length, sum.length) + ' من الطلبات', tone: ['#fdeceb', '#b42318'] })}
-        ${kpi({ ic: 'refresh', label: 'جارية الآن', value: fmtNum(sum.filter(o => !o.deliveredAt).length), tone: ['#e0f2fe', '#0369a1'] })}
+        ${kpi({ ic: 'bolt', label: 'المستعجلة', value: fmtNum(sum.filter(o => o.urgent).length), foot: pct(sum.filter(o => o.urgent).length, sum.length) + ' من الطلبات' })}
+        ${kpi({ ic: 'refresh', label: 'جارية الحين', value: fmtNum(sum.filter(o => !o.deliveredAt).length) })}
       </div>
       <div class="a-row"><section class="card a-card"><div class="card-body">
         ${f.day || f.lname ? `<div class="q-bar">الطلبات المعروضة: ${[f.lname ? `مغسلة «${esc(f.lname)}»` : '', f.day ? `يوم ${esc(fmtDay(f.day))}` : ''].filter(Boolean).join(' · ')}
@@ -326,7 +326,7 @@ Pages.orders = {
         </div>
         ${shown.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>الطلب</th><th>المنشأة</th><th>المغسلة</th><th>الحالة</th><th>القطع</th><th>المبلغ</th><th>تاريخ الطلب</th><th></th></tr></thead><tbody>${body}</tbody></table></div>
           <div class="pager"><span>عرض ${shown.length} من ${all.length}</span>${all.length > shown.length ? '<button type="button" class="btn btn-light btn-sm" id="oMore">عرض المزيد</button>' : ''}</div>`
-          : emptyHTML('cart', 'ما فيه طلبات', 'غيّر الفلتر أو الفترة')}
+          : emptyHTML('cart', 'ما فيه طلبات', 'غيّروا الفلتر أو الفترة')}
       </div></section></div>`;
 
     const q$ = $('#oQ', this.el);
@@ -337,7 +337,7 @@ Pages.orders = {
     $('#oDays', this.el).onchange = e => { f.days = e.target.value === 'month' ? 'month' : Number(e.target.value); f.limit = 50; this.draw(); };
     $('#oUrgent', this.el).onchange = e => { f.urgent = e.target.checked; f.limit = 50; this.draw(); };
     $('#oMore', this.el)?.addEventListener('click', () => { f.limit += 100; this.draw(); });
-    $('#oCsv', this.el).onclick = () => downloadCSV(`landria-orders-${new Date().toISOString().slice(0, 10)}.csv`,
+    $('#oCsv', this.el).onclick = () => downloadCSV(`lundria-orders-${new Date().toISOString().slice(0, 10)}.csv`,
       ['رقم الطلب', 'المنشأة', 'الفرع', 'المغسلة', 'الحالة', 'مستعجل', 'القطع', 'المبلغ', 'تاريخ الطلب', 'تاريخ التسليم'],
       all.map(o => [o.id, o.customer, o.branchName, this.laundries.get(o.laundryId) || '', ORDER_STATUS[o.status][0], o.urgent ? 'نعم' : 'لا', o.items, o.amount ?? '', fmtFull(o.requestedAt), o.deliveredAt ? fmtFull(o.deliveredAt) : '']));
     $$('[data-id]', this.el).forEach(b => { b.onclick = () => this.open(Number(b.dataset.id)); });
@@ -400,5 +400,5 @@ async function resetAccountPassword(p) {
     <div class="dlg-head"><h2>كلمة المرور الجديدة ✓</h2><p>أعطها لصاحب الحساب. ما تنعرض مرة ثانية.</p></div>
     <dl class="dv-grid" style="margin-top:16px">${dvRow('الاسم', esc(p.name))}${dvRow('اسم المستخدم', `<b dir="ltr">${esc(p.username)}</b>`)}${dvRow('كلمة المرور', `<b dir="ltr">${esc(pw)}</b>`)}${url ? dvRow('رابط الدخول', `<span dir="ltr">${esc(url)}</span>`) : dvRow('الدخول', 'من تطبيق المندوب')}</dl>
     <div class="dv-actions"><button type="button" class="btn btn-primary" id="rpCopy">${icon('copy')}نسخ البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`);
-  $('#rpCopy').onclick = () => copyText(`لاندريا\n${url ? 'الرابط: ' + url + '\n' : ''}اسم المستخدم: ${p.username}\nكلمة المرور: ${pw}`).then(() => toast('تم النسخ ✓'));
+  $('#rpCopy').onclick = () => copyText(`لندريا\n${url ? 'الرابط: ' + url + '\n' : ''}اسم المستخدم: ${p.username}\nكلمة المرور: ${pw}`).then(() => toast('تم النسخ ✓'));
 }

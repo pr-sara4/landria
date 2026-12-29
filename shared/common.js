@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================
-   لاندريا — أدوات مشتركة بين كل الصفحات (لوحة لاندريا، المغسلة، بوابة المنشآت)
+   لندريا — أدوات مشتركة بين كل الصفحات (لوحة لندريا، المغسلة، بوابة المنشآت)
    ===================================================== */
 
 const MIN = 60 * 1000;
@@ -11,10 +11,10 @@ const DAY = 24 * HOUR;
 // أول 3 مراحل تظهر في لوحة الطلبات. لما نضغط «جاهز» تنطبع الفاتورة ويطلع الطلب من اللوحة
 // ويستناه المندوب (المرحلة 3)، ولما يسوي سكان للفاتورة يصير «استلمه المندوب» (المرحلة 4)
 const STAGES = [
-  { name: 'تم الاستلام',          action: 'ابدأ الغسيل',      empty: 'لا توجد طلبات جديدة' },
-  { name: 'الغسيل',           action: 'للكوي والتغليف',   empty: 'لا يوجد شيء في الغسيل' },
-  { name: 'كوي وتغليف',           action: 'جاهز، اطبع الفاتورة', empty: 'لا يوجد شيء في الكوي' },
-  { name: 'جاهز، بانتظار المندوب', action: 'سلّم للمندوب' },
+  { name: 'تم الاستلام',          action: 'ابدأوا الغسيل',      empty: 'ما فيه طلبات جديدة' },
+  { name: 'الغسيل',           action: 'للكوي والتغليف',   empty: 'ما فيه شي في الغسيل' },
+  { name: 'كوي وتغليف',           action: 'جاهز، اطبعوا الفاتورة', empty: 'ما فيه شي في الكوي' },
+  { name: 'جاهز، بانتظار المندوب', action: 'سلّموا للمندوب' },
   { name: 'استلمه المندوب' },
 ];
 const BOARD_STAGES = 3;
@@ -46,8 +46,8 @@ function plural(n, forms) {
   if (n >= 3 && n <= 10) return `${n} ${forms[2]}`;
   return `${n} ${forms[3]}`;
 }
-const ordersText = n => (n === 0 ? 'لا طلبات' : plural(n, ['طلب واحد', 'طلبان', 'طلبات', 'طلبًا']));
-const piecesText = n => plural(n, ['قطعة واحدة', 'قطعتان', 'قطع', 'قطعة']);
+const ordersText = n => (n === 0 ? 'ما فيه طلبات' : plural(n, ['طلب واحد', 'طلبين', 'طلبات', 'طلب']));
+const piecesText = n => plural(n, ['قطعة واحدة', 'قطعتين', 'قطع', 'قطعة']);
 
 const pad = n => String(n).padStart(2, '0');
 
@@ -111,11 +111,11 @@ function fmtDurHTML(ms) {
   if (!p.length) return '0<small>د</small>';
   return p.map(([n, u]) => `${n}<small>${u}</small>`).join(' ');
 }
-// "منذ 5 د" — والوقت اللي أقل من دقيقة يصير "الآن"
+// "قبل 5 د" — والوقت اللي أقل من دقيقة يصير "الحين"
 function ago(ts) {
   const p = durParts(Date.now() - ts);
   if (isEN()) return p && p.length ? `${fmtDur(Date.now() - ts)} ago` : 'just now';
-  return p && p.length ? `منذ ${fmtDur(Date.now() - ts)}` : 'الآن';
+  return p && p.length ? `قبل ${fmtDur(Date.now() - ts)}` : 'الحين';
 }
 
 // رابط اتصال
@@ -246,6 +246,38 @@ function confirmAsk(title, text, okLabel = 'تأكيد') {
   });
 }
 
+// نافذة فيها خانة نص: ترجع النص (ممكن يكون فاضي)، أو null لو رجع
+function promptAsk(title, text, { okLabel = 'حفظ', placeholder = '', max = 500 } = {}) {
+  let dlg = $('#dlgPrompt');
+  if (!dlg) {
+    document.body.insertAdjacentHTML('beforeend', `
+      <dialog id="dlgPrompt" class="dialog dialog-sm">
+        <form method="dialog">
+          <header class="dlg-head"><h2 id="promptTitle"></h2><p id="promptText"></p></header>
+          <label class="field"><textarea id="promptInput" class="input" rows="3"></textarea></label>
+          <footer class="dlg-foot">
+            <button value="cancel" class="btn btn-light" formnovalidate>رجوع</button>
+            <button value="ok" class="btn btn-primary" id="promptOk">حفظ</button>
+          </footer>
+        </form>
+      </dialog>`);
+    dlg = $('#dlgPrompt');
+  }
+  const input = $('#promptInput');
+  $('#promptTitle').textContent = title;
+  $('#promptText').textContent = text;
+  $('#promptOk').textContent = okLabel;
+  input.value = '';
+  input.placeholder = placeholder;
+  input.maxLength = max;
+  dlg.returnValue = '';
+  dlg.showModal();
+  setTimeout(() => input.focus(), 50);
+  return new Promise(resolve => {
+    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok' ? input.value : null), { once: true });
+  });
+}
+
 // أزرار الإغلاق داخل النوافذ
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-close]');
@@ -275,12 +307,92 @@ async function copyText(text) {
   toast('تم النسخ ✓');
 }
 
+// تصدير CSV (يفتح بالإكسل بالعربي)
+function downloadCSV(name, header, rows) {
+  const q = v => {
+    let s = String(v ?? '');
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;   // حماية من تنفيذ المعادلات في Excel
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const text = '\uFEFF' + [header, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ============ التنقل وإكمال البيانات (بوابة المنشآت وصفحة المغسلة) ============
+   الحساب ما يقدر يستخدم الصفحة لين يكمّل بياناته ويضيف فرع نشط، فنوديه لصفحات الإكمال.
+   cfg: {
+     pages, home              الصفحات (#اسم) والصفحة الافتراضية
+     setupPages, setupPage()  صفحات الإكمال، وأي وحدة منها نفتح لما البيانات ناقصة
+     setupDone()              هل اكتملت البيانات
+     allowed?(page)           هل يقدر يفتح الصفحة (الصلاحيات)، وإلا يرجع للافتراضية
+     bars()                   أماكن شريط «كمّلوا بياناتكم»، intro نصه، steps() خطواته [{ ok, href, icon, label, scroll? }]
+     onSetupChange()          يعيد الرسم بعد ما تتغير البيانات، doneToast رسالة الاكتمال
+     setupNext?()             صفحة الإكمال الجاية (لو خلّص خطوة)، أو null
+     show(page)               يرسم الصفحة المفتوحة
+   } */
+function portalNav(cfg) {
+  const currentPage = () => {
+    const p = location.hash.slice(1);
+    return cfg.pages.includes(p) ? p : cfg.home;
+  };
+
+  function renderSetup() {
+    const done = cfg.setupDone();
+    document.body.classList.toggle('setup-mode', !done);
+    const html = done ? '' : `
+      <div>
+        <b>أهلًا فيكم في لندريا</b>
+        <p>${cfg.intro}</p>
+      </div>
+      <ol class="setup-steps">${cfg.steps().map(s => `
+        <li class="${s.ok ? 'ok' : ''}"><a href="${s.href}"${s.scroll ? ` data-scroll="${s.scroll}"` : ''}>${icon(s.ok ? 'checkCircle' : s.icon)}${s.label}</a></li>`).join('')}
+      </ol>`;
+    cfg.bars().forEach(el => {
+      el.hidden = done;
+      if (!done) el.innerHTML = html;
+    });
+  }
+
+  // لما تكتمل البيانات أول مرة: نفتح الصفحة
+  function afterSetupChange(wasDone) {
+    cfg.onSetupChange();
+    if (!wasDone && cfg.setupDone()) {
+      toast(cfg.doneToast);
+      location.hash = `#${cfg.home}`;
+    } else {
+      const next = cfg.setupNext?.();
+      if (next) location.hash = `#${next}`;
+    }
+  }
+
+  function route() {
+    let page = currentPage();
+    if (cfg.allowed && !cfg.allowed(page)) {
+      if (location.hash !== `#${cfg.home}`) { location.hash = `#${cfg.home}`; return; }
+      page = cfg.home;
+    }
+    if (!cfg.setupDone() && !cfg.setupPages.includes(page)) {
+      page = cfg.setupPage();
+      if (location.hash !== `#${page}`) { location.hash = `#${page}`; return; }
+    }
+    cfg.pages.forEach(p => { $(`#page-${p}`).hidden = p !== page; });
+    $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
+    cfg.show(page);
+  }
+
+  return { currentPage, renderSetup, afterSetupChange, route };
+}
+
 /* =====================================================
    الاتصال بقاعدة البيانات
    ===================================================== */
 
 const EMAIL_DOMAIN = 'laundria.local';
-const ROLE_NAMES = { admin: 'مغسلة', hotel: 'منشأة', driver: 'مندوب', staff: 'فريق لاندريا' };
 // كل صفحة لها جلسة دخول مستقلة، عشان تقدر تفتح صفحة المغسلة والمندوب على نفس الجهاز
 function makeClient(app) {
   const cfg = window.LAUNDRIA_CONFIG;
@@ -290,7 +402,7 @@ function makeClient(app) {
 }
 
 const ERRORS = {
-  NOT_ALLOWED: 'ما عندك صلاحية لهذا الإجراء',
+  NOT_ALLOWED: 'ما عندكم صلاحية لهذا الإجراء',
   ORDERS_CLOSED: 'استقبال الطلبات مقفل حاليًا، وبنبلغكم أول ما يفتح',
   ORDER_TAKEN: 'سبقك مندوب ثاني وقبل هذا الطلب',
   CANNOT_CANCEL: 'ما يمكن إلغاء الطلب بعد ما استلمه المندوب',
@@ -298,43 +410,43 @@ const ERRORS = {
   BAD_STATE: 'حالة الطلب تغيّرت. تم تحديث البيانات',
   STALE: 'الطلب تغيّر من جهاز ثاني. تم تحديث البيانات',
   BAD_ITEMS: 'عدد القطع لازم يكون من 1 إلى 9999',
-  MISSING_FIELDS: 'فضلاً عبّئ الحقول المطلوبة',
-  BAD_DRIVER: 'اختر مندوب من المناديب المسجلين',
+  MISSING_FIELDS: 'عبّوا الخانات المطلوبة',
+  BAD_DRIVER: 'اختاروا مندوب من المناديب المسجلين',
   BAD_USERNAME: 'اسم المستخدم: حروف إنجليزية صغيرة وأرقام فقط، من 3 إلى 32',
   BAD_PASSWORD: 'كلمة المرور لازم تكون 8 أحرف على الأقل',
-  SAME_PASSWORD: 'اختر كلمة مرور جديدة غير المؤقتة',
+  SAME_PASSWORD: 'اختاروا كلمة مرور جديدة غير المؤقتة',
   HAS_RECORDS: 'هالموظف له بيانات مسجلة (منشآت أو زيارات أو مصروفات أو حضور)',
-  BAD_TARGET: 'اختر موظف نشط تنتقل له البيانات',
-  SETUP_NEEDED: 'الحذف مع البيانات يحتاج تحديث قاعدة البيانات (ملف staff_remove)',
-  CANNOT_DELETE_SELF: 'ما تقدر تحذف حسابك',
-  USERNAME_TAKEN: 'اسم المستخدم مأخوذ، اختر اسم ثاني',
-  CANNOT_DISABLE_SELF: 'ما تقدر توقف حسابك أنت',
+  BAD_TARGET: 'اختاروا موظف نشط تنتقل له البيانات',
+  SETUP_NEEDED: 'حذف الموظف مع بياناته مو متاح الحين. تواصلوا مع المسؤول التقني',   // السيرفر ناقصه تحديث staff_remove
+  CANNOT_DELETE_SELF: 'ما تقدرون تحذفون حسابكم',
+  USERNAME_TAKEN: 'اسم المستخدم مأخوذ، اختاروا اسم ثاني',
+  CANNOT_DISABLE_SELF: 'ما تقدرون توقفون حسابكم',
   NOT_FOUND: 'الحساب غير موجود',
   BAD_ROLE: 'نوع الحساب غير صحيح',
-  BAD_LINES: 'اكتب عدد القطع لنوع واحد على الأقل',
+  BAD_LINES: 'اكتبوا عدد القطع لنوع واحد على الأقل',
   BAD_FACILITY: 'بيانات المنشأة ناقصة أو غير صحيحة. راجعوها وحاولوا مرة ثانية',
   ALREADY_CONVERTED: 'هالمنشأة صارت عميل من قبل',
-  BAD_BRANCH: 'اختر الفرع اللي بيستلم منه المندوب',
-  OUTDATED: 'الصفحة قديمة. حدّث الصفحة وحاول مرة ثانية',
+  BAD_BRANCH: 'اختاروا الفرع اللي بيستلم منه المندوب',
+  OUTDATED: 'الصفحة قديمة. حدّثوا الصفحة وحاولوا مرة ثانية',
   PROFILE_INCOMPLETE: 'كمّلوا بيانات المنشأة أول من «معلومات المنشأة»',
-  NO_LAUNDRY: 'ما فيه مغسلة متاحة الحين. حاولوا بعد شوي أو تواصلوا مع لاندريا',
+  NO_LAUNDRY: 'ما فيه مغسلة متاحة الحين. حاولوا بعد شوي أو تواصلوا مع لندريا',
   NO_EMAIL: 'ما فيه إيميل مسجّل لهذا الحساب. اطلبوا من مسؤول الحساب يغيّر كلمة المرور',
-  EMAIL_NOT_CONFIGURED: 'إرسال الإيميلات ما تفعّل بعد. تواصلوا مع لاندريا لتغيير كلمة المرور',
+  EMAIL_NOT_CONFIGURED: 'إرسال الإيميلات ما تفعّل بعد. تواصلوا مع لندريا لتغيير كلمة المرور',
   EMAIL_FAILED: 'ما قدرنا نرسل الإيميل. حاولوا بعد شوي',
   TOO_SOON: 'أرسلنا رمز قبل شوي. انتظروا دقيقة وحاولوا مرة ثانية',
   BAD_CODE: 'الرمز غير صحيح',
   CODE_EXPIRED: 'الرمز انتهت صلاحيته. اطلبوا رمز جديد',
   BAD_EMAIL: 'الإيميل غير صحيح',
   BAD_PERMS: 'اختاروا صلاحية وحدة على الأقل',
-  ALREADY_CHECKED_IN: 'سجّلت حضورك اليوم من قبل',
-  ON_LEAVE: 'أنت في إجازة معتمدة اليوم',
-  NOT_CHECKED_IN: 'ما سجّلت حضورك اليوم عشان تسجّل الانصراف',
-  LEAVE_BALANCE: 'رصيدك من الإجازات السنوية ما يكفي',
-  LEAVE_OVERLAP: 'عندك إجازة ثانية في نفس الفترة',
+  ALREADY_CHECKED_IN: 'سجّلتوا حضوركم اليوم من قبل',
+  ON_LEAVE: 'عندكم إجازة معتمدة اليوم',
+  NOT_CHECKED_IN: 'ما سجّلتوا حضوركم اليوم عشان تسجّلون الانصراف',
+  LEAVE_BALANCE: 'رصيدكم من الإجازات السنوية ما يكفي',
+  LEAVE_OVERLAP: 'عندكم إجازة ثانية في نفس الفترة',
   BAD_DATE: 'التاريخ غير صحيح',
   BAD_TYPE: 'نوع غير صحيح',
   BAD_STATUS: 'حالة غير صحيحة',
-  OUT_OF_COVERAGE: 'عنوان الفرع خارج مناطق التغطية حاليًا. تواصلوا مع لاندريا',
+  OUT_OF_COVERAGE: 'عنوان الفرع خارج مناطق التغطية حاليًا. تواصلوا مع لندريا',
 };
 function errCode(e) {
   const m = String(e?.message || e || '');
@@ -345,10 +457,10 @@ function errText(e) {
   if (code) return ERRORS[code];
   const m = String(e?.message || e || '');
   if (/invalid login credentials/i.test(m)) return 'اسم المستخدم أو كلمة المرور غير صحيحة';
-  if (/banned/i.test(m)) return 'هذا الحساب موقوف. تواصل مع المغسلة';
-  if (/failed to fetch|networkerror|network request|load failed/i.test(m)) return 'تعذّر الاتصال بالإنترنت. حاول مرة ثانية';
+  if (/banned/i.test(m)) return 'هذا الحساب موقوف. تواصلوا مع المغسلة';
+  if (/failed to fetch|networkerror|network request|load failed/i.test(m)) return 'تعذّر الاتصال بالإنترنت. حاولوا مرة ثانية';
   console.error(e);
-  return 'صار خطأ غير متوقع. حاول مرة ثانية';
+  return 'صار خطأ غير متوقع. حاولوا مرة ثانية';
 }
 
 // استدعاء دالة في قاعدة البيانات — يرمي خطأ لو فشلت
@@ -475,7 +587,7 @@ function askNewPassword(db, me) {
         <label class="field"><span>كلمة المرور الجديدة <span class="field-hint">8 أحرف على الأقل</span></span>
           <input name="pass" type="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password"></label>
         <input type="text" name="uname" autocomplete="username" value="${esc(me.username)}" readonly hidden>
-        <label class="field" style="margin-top:12px"><span>أعد كتابتها</span>
+        <label class="field" style="margin-top:12px"><span>أعيدوا كتابتها</span>
           <input name="pass2" type="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password"></label>
         <p class="form-error" hidden></p>
         <footer class="dlg-foot">
@@ -531,7 +643,7 @@ async function startApp({ db, role, subtitle, onReady, onSignup, help }) {
         return;
       }
       // حساب من صفحة ثانية: نطلّعه بهدوء ونعرض شاشة الدخول بدون أي رسالة
-      if (p && p.role === role) note = 'انتهت الجلسة. سجّل دخول مرة ثانية.';
+      if (p && p.role === role) note = 'انتهت الجلسة. سجّلوا دخولكم مرة ثانية.';
       await db.auth.signOut({ scope: 'local' });
     }
   } catch (e) {
@@ -565,8 +677,8 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
   wrap.className = 'auth';
   wrap.innerHTML = `
     <form class="auth-card" novalidate>
-      <img class="auth-brand" src="../shared/brand/logo-blue.png" alt="لاندريا LUNDRIA — Laundry in one click" width="720" height="190">
-      <h1 class="sr-only">لاندريا</h1>
+      <img class="auth-brand" src="../shared/brand/logo-blue.png" alt="لندريا LUNDRIA — Laundry in one click" width="720" height="190">
+      <h1 class="sr-only">لندريا</h1>
       <p class="auth-sub">${esc(subtitle)}</p>
       <label class="field">
         <span>اسم المستخدم</span>
@@ -581,7 +693,7 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
       <button class="btn btn-primary btn-lg btn-block" type="submit">دخول</button>
       ${onSignup
         ? '<p class="auth-help">ما عندكم حساب؟ <button type="button" class="link-btn" data-signup>إنشاء حساب جديد</button></p>'
-        : `<p class="auth-help">${esc(help || 'الحساب تنشئه لك المغسلة.')}</p>`}
+        : `<p class="auth-help">${esc(help || 'الحساب تنشئه لكم المغسلة.')}</p>`}
     </form>`;
   document.body.append(wrap);
   document.body.classList.remove('booting');
@@ -600,8 +712,8 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
     const user = form.elements.username.value.trim().toLowerCase();
     const pass = form.elements.password.value;
     const missing = [];
-    if (!user) missing.push({ name: 'username', msg: 'اكتب اسم المستخدم' });
-    if (!pass) missing.push({ name: 'password', msg: 'اكتب كلمة المرور' });
+    if (!user) missing.push({ name: 'username', msg: 'اكتبوا اسم المستخدم' });
+    if (!pass) missing.push({ name: 'password', msg: 'اكتبوا كلمة المرور' });
     if (showFieldErrors(form, missing, err)) return;
     await busy(btn, async () => {
       btn.textContent = 'جاري الدخول…';
@@ -661,13 +773,13 @@ function showForgot(db, wrap, username = '') {
     box.innerHTML = `
       <div class="auth-logo">${icon('key')}</div>
       <h1>نسيت كلمة المرور</h1>
-      <p class="auth-sub">اكتب اسم المستخدم، ونرسل رمز لإيميلك المسجّل في الحساب.</p>
+      <p class="auth-sub">اكتبوا اسم المستخدم، ونرسل رمز لإيميلكم المسجّل في الحساب.</p>
       <label class="field">
         <span>اسم المستخدم</span>
         <input name="username" class="input" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(username)}">
       </label>
       <p class="form-error" hidden></p>
-      <button class="btn btn-primary btn-lg btn-block" type="submit">أرسل الرمز</button>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">أرسلوا الرمز</button>
       <button type="button" class="link-btn auth-forgot" data-back>رجوع لتسجيل الدخول</button>`;
     $('[data-back]', box).onclick = back;
     box.elements.username.focus();
@@ -675,7 +787,7 @@ function showForgot(db, wrap, username = '') {
       e.preventDefault();
       const err = $('.form-error', box);
       const user = box.elements.username.value.trim().toLowerCase();
-      if (showFieldErrors(box, user ? [] : [{ name: 'username', msg: 'اكتب اسم المستخدم' }], err)) return;
+      if (showFieldErrors(box, user ? [] : [{ name: 'username', msg: 'اكتبوا اسم المستخدم' }], err)) return;
       await busy(e.submitter, async () => {
         try {
           const res = await callFunction(db, { action: 'forgot', username: user });
@@ -693,7 +805,7 @@ function showForgot(db, wrap, username = '') {
   const step2 = (user, email) => {
     box.innerHTML = `
       <div class="auth-logo">${icon('key')}</div>
-      <h1>اكتب الرمز</h1>
+      <h1>اكتبوا الرمز</h1>
       <p class="auth-sub">أرسلنا رمز من 6 أرقام إلى <span dir="ltr">${esc(email)}</span>. صالح 15 دقيقة.</p>
       <label class="field">
         <span>الرمز</span>
@@ -730,7 +842,7 @@ function showForgot(db, wrap, username = '') {
           f.elements.username.value = user;
           f.elements.password.value = '';
           f.elements.password.focus();
-          toast('تم تغيير كلمة المرور ✓ سجّل دخولك');
+          toast('تم تغيير كلمة المرور، سجّلوا دخولكم ✓');
         } catch (ex) {
           const c = errCode(ex);
           if (c === 'BAD_CODE') showFieldErrors(box, [{ name: 'code', msg: ERRORS.BAD_CODE }], err);
@@ -875,7 +987,9 @@ function issuesHTML(list, urls, canResolve = false, title = 'البلاغات') 
 }
 // زر «تم الحل»: يسأل وش الحل ويسجّله
 async function resolveIssue(db, id) {
-  const note = window.prompt('وش الحل؟ (مثال: رجّعنا الشرشفين، أو خصم على الفاتورة)');
+  const note = await promptAsk('تم حل البلاغ', 'وش الحل؟ يوصل للمنشأة مع البلاغ.', {
+    okLabel: 'تسجيل الحل', placeholder: 'مثال: رجّعنا الشرشفين، أو خصم على الفاتورة',
+  });
   if (note === null) return false;
   await rpc(db, 'issue_resolve', { p_id: Number(id), p_resolution: note.trim() || null });
   toast('تم تسجيل الحل ✓');

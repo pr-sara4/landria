@@ -1,0 +1,20 @@
+# هيدرات الحماية والتخزين لكل موقع (survey/researcher، partner، business)
+# deploy-site.yml يبني منه .htaccess لكل موقع عن طريق build-htaccess.js،
+# اللي يحط في script-src بصمات السكربتات المكتوبة داخل الصفحات (مثل الوضع الداكن وصفحات التحويل)
+<IfModule mod_headers.c>
+  Header always set X-Frame-Options "DENY"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header always set Permissions-Policy "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()"
+
+  # Report-Only: المتصفح يكتب المخالفات في الـ Console بس وما يمنع شي.
+  # بعد ما نتأكد ما فيه أخطاء، نغيّر الاسم لـ Content-Security-Policy عشان تتفعّل
+  Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com __INLINE_SCRIPTS__; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://cdnjs.cloudflare.com https://server.arcgisonline.com https://zktdfjklyemsddarjsxl.supabase.co; connect-src 'self' https://zktdfjklyemsddarjsxl.supabase.co wss://zktdfjklyemsddarjsxl.supabase.co https://geocode.arcgis.com https://overpass-api.de https://maps.mail.ru https://overpass.private.coffee; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://wa.me"
+
+  # صفحات HTML: المتصفح يتأكد من النسخة كل مرة (عشان أي نشر يوصل على طول)
+  # ملفات js/css روابطها فيها رقم النسخة (?v=) فتتحدث لحالها
+  <FilesMatch "\.html?$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>

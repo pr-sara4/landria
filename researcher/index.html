@@ -1,14 +1,12 @@
 <!doctype html>
 <html lang="ar" dir="rtl" data-i18n="1">
-    <script src="../shared/i18n-ur.js"></script>
-  <script src="../shared/i18n.js"></script>
-  <head>
+<head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#1162B4">
   <link rel="icon" type="image/png" href="../shared/brand/icon-64.png">
   <link rel="apple-touch-icon" href="../shared/brand/icon-180.png">
-  <title>لاندريا · لوحة الإدارة</title>
+  <title>لندريا · لوحة الإدارة</title>
   <!-- الوضع الداكن: نطبّقه قبل ما تنرسم الصفحة (اختيار المستخدم، أو إعداد الجهاز) -->
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('landria-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch (e) { document.documentElement.dataset.theme = 'light'; }</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,7 +15,11 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
   <link rel="stylesheet" href="../shared/style.css">
   <link rel="stylesheet" href="dashboard.css">
-    <script src="../shared/i18n-ur.js"></script>
+  <link rel="stylesheet" href="lead-form.css">
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="home.css">
+  <link rel="stylesheet" href="theme.css">
+  <script src="../shared/i18n-ur.js"></script>
   <script src="../shared/i18n.js"></script>
 </head>
 <body class="booting">
@@ -27,7 +29,7 @@
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-lockup">
-          <img class="brand-mark" src="../shared/brand/wordmark-white.png" alt="لاندريا LUNDRIA" width="560" height="101">
+          <img class="brand-mark" src="../shared/brand/wordmark-white.png" alt="لندريا LUNDRIA" width="560" height="101">
           <div class="brand-sub">لوحة الإدارة</div>
         </div>
       </div>
@@ -92,7 +94,11 @@
   <script src="zones.js"></script>
   <script src="operations.js"></script>
   <script src="finance.js"></script>
+  <script src="lead-fields.js"></script>
   <script src="leads.js"></script>
+  <script src="lead-outbox.js"></script>
+  <script src="lead-photos.js"></script>
+  <script src="lead-form.js"></script>
   <script src="text-fill.js"></script>
   <script src="import-leads.js"></script>
   <script src="signup-link.js"></script>
