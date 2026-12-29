@@ -6,11 +6,20 @@
    تشتغل بس في الصفحات اللي عليها <html data-i18n="1">
    ===================================================== */
 
-const LANG_KEY = 'landria-lang';
-const UI_EN = (() => {
-  try { return document.documentElement.dataset.i18n === '1' && localStorage.getItem(LANG_KEY) === 'en'; } catch { return false; }
+const LANGS = {
+  ar: { name: 'العربية', dir: 'rtl' },
+  en: { name: 'English', dir: 'ltr' },
+  ur: { name: 'اردو',    dir: 'rtl' },
+};
+const UI_LANG = (() => {
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    return document.documentElement.dataset.i18n === '1' && LANGS[saved] ? saved : 'ar';
+  } catch { return 'ar'; }
 })();
-if (UI_EN) { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; }
+const UI_EN = UI_LANG === 'en';   // common.js يعتمد عليه، لا ينحذف
+document.documentElement.lang = UI_LANG;
+document.documentElement.dir = LANGS[UI_LANG].dir;
 
 function setLang(lang) {
   try { localStorage.setItem(LANG_KEY, lang); } catch { /* */ }
@@ -208,28 +217,40 @@ const EN_PATTERNS = [
 // أسماء القطع (كلمة وحدة) تنترجم حتى لو جات داخل قائمة: «مفارش، مناشف»
 const EN_ITEMS = new Set(['مناشف', 'بطانيات', 'ستائر', 'مخدات', 'لحاف', 'لحافات', 'دواسات', 'شراشف']);
 
-const AR_RX = /[؀-ۿ]/;
-let EN_RX = null;
-function enRegex() {
-  if (EN_RX) return EN_RX;
-  // داخل الجمل: العبارات (أكثر من كلمة) وأسماء القطع بس. الكلمة الوحدة (فندق، الفرع…) تنترجم بس لو النص كله هي،
-  // عشان ما نخرب أسماء المنشآت والفروع اللي كتبها العميل
-  const keys = Object.keys(AR_EN).filter(k => (/\s/.test(k.trim()) && k.length > 3) || EN_ITEMS.has(k))
+const AR_RX = /[\u0600-\u06FF]/;
+const DICT     = UI_LANG === 'ur' ? AR_UR : AR_EN;
+const PATTERNS = UI_LANG === 'ur' ? UR_PATTERNS : EN_PATTERNS;
+const INLINE   = UI_LANG === 'ur' ? UR_INLINE : [];
+const DONE = new Set();      // نصوص ترجمناها خلاص
+const MISSING = new Set();   // نصوص ما لقينا لها ترجمة
+
+let PHRASE_RX = null;
+function phraseRegex() {
+  if (PHRASE_RX) return PHRASE_RX;
+  const keys = Object.keys(DICT).filter(k => (/\s/.test(k.trim()) && k.length > 3) || EN_ITEMS.has(k))
     .sort((a, b) => b.length - a.length)
     .map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  // الكلمة كاملة بس (ما نبدّل جزء من كلمة)
-  EN_RX = new RegExp(`(?<![\\u0621-\\u064A])(?:${keys.join('|')})(?![\\u0621-\\u064A])`, 'g');
-  return EN_RX;
+  const L = '\\u0621-\\u064A\\u0671-\\u06D3';   // حروف العربي + الأوردو
+  PHRASE_RX = new RegExp(`(?<![${L}])(?:${keys.join('|')})(?![${L}])`, 'g');
+  return PHRASE_RX;
+}
+
+function translate(s) {
+  const t = s.replace(/\s+/g, ' ').trim();
+  if (DICT[t] != null) return s.replace(s.trim(), () => DICT[t]);
+  for (const [rx, fn] of PATTERNS) if (rx.test(t)) return t.replace(rx, fn);
+  let out = s.replace(phraseRegex(), m => DICT[m]);
+  for (const [rx, to] of INLINE) out = out.replace(rx, to);
+  if (UI_EN) out = out.replace(/([A-Za-z)])،\s*/g, '$1, ').replace(/\s{2,}/g, ' ');
+  return out;
 }
 
 function tr(s) {
-  if (!UI_EN || !s || !AR_RX.test(s)) return s;
-  const t = s.replace(/\s+/g, ' ').trim();
-  if (AR_EN[t] != null) return s.replace(s.trim(), AR_EN[t]);
-  for (const [rx, fn] of EN_PATTERNS) if (fn && rx.test(t)) return t.replace(rx, fn);
-  const out = s.replace(enRegex(), m => AR_EN[m]);
-  // الفاصلة العربية بين الكلمات الإنجليزية
-  return out.replace(/([A-Za-z)])،\s*/g, '$1, ').replace(/\s{2,}/g, ' ');
+  if (UI_LANG === 'ar' || !s || !AR_RX.test(s) || DONE.has(s)) return s;
+  const out = translate(s);
+  if (out === s || (UI_EN && AR_RX.test(out))) MISSING.add(s.replace(/\s+/g, ' ').trim());
+  if (out !== s) DONE.add(out);
+  return out;
 }
 
 const TR_ATTRS = ['placeholder', 'title', 'aria-label'];
@@ -256,18 +277,19 @@ function trNode(n) {
 
 // زر تبديل اللغة (في رأس الصفحة، وفي صفحة الدخول)
 function langButton() {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'lang-btn';
-  b.setAttribute('translate', 'no');
-  b.lang = UI_EN ? 'ar' : 'en';
-  b.textContent = UI_EN ? 'عربي' : 'English';
-  b.onclick = () => setLang(UI_EN ? 'ar' : 'en');
-  return b;
+  const sel = document.createElement('select');
+  sel.className = 'lang-btn';
+  sel.setAttribute('translate', 'no');
+  sel.setAttribute('aria-label', 'Language');
+  for (const [code, l] of Object.entries(LANGS)) sel.add(new Option(l.name, code, false, code === UI_LANG));
+  sel.onchange = () => setLang(sel.value);
+  return sel;
 }
 function placeLangButtons() {
-  const tools = document.querySelector('.h-tools');
-  if (tools && !tools.querySelector('.lang-btn')) tools.prepend(langButton());
+  // المنشأة، الإدارة، المغسلة، رابط التعبئة
+  const spot = ['.h-tools', '.a-tools', '.sidebar-foot', '.invite-head']
+    .map(q => document.querySelector(q)).find(Boolean);
+  if (spot && !spot.querySelector('.lang-btn')) spot.prepend(langButton());
   const auth = document.querySelector('.auth-card, .auth');
   if (auth && !auth.querySelector('.lang-btn')) { const b = langButton(); b.classList.add('lang-float'); auth.prepend(b); }
 }
@@ -275,10 +297,10 @@ function placeLangButtons() {
 if (document.documentElement.dataset.i18n === '1') {
   const start = () => {
     placeLangButtons();
-    if (UI_EN) { trNode(document.body); document.title = tr(document.title); }
+    if (UI_LANG !== 'ar') { trNode(document.body); document.title = tr(document.title); }
     new MutationObserver(muts => {
       placeLangButtons();
-      if (!UI_EN) return;
+    if (UI_LANG === 'ar') return;
       for (const m of muts) {
         if (m.type === 'characterData') trNode(m.target);
         else if (m.type === 'attributes') trNode(m.target);
