@@ -547,8 +547,8 @@ function convertLead(l) {
     $('#cvEdit').onclick = () => { $('#dlgView').close(); openLeadForm(l); };
     return;
   }
-  // الافتراضي: اسم المستخدم = رقم السجل التجاري، وكلمة المرور 12345678 (يغيّرها العميل أول ما يدخل)
-  const DEFAULT_PASS = '12345678';
+  // الافتراضي: اسم المستخدم = رقم السجل التجاري، وكلمة مرور مؤقتة عشوائية (يغيّرها العميل أول ما يدخل)
+  const tempPass = genPassword();
   const crUser = /^\d{10}$/.test(l.cr_number || '') ? l.cr_number : '';
   openView(`
     <form id="formConvert" novalidate>
@@ -556,7 +556,7 @@ function convertLead(l) {
         <p>ينفتح لها حساب في ${l.facility_type === 'laundry' ? 'تطبيق المغاسل' : 'بوابة المنشآت'} ببياناتها المسجلة، وفرعها الأول من العنوان والموقع. أعطوا العميل بيانات الدخول، وأول ما يدخل يطلب منه يغيّر كلمة المرور.</p></header>
       <div class="form-grid">
         <label class="field"><span>اسم المستخدم * <span class="field-hint">إنجليزي صغير وأرقام</span></span><input name="username" class="input" dir="ltr" maxlength="32" autocapitalize="none" placeholder="مثال: alnakheel-hotel" value="${esc(crUser)}"></label>
-        <label class="field"><span>كلمة المرور * <span class="field-hint">مؤقتة، يغيّرها أول دخول</span></span><input name="password" class="input" dir="ltr" maxlength="72" value="${DEFAULT_PASS}"></label>
+        <label class="field"><span>كلمة المرور * <span class="field-hint">مؤقتة، يغيّرها أول دخول</span></span><input name="password" class="input" dir="ltr" maxlength="72" value="${tempPass}"></label>
       </div>
       <p class="form-error" hidden></p>
       <div class="dlg-actions" style="margin-top:16px">
