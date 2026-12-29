@@ -157,7 +157,7 @@ const AR_EN = {
   'ما عندكم حساب؟': 'No account?', 'إنشاء حساب جديد': 'Create a new account', 'عندكم حساب؟ تسجيل الدخول': 'Have an account? Log in', 'إنشاء الحساب': 'Create account', 'تم إنشاء الحساب ✓': 'Account created ✓',
   'إنشاء حساب منشأة في لاندريا': 'Create a facility account in Landria', 'إنشاء حساب مغسلة في لاندريا': 'Create a laundry account in Landria',
   'عبّوا بيانات منشأتكم كاملة، وأول فرع، وبيانات الدخول. بعدها تقدرون تطلبون على طول.': 'Fill in your full facility details, the first branch and the login details. Then you can order right away.',
-  'الحساب تنشئه لك المغسلة.': 'Your account is created by the laundry.', 'هذا حساب': 'This is an account for', '، وهذي صفحة': ', and this page is for',
+  'الحساب تنشئه لك المغسلة.': 'Your account is created by the laundry.',
   'نسيت كلمة المرور؟': 'Forgot password?', 'نسيت كلمة المرور': 'Forgot password', 'اكتب اسم المستخدم، ونرسل رمز لإيميلك المسجّل في الحساب.': 'Enter your username and we will send a code to the email on the account.',
   'أرسل الرمز': 'Send code', 'الرمز': 'Code', 'اكتب الرمز': 'Enter the code', 'أرسلنا رمز من 6 أرقام إلى': 'We sent a 6-digit code to', '. صالح 15 دقيقة.': '. Valid for 15 minutes.',
   'ما وصلني الرمز؟ أرسله مرة ثانية': "Didn't get the code? Send it again", 'كلمة المرور الجديدة': 'New password', 'رجوع لتسجيل الدخول': 'Back to log in',

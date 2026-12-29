@@ -281,29 +281,6 @@ async function copyText(text) {
 
 const EMAIL_DOMAIN = 'laundria.local';
 const ROLE_NAMES = { admin: 'مغسلة', hotel: 'منشأة', driver: 'مندوب', staff: 'فريق لاندريا' };
-// صفحة كل نوع حساب (مجلدات متجاورة) ومفتاح جلسته
-const ROLE_HOME = {
-  admin: { app: 'admin', url: window.LAUNDRIA_CONFIG.portals.laundry },
-  hotel: { app: 'hotel', url: window.LAUNDRIA_CONFIG.portals.facility },
-  staff: { app: 'staff', url: window.LAUNDRIA_CONFIG.portals.staff },
-};
-// ينقل الجلسة لصفحة الدور الصحيح ويحوّل عليها. يرجع false لو ما فيه صفحة (مثل المندوب)
-async function sendToRoleHome(db, role) {
-  const dest = ROLE_HOME[role];
-  if (!dest) return false;
-  // الجلسة ما تنتقل بين دومينين: لو الصفحة على دومين ثاني يسجّل دخوله هناك
-  if (new URL(dest.url, location.href).origin === location.origin) {
-    try {
-      const { data: { session } } = await db.auth.getSession();
-      if (!session) return false;
-      localStorage.setItem(`laundria-${dest.app}`, JSON.stringify(session));
-    } catch { return false; }
-  }
-  await db.auth.signOut({ scope: 'local' });
-  location.href = dest.url;
-  return true;
-}
-
 // كل صفحة لها جلسة دخول مستقلة، عشان تقدر تفتح صفحة المغسلة والمندوب على نفس الجهاز
 function makeClient(app) {
   const cfg = window.LAUNDRIA_CONFIG;
@@ -553,10 +530,8 @@ async function startApp({ db, role, subtitle, onReady, onSignup, help }) {
         onReady(p);
         return;
       }
-      if (p && p.active && p.role !== role && (await sendToRoleHome(db, p.role))) return;
-      note = p && p.role !== role
-        ? (p.role === 'driver' ? 'حساب المندوب يدخل من تطبيق المندوب مو من هذي الصفحة.' : `هذا حساب ${ROLE_NAMES[p.role]}، وهذي صفحة ${ROLE_NAMES[role]}.`)
-        : 'انتهت الجلسة. سجّل دخول مرة ثانية.';
+      // حساب من صفحة ثانية: نطلّعه بهدوء ونعرض شاشة الدخول بدون أي رسالة
+      if (p && p.role === role) note = 'انتهت الجلسة. سجّل دخول مرة ثانية.';
       await db.auth.signOut({ scope: 'local' });
     }
   } catch (e) {
@@ -635,25 +610,21 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
         const { data, error } = await db.auth.signInWithPassword({ email, password: pass });
         if (error) throw error;
         const p = await loadProfile(db, data.user.id);
-        if (!p || !p.active) {
+        // حساب من نوع ثاني: نطلّعه ونعرض نفس رسالة البيانات الغلط، عشان ما نكشف إن الحساب موجود
+        if (!p || p.role !== role) {
+          await db.auth.signOut({ scope: 'local' });
+          throw new Error('Invalid login credentials');
+        }
+        if (!p.active) {
           await db.auth.signOut({ scope: 'local' });
           throw new Error('banned');
         }
         rememberLogin(user, pass, p.name);   // بالخلفية: ما ننتظر نافذة «حفظ كلمة المرور»
-        if (p.role !== role) {
-          btn.textContent = 'جاري التحويل لصفحتك…';
-          if (await sendToRoleHome(db, p.role)) return;
-          await db.auth.signOut({ scope: 'local' });
-          throw new Error(`ROLE:${p.role}`);
-        }
         wrap.remove();
         document.body.classList.remove('locked');
         onReady(p);
       } catch (ex) {
-        const m = String(ex?.message || '');
-        err.textContent = m.startsWith('ROLE:')
-          ? (m.slice(5) === 'driver' ? 'حساب المندوب يدخل من تطبيق المندوب مو من هذي الصفحة.' : `هذا حساب ${ROLE_NAMES[m.slice(5)] || ''}، وهذي صفحة ${ROLE_NAMES[role]}.`)
-          : errText(ex);
+        err.textContent = errText(ex);
         err.hidden = false;
       } finally {
         btn.textContent = 'دخول';
