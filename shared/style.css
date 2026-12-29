@@ -1093,7 +1093,7 @@ tr.row-off td { color: var(--ink-3); }
 .btn.br-off:hover { background: var(--t-red-bg); border-color: var(--t-red-line); }
 .cell-actions { align-items: center; }
 .cell-actions .btn { white-space: nowrap; }
-#dlgBranchUsers { width: min(980px, calc(100vw - 32px)); }
+#dlgBranchUsers, #dlgStaff { width: min(980px, calc(100vw - 32px)); }
 .bu-list .table th, .bu-list .table td { padding-inline: 10px; }
 .bu-list .perm-chips { min-width: 236px; }
 .bu-list .table td:last-child { width: 1%; }
@@ -1107,6 +1107,18 @@ tr.row-off td { color: var(--ink-3); }
 .perm-opt input { margin-top: 4px; accent-color: var(--blue-700); }
 .perm-opt b { display: block; color: var(--ink); }
 .perm-opt small { display: block; color: var(--ink-2); font-weight: 400; font-size: 12.5px; }
+/* المغسلة: إعدادات التشغيل */
+.ops-card { margin-bottom: 18px; }
+.ops-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ops-modes input { accent-color: var(--blue-700); }
+.ops-steps { margin: 16px 0 0; padding: 0; border: 0; }
+.ops-steps[hidden] { display: none; }
+.ops-steps legend { margin-bottom: 8px; font-weight: 600; color: var(--ink); }
+.perm-opt:has(input:disabled) { cursor: default; opacity: .8; }
+.ops-count { margin: 10px 0 0; color: var(--ink-2); font-size: 13.5px; }
+.ops-foot { display: flex; justify-content: flex-end; margin-top: 14px; }
+.bu-list select[data-title] { min-width: 150px; height: 34px; padding-block: 0; font-size: 13px; }
+@media (max-width: 640px) { .ops-modes { grid-template-columns: minmax(0, 1fr); } }
 .perm-opts.invalid { border: 1.5px solid var(--danger); border-radius: 14px; padding: 6px; }
 .perm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .perm-chip {

@@ -9,7 +9,7 @@ const Ent = { profiles: [], facilities: new Map(), branches: [], stats: { laundr
 async function loadEntities(force = false) {
   if (!force && Date.now() - Ent.at < 20000) return;
   const [p, f, b, s] = await Promise.all([
-    db.from('profiles').select('id,role,username,name,phone,email,active,created_at,laundry_id,org_id,branch_id').in('role', ['admin', 'hotel', 'driver']).order('created_at', { ascending: false }).limit(5000),
+    db.from('profiles').select('id,role,username,name,phone,email,active,created_at,laundry_id,org_id,branch_id').neq('role', 'staff').order('created_at', { ascending: false }).limit(5000),
     db.from('facilities').select('*').limit(5000),
     db.from('branches').select('*').order('created_at').limit(10000),
     hasAny('laundries', 'facilities') ? rpc(db, 'staff_entity_stats') : Promise.resolve({ laundries: [], facilities: [] }),
@@ -32,6 +32,58 @@ function entityState(p, kind) {
   if (!p.active) return ['موقوفة', 'off'];
   if (!facilityComplete(f, true) || !brs.length) return ['بياناتها ناقصة', 'wait'];
   return [kind === 'laundry' ? 'نشطة' : 'نشطة', 'done'];
+}
+
+/* ---------- المغاسل: إعدادات التشغيل (مبسط / متعدد الأقسام) وصلاحيات الموظفين ---------- */
+const LAUNDRY_STEPS = [['receive', 'الاستلام'], ['sort', 'الفرز'], ['wash', 'الغسيل والتجفيف'], ['iron', 'الكوي'],
+  ['quality', 'فحص الجودة'], ['pack', 'التغليف'], ['deliver', 'التسليم']];
+const LOCKED_STEPS = ['receive', 'wash', 'deliver'];
+const stepText = k => (LAUNDRY_STEPS.find(s => s[0] === k) || [k, k])[1];
+const staffPermsText = x => [...(x.laundry_perms || []).filter(p => p !== 'manage').map(stepText),
+  ...((x.laundry_perms || []).includes('manage') ? ['الإدارة'] : [])].join('، ') || '—';
+
+function opsSection(f, canEdit) {
+  const mode = f.ops_mode || 'simple';
+  const on = f.ops_steps || LAUNDRY_STEPS.map(s => s[0]);
+  const summary = mode === 'multi'
+    ? `تشغيل متعدد الأقسام · المراحل المفعلة (${on.length}): ${on.map(stepText).join('، ')}`
+    : 'تشغيل مبسط (شاشة موحدة)';
+  if (!canEdit || !f.id) return `<div class="dv-sec"><h4>${icon('layers')}إعدادات التشغيل</h4><p class="muted-note" style="padding:8px 0">${esc(summary)}</p></div>`;
+  return `<form class="dv-sec ops-form" id="opsForm" novalidate><h4>${icon('layers')}إعدادات التشغيل</h4>
+      <div class="ops-modes">
+        <label><input type="radio" name="mode" value="simple"${mode === 'simple' ? ' checked' : ''}> تشغيل مبسط (شاشة موحدة)</label>
+        <label><input type="radio" name="mode" value="multi"${mode === 'multi' ? ' checked' : ''}> تشغيل متعدد الأقسام</label>
+      </div>
+      <div class="ops-steps" ${mode === 'multi' ? '' : 'hidden'}><span class="muted">مراحل التشغيل المفعلة</span>
+        ${LAUNDRY_STEPS.map(([k, n]) => `<label><input type="checkbox" name="step" value="${k}"${on.includes(k) || LOCKED_STEPS.includes(k) ? ' checked' : ''}${LOCKED_STEPS.includes(k) ? ' disabled' : ''}> ${n}</label>`).join('')}
+        <span class="muted">المراحل المفعلة: <b data-ops-count></b></span>
+      </div>
+      <button type="submit" class="btn btn-light btn-sm">${icon('check')}حفظ إعدادات التشغيل</button>
+    </form>`;
+}
+
+function bindOpsForm(root, laundryId, f, done) {
+  const form = $('#opsForm', root);
+  if (!form) return;
+  const sync = () => {
+    $('.ops-steps', form).hidden = form.elements.mode.value !== 'multi';
+    $('[data-ops-count]', form).textContent = $('input[name="step"]:checked', form).length;
+  };
+  form.addEventListener('change', sync);
+  sync();
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const p_steps = $('input[name="step"]:checked', form).map(x => x.value);
+    if (!p_steps.some(k => ['iron', 'quality', 'pack'].includes(k))) { toast('فعّلوا الكوي أو فحص الجودة أو التغليف'); return; }
+    await busy(e.submitter, async () => {
+      try {
+        const res = await rpc(db, 'laundry_set_ops', { p_mode: form.elements.mode.value, p_steps, p_laundry: laundryId });
+        Object.assign(f, res);
+        toast('تم حفظ إعدادات التشغيل ✓');
+        done();
+      } catch (ex) { toast(errText(ex)); }
+    });
+  });
 }
 
 function entityPage(kind) {
@@ -65,7 +117,7 @@ function entityPage(kind) {
         return {
           p, f, st, state: entityState(p, kind),
           branches: Ent.branches.filter(b => b.owner_id === p.id && b.active).length,
-          people: Ent.profiles.filter(x => (isL ? x.laundry_id === p.id : x.org_id === p.id)).length,
+          people: Ent.profiles.filter(x => x.org_id === p.id || (isL && x.laundry_id === p.id)).length,
         };
       });
     },
@@ -185,7 +237,9 @@ function entityPage(kind) {
       if (!r) return;
       const { p, f, st } = r;
       const brs = Ent.branches.filter(b => b.owner_id === id);
+      // المغسلة: مناديبها (laundry_id) وموظفين فروعها (org_id). المنشأة: حسابات فروعها
       const people = Ent.profiles.filter(x => (isL ? x.laundry_id === id : x.org_id === id));
+      const staff = isL ? Ent.profiles.filter(x => x.org_id === id && x.role === 'laundry_staff') : [];
       const canToggle = has(perm + '.edit');
       openView(`
         <div class="dv-head">
@@ -219,8 +273,13 @@ function entityPage(kind) {
         <div class="dv-sec"><h4>${icon('users')}${isL ? `المناديب (${people.length})` : `حسابات الفروع (${people.length})`}</h4>
           ${people.length ? `<ul class="dv-list">${people.map(x => `<li><b>${esc(x.name)}</b> <span dir="ltr" class="muted">@${esc(x.username)}</span>
             ${x.active ? '' : '<span class="badge off">موقوف</span>'}${x.phone ? ` · ${telLink(x.phone)}` : ''}${canToggle ? ` <button type="button" class="link-btn" data-reset="${x.id}">كلمة مرور جديدة</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted-note" style="padding:8px 0">ما فيه حسابات تابعة</p>'}</div>
+        ${isL ? `<div class="dv-sec"><h4>${icon('users')}موظفين المغسلة (${staff.length})</h4>
+          ${staff.length ? `<ul class="dv-list">${staff.map(x => `<li><b>${esc(x.name)}</b> <span dir="ltr" class="muted">@${esc(x.username)}</span>
+            ${x.active ? '' : '<span class="badge off">موقوف</span>'} <span class="sub-cell">${esc(staffPermsText(x))}</span></li>`).join('')}</ul>` : '<p class="muted-note" style="padding:8px 0">ما أضافوا موظفين بعد</p>'}</div>
+        ${opsSection(f, canToggle)}` : ''}
         ${canToggle ? `<div class="dv-actions"><button type="button" class="btn ${p.active ? 'btn-light' : 'btn-primary'}" id="btnToggle">${icon('power')}${p.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}</button><button type="button" class="btn btn-light" data-reset="${p.id}">${icon('key')}كلمة مرور جديدة</button></div>` : ''}`);
-      $$('[data-reset]', $('#viewBody')).forEach(b => { b.onclick = () => resetAccountPassword(Ent.profiles.find(x => x.id === b.dataset.reset)); });
+      $('[data-reset]', $('#viewBody')).forEach(b => { b.onclick = () => resetAccountPassword(Ent.profiles.find(x => x.id === b.dataset.reset)); });
+      if (isL) bindOpsForm($('#viewBody'), id, f, () => this.refresh());
       $('#btnToggle')?.addEventListener('click', async e => {
         const ok = await confirmAsk(p.active ? 'إيقاف الحساب؟' : 'تفعيل الحساب؟',
           p.active ? `بيوقف ${f.brand_name || p.name} مع كل حساباته التابعة (${isL ? 'المناديب' : 'حسابات الفروع'}). ما راح يقدرون يدخلون ولا يستقبلون طلبات.`

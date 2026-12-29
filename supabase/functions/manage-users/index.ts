@@ -2,7 +2,8 @@
 // manage-users — الحسابات في لاندريا
 // signup: المنشأة أو المغسلة تسجّل بنفسها (الحساب + البيانات + أول فرع)
 // forgot / reset: نسيت كلمة المرور (رمز من 6 أرقام يوصل للإيميل المسجّل)
-// create / update: المغسلة (admin) تدير مناديبها
+// create / update: المغسلة (admin) تدير مناديبها (الحين من لندريا) وحسابها
+// laundry_user_create / laundry_user_update: المغسلة تدير موظفين فروعها (laundry_staff) وصلاحيات أقسامهم
 // branch_user_create / update: الحساب الرئيسي للمنشأة يدير حسابات فروعه
 // staff_bootstrap: أول حساب لإدارة لاندريا (مرة وحدة، برمز الإعداد)
 // staff_create / staff_update: فريق لاندريا (team.create / team.edit)، وإيقاف/تفعيل أو كلمة مرور جديدة للمغاسل والمنشآت (laundries.edit / facilities.edit)
@@ -17,7 +18,10 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 const EMAIL_DOMAIN = 'laundria.local';
-const ROLES = ['admin', 'hotel', 'driver', 'staff'];
+const ROLES = ['admin', 'hotel', 'driver', 'staff', 'laundry_staff'];
+// أقسام المغسلة (receive..deliver) + manage = الإحصائيات والسجل والبلاغات
+const LAUNDRY_PERMS = ['receive', 'sort', 'wash', 'iron', 'quality', 'pack', 'deliver', 'manage'];
+const LAUNDRY_TITLES = ['manager', 'supervisor', 'general', 'receive', 'sort', 'wash', 'iron', 'quality', 'pack', 'deliver', 'custom'];
 const STAFF_PERMS = [
   'overview', 'laundries', 'facilities', 'orders', 'finance', 'expenses', 'prices', 'research', 'field', 'team',
   'zones', 'branches', 'departments', 'roles', 'reports', 'hr',
@@ -146,7 +150,7 @@ async function callerProfile(req: Request) {
 // extra: حقول يحددها السيرفر بس (المغسلة/المنشأة/الفرع اللي يتبعها الحساب)
 async function createAccount(
   input: Record<string, unknown>,
-  extra: { laundry_id?: string | null; org_id?: string | null; branch_id?: number | null; staff_perms?: string[]; staff_custom?: boolean; staff_title?: string | null; staff_role?: string | null; staff_dept?: number | null; staff_branch?: number | null; must_change_password?: boolean } = {},
+  extra: { laundry_id?: string | null; org_id?: string | null; branch_id?: number | null; staff_perms?: string[]; staff_custom?: boolean; staff_title?: string | null; staff_role?: string | null; laundry_perms?: string[]; laundry_title?: string | null; staff_dept?: number | null; staff_branch?: number | null; must_change_password?: boolean } = {},
 ) {
   const role = String(input.role);
   if (!ROLES.includes(role)) throw new Fail('BAD_ROLE');
@@ -182,6 +186,7 @@ async function createAccount(
     org_id: extra.org_id ?? null,
     branch_id: extra.branch_id ?? null,
     must_change_password: extra.must_change_password ?? false,
+    ...(role === 'laundry_staff' ? { laundry_perms: extra.laundry_perms ?? [], laundry_title: extra.laundry_title ?? null } : {}),
     ...(role === 'staff' ? { staff_perms: extra.staff_perms ?? [], staff_custom: extra.staff_custom ?? false, staff_title: extra.staff_title ?? null, staff_role: extra.staff_role ?? null, staff_dept: extra.staff_dept ?? null, staff_branch: extra.staff_branch ?? null } : {}),
   };
   const { data: row, error: e2 } = await sb.from('profiles').insert(profile).select().single();
@@ -397,6 +402,7 @@ Deno.serve(async (req) => {
     if (!me || !me.active) throw new Fail('NOT_ALLOWED', 403);
     const isLaundry = me.role === 'admin';
     const isOrgOwner = me.role === 'hotel' && !me.org_id;
+    const isLaundryOwner = isLaundry && !me.org_id;
 
     const isStaff = me.role === 'staff';
     const can = (perm: string) => isStaff && Array.isArray(me.staff_perms) && me.staff_perms.includes(perm);
@@ -634,7 +640,7 @@ Deno.serve(async (req) => {
         const { data: kids } = await sb.from('profiles').select('*').or(`org_id.eq.${target.id},laundry_id.eq.${target.id}`).eq('active', true);
         for (const k of kids || []) await updateAccount(me, k, { active: false });
       }
-      const kind = target.role === 'hotel' ? 'المنشأة' : target.role === 'driver' ? 'المندوب' : 'المغسلة';
+      const kind = target.role === 'hotel' ? 'المنشأة' : target.role === 'driver' ? 'المندوب' : target.role === 'laundry_staff' ? 'موظف المغسلة' : 'المغسلة';
       await audit(me, 'account_update', target.role === 'hotel' ? 'facilities' : 'laundries', target.id,
         `${'active' in input ? (input.active ? 'فعّل' : 'أوقف') : 'عطى كلمة مرور جديدة لـ'} حساب ${kind} «${target.name}»`);
       return reply({ profile: row });
@@ -657,12 +663,25 @@ Deno.serve(async (req) => {
       return reply({ profile: await createAccount({ ...input, role: 'hotel' }, { org_id: me.id, branch_id: branchId }) });
     }
 
-    // ---- تعديل حساب: المغسلة (حسابها ومناديبها) أو المنشأة (حسابات فروعها) ----
-    if (action === 'update' || action === 'branch_user_update') {
+    // ---- المغسلة: موظف لفرع من فروعها، بصلاحيات أقسام ----
+    if (action === 'laundry_user_create') {
+      if (!isLaundryOwner) throw new Fail('NOT_ALLOWED', 403);
+      const branchId = Number(input.branch_id);
+      const { data: b } = await sb.from('branches').select('id').eq('id', branchId).eq('owner_id', me.id).maybeSingle();
+      if (!b) throw new Fail('BAD_BRANCH');
+      const perms = Array.isArray(input.perms) ? [...new Set(input.perms.filter((x): x is string => typeof x === 'string' && LAUNDRY_PERMS.includes(x)))].sort() : [];
+      if (!perms.length) throw new Fail('BAD_PERMS');
+      const title = typeof input.title === 'string' && LAUNDRY_TITLES.includes(input.title) ? input.title : 'custom';
+      return reply({ profile: await createAccount({ ...input, role: 'laundry_staff' }, { org_id: me.id, branch_id: branchId, laundry_perms: perms, laundry_title: title }) });
+    }
+
+    // ---- تعديل حساب: المغسلة (حسابها ومناديبها وموظفينها) أو المنشأة (حسابات فروعها) ----
+    if (action === 'update' || action === 'branch_user_update' || action === 'laundry_user_update') {
       const id = typeof input.id === 'string' ? input.id : '';
       const { data: target } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
       if (!target) throw new Fail('NOT_FOUND', 404);
       const allowed = (isLaundry && (target.id === me.id || target.laundry_id === me.id))
+        || (isLaundryOwner && target.role === 'laundry_staff' && target.org_id === me.id)
         || (isOrgOwner && target.org_id === me.id);
       if (!allowed) throw new Fail('NOT_ALLOWED', 403);
       return reply({ profile: await updateAccount(me, target, input) });
