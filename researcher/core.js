@@ -109,8 +109,9 @@ function armReveal(root) {
     revealIO.observe(el);
   }
 }
+// صفحة رابط التعبئة (invite.html) ما فيها .main، وبدون الشرط يوقف باقي الملف
 let revealQueued = false;
-new MutationObserver(() => {
+if ($('.main')) new MutationObserver(() => {
   if (!revealArmed || revealQueued) return;
   revealQueued = true;
   requestAnimationFrame(() => { revealQueued = false; const pg = $(`#page-${current}`); if (pg) armReveal(pg); });
