@@ -4,6 +4,7 @@
 // forgot / reset: نسيت كلمة المرور (رمز من 6 أرقام يوصل للإيميل المسجّل)
 // create / update: المغسلة (admin) تدير مناديبها (الحين من لندريا) وحسابها
 // laundry_user_create / laundry_user_update: المغسلة تدير موظفين فروعها (laundry_staff) وصلاحيات أقسامهم
+// driver_create / driver_update: فريق لندريا (laundries.edit) يدير المناديب: إضافة، تعديل، نقل لمغسلة ثانية، إيقاف
 // branch_user_create / update: الحساب الرئيسي للمنشأة يدير حسابات فروعه
 // staff_bootstrap: أول حساب لإدارة لاندريا (مرة وحدة، برمز الإعداد)
 // staff_create / staff_update: فريق لاندريا (team.create / team.edit)، وإيقاف/تفعيل أو كلمة مرور جديدة للمغاسل والمنشآت (laundries.edit / facilities.edit)
@@ -643,6 +644,48 @@ Deno.serve(async (req) => {
       const kind = target.role === 'hotel' ? 'المنشأة' : target.role === 'driver' ? 'المندوب' : target.role === 'laundry_staff' ? 'موظف المغسلة' : 'المغسلة';
       await audit(me, 'account_update', target.role === 'hotel' ? 'facilities' : 'laundries', target.id,
         `${'active' in input ? (input.active ? 'فعّل' : 'أوقف') : 'عطى كلمة مرور جديدة لـ'} حساب ${kind} «${target.name}»`);
+      return reply({ profile: row });
+    }
+
+    // ---- فريق لندريا: المناديب (laundries.edit) ----
+    if (action === 'driver_create' || action === 'driver_update') {
+      if (!can('laundries.edit')) throw new Fail('NOT_ALLOWED', 403);
+      // المغسلة اللي يتبعها المندوب لازم تكون حساب مغسلة رئيسي
+      const laundryOf = async (v: unknown) => {
+        const id = typeof v === 'string' ? v : '';
+        const { data: l } = await sb.from('profiles').select('id,name').eq('id', id).eq('role', 'admin').is('org_id', null).maybeSingle();
+        if (!l) throw new Fail('BAD_LAUNDRY');
+        return l;
+      };
+      if (action === 'driver_create') {
+        const l = await laundryOf(input.laundry_id);
+        const profile = await createAccount({ ...input, role: 'driver' }, { laundry_id: l.id });
+        await audit(me, 'driver_create', 'laundries', profile.id, `أضاف المندوب «${profile.name}» (@${profile.username}) لمغسلة «${l.name}»`);
+        return reply({ profile });
+      }
+      const id = typeof input.id === 'string' ? input.id : '';
+      const { data: target } = await sb.from('profiles').select('*').eq('id', id).eq('role', 'driver').maybeSingle();
+      if (!target) throw new Fail('NOT_FOUND', 404);
+      const upd: Record<string, unknown> = {};
+      for (const k of ['name', 'phone', 'active', 'password']) if (k in input) upd[k] = input[k];
+      let row = await updateAccount(me, target, upd);
+      const did: string[] = [];
+      if ('name' in input || 'phone' in input) did.push('عدّل البيانات');
+      if ('active' in input) did.push(input.active ? 'فعّل الحساب' : 'أوقف الحساب');
+      if (input.password) did.push('عطى كلمة مرور جديدة');
+      // النقل لمغسلة ثانية: بس لو ما عنده مشوار مفتوح (عشان ما يضيع طلب بين مغسلتين)
+      if ('laundry_id' in input && input.laundry_id !== target.laundry_id) {
+        const l = await laundryOf(input.laundry_id);
+        const { count } = await sb.from('orders').select('id', { count: 'exact', head: true })
+          .is('cancelled_at', null).is('delivered_at', null)
+          .or(`pickup_driver_id.eq.${target.id},return_driver_id.eq.${target.id}`);
+        if (count) throw new Fail('DRIVER_BUSY');
+        const { data, error } = await sb.from('profiles').update({ laundry_id: l.id }).eq('id', target.id).select().single();
+        if (error) throw new Fail(`DB_ERROR: ${error.message}`, 500);
+        row = data;
+        did.push(`نقله لمغسلة «${l.name}»`);
+      }
+      if (did.length) await audit(me, 'driver_update', 'laundries', target.id, `${did.join('، ')} للمندوب «${target.name}»`);
       return reply({ profile: row });
     }
 

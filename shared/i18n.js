@@ -259,6 +259,27 @@ const AR_EN = {
   'تم تعديل الوظيفة ✓': 'Job updated ✓',
   'كلمة مرور حسابكم اللي تدخلون فيه هذي الصفحة.': 'The password for the account you use on this page.',
   'موظفين المغسلة': 'Laundry staff',
+  // ---- لوحة لندريا: المناديب ----
+  'مناديب لندريا: كل مندوب يتبع مغسلة، ويستلم ويوصّل طلباتها من تطبيق المناديب': 'Lundria drivers: each driver belongs to a laundry and picks up and delivers its orders from the driver app',
+  'المناديب': 'Drivers',
+  'إضافة مندوب': 'Add driver',
+  'إضافة المندوب': 'Add driver',
+  'تمت إضافة المندوب ✓': 'Driver added ✓',
+  'عندهم مشاوير الحين': 'On a trip now',
+  'مغاسل فيها مناديب': 'Laundries with drivers',
+  'مشاوير مفتوحة': 'Open trips',
+  'المغسلة': 'Laundry',
+  'المغسلة *': 'Laundry *',
+  'اختاروا المغسلة': 'Choose the laundry',
+  'كل المغاسل': 'All laundries',
+  'كل الحالات': 'All statuses',
+  'النشطين': 'Active',
+  'الموقوفين': 'Suspended',
+  'ما فيه مناديب بعد': 'No drivers yet',
+  'المندوب يدخل بهالبيانات في تطبيق المناديب، ويشوف طلبات المغسلة اللي تختارونها بس.': 'The driver logs in to the driver app with these details and sees only the chosen laundry\'s orders.',
+  'عدّلوا بياناته، أو انقلوه لمغسلة ثانية (لو ما عنده مشوار مفتوح).': 'Edit their details, or move them to another laundry (if they have no open trip).',
+  'من تطبيق المناديب': 'From the driver app',
+  'أرسلوها للمندوب (واتساب مثلًا). كلمة المرور ما تنعرض مرة ثانية.': 'Send it to the driver (WhatsApp, for example). The password won\'t be shown again.',
 };
 
 // نصوص فيها أرقام أو بيانات
