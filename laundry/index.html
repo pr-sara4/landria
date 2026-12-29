@@ -17,8 +17,12 @@
     #orderCounts { grid-template-columns: repeat(4, 1fr); }
     #orderCounts .stat { font: inherit; color: inherit; text-align: start; cursor: pointer; }
     #orderCounts .stat[aria-pressed="true"] { border-color: var(--blue-600); box-shadow: 0 0 0 2px var(--blue-600); }
-    @media (min-width: 901px) { #board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    /* عدد الأعمدة حسب نموذج التشغيل وصلاحيات الحساب (--cols من laundry.js)، ولو كثرت تتمرر بالعرض */
+    @media (min-width: 901px) { #board { grid-template-columns: repeat(var(--cols, 4), minmax(210px, 1fr)); overflow-x: auto; padding-bottom: 4px; } }
     @media (max-width: 640px) { #orderCounts { grid-template-columns: repeat(2, 1fr); } }
+    /* الاسم فوق، وتحته زر كلمة المرور والخروج */
+    .side-user { flex-wrap: wrap; }
+    .side-user b { flex: 1 0 100%; }
   </style>
   <script src="../shared/i18n-ur.js"></script>
   <script src="../shared/i18n.js"></script>
@@ -39,13 +43,14 @@
         <a href="#orders" data-page="orders" data-icon="clipboard">الطلبات <span class="nav-badge" id="navActiveCount">0</span></a>
         <a href="#dashboard" data-page="dashboard" data-icon="chart">الإحصائيات</a>
         <a href="#history" data-page="history" data-icon="clock">السجل</a>
-        <a href="#accounts" data-page="accounts" data-icon="users">المناديب</a>
         <a href="#facility" data-page="facility" data-icon="building">المنشأة</a>
+        <a href="#branches" data-page="branches" data-icon="branches">إدارة الفروع</a>
       </nav>
 
       <div class="sidebar-foot">
         <div class="side-user">
           <b id="meName"></b>
+          <button type="button" id="btnMyPass" data-icon="key">كلمة المرور</button>
           <button type="button" id="btnLogout" data-icon="logout">خروج</button>
         </div>
       </div>
@@ -111,32 +116,30 @@
       </section>
 
 
-      <!-- ============ صفحة المناديب ============ -->
-      <section class="page" id="page-accounts" hidden>
-        <header class="page-head">
-          <div>
-            <h1>المناديب</h1>
-            <p class="page-sub">مناديب مغسلتكم. أنتم اللي تنشئون حساباتهم.</p>
-          </div>
-          <div class="head-actions">
-            <button class="btn btn-primary" data-new-account="driver" data-icon="truck">إضافة مندوب</button>
-          </div>
-        </header>
-        <div class="acc-grid" id="accountsBody"></div>
-      </section>
-
-      <!-- ============ صفحة المنشأة (بيانات المغسلة وفروعها) ============ -->
+      <!-- ============ صفحة المنشأة (بيانات المغسلة) ============ -->
       <section class="page" id="page-facility" hidden>
         <header class="page-head">
           <div>
             <h1>بيانات المغسلة</h1>
-            <p class="page-sub">بيانات منشأتكم وفروعكم. ما يشوفها أحد غيركم.</p>
+            <p class="page-sub">بيانات منشأتكم. ما يشوفها أحد غيركم.</p>
           </div>
         </header>
-        <div class="setup-bar" id="setupBar" hidden></div>
+        <div class="setup-bar" data-setup hidden></div>
         <div id="facilityForm"></div>
-        <h2 class="sub-title" id="branchesTitle">الفروع</h2>
-        <div id="facilityBranches"></div>
+      </section>
+
+      <!-- ============ إدارة الفروع: نموذج التشغيل + الفروع وموظفينها ============ -->
+      <section class="page" id="page-branches" hidden>
+        <header class="page-head">
+          <div>
+            <h1>إدارة الفروع</h1>
+            <p class="page-sub">طريقة التشغيل، وفروعكم على الخريطة، وموظفين كل فرع وأقسامهم.</p>
+          </div>
+        </header>
+        <div class="setup-bar" data-setup hidden></div>
+        <div id="opsBox"></div>
+        <h2 class="sub-title">الفروع</h2>
+        <div id="branchesBox"></div>
       </section>
 
     </main>
@@ -182,43 +185,6 @@
     </form>
   </dialog>
 
-  <!-- ============ نافذة: حساب مندوب ============ -->
-  <dialog id="dlgAccount" class="dialog">
-    <form id="formAccount" method="dialog" novalidate>
-      <header class="dlg-head">
-        <h2 id="accTitle"></h2>
-        <p id="accSub"></p>
-      </header>
-      <div class="form-grid">
-        <label class="field full">
-          <span id="accNameLabel">الاسم *</span>
-          <input name="name" class="input" maxlength="80" autocomplete="off">
-        </label>
-        <label class="field" data-create-only>
-          <span>اسم المستخدم * <span class="field-hint">إنجليزي صغير وأرقام</span></span>
-          <input name="username" class="input" dir="ltr" maxlength="32" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="hotel-rim">
-        </label>
-        <label class="field" data-create-only>
-          <span>كلمة المرور * <span class="field-hint">8 أحرف على الأقل</span></span>
-          <span class="input-row">
-            <input name="password" type="password" class="input" dir="ltr" maxlength="72" autocomplete="new-password">
-            <button type="button" class="btn btn-light btn-sm" data-gen-pass>توليد</button>
-          </span>
-        </label>
-        <label class="field" data-driver-only>
-          <span>رقم الجوال</span>
-          <input name="phone" class="input" inputmode="tel" dir="ltr" maxlength="20" placeholder="05xxxxxxxx" autocomplete="off">
-        </label>
-      </div>
-      <p class="form-error" id="accError" hidden></p>
-      <div class="cred-box" id="accCreds" hidden></div>
-      <footer class="dlg-foot" id="accFoot">
-        <button type="button" class="btn btn-light" data-close>إلغاء</button>
-        <button type="submit" class="btn btn-primary" id="accSubmit">حفظ</button>
-      </footer>
-    </form>
-  </dialog>
-
   <!-- ============ نافذة: كلمة مرور جديدة ============ -->
   <dialog id="dlgPassword" class="dialog dialog-sm">
     <form id="formPassword" method="dialog" novalidate>
@@ -254,5 +220,6 @@
   <script src="../shared/common.js"></script>
   <script src="../shared/facility-forms.js"></script>
   <script src="laundry.js"></script>
+  <script src="branches.js"></script>
 </body>
 </html>

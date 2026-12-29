@@ -32,7 +32,7 @@ const PERM_SECTIONS = [
 
 /* ============ الصفحات ============ */
 const Pages = {};                 // name → { icon, group, title(), sub(), allowed(), tools?(), show(el), refresh?() }
-const NAV_ORDER = ['overview', 'zones', 'laundries', 'facilities', 'orders', 'finance', 'expenses', 'prices', 'newlead', 'leads', 'team', 'roles', 'departments', 'reports'];
+const NAV_ORDER = ['overview', 'zones', 'laundries', 'drivers', 'facilities', 'orders', 'finance', 'expenses', 'prices', 'newlead', 'leads', 'team', 'roles', 'departments', 'reports'];
 let current = null;
 
 function buildNav() {

@@ -280,3 +280,10 @@ select.input {
 .badge.bad { background: var(--t-red-bg); color: var(--t-red); }
 
 @media (max-width: 640px) { .a-card .card-head { flex-wrap: wrap; } .a-card .card-tools { flex-wrap: wrap; } }
+
+/* تفاصيل المغسلة: إعدادات التشغيل */
+.ops-form .ops-modes { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 8px; }
+.ops-form .ops-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 10px; }
+.ops-form .ops-steps[hidden] { display: none; }
+.ops-form label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.ops-form input { accent-color: var(--blue-700); }

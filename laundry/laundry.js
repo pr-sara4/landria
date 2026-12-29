@@ -10,7 +10,22 @@
 // الفترات بين المراحل (للإحصائيات)
 const STEP_NAMES = ['انتظار قبل الغسيل', 'الغسيل', 'الكوي والتغليف', 'انتظار المندوب'];
 
-const PAGES = ['orders', 'dashboard', 'history', 'accounts', 'facility'];
+const PAGES = ['orders', 'dashboard', 'history', 'branches', 'facility'];
+
+// أقسام المغسلة في التشغيل متعدد الأقسام (stage = المرحلة اللي يتبعها القسم في قاعدة البيانات)
+const STEPS = [
+  { key: 'receive', name: 'الاستلام', to: 'للاستلام', stage: 0 },
+  { key: 'sort', name: 'الفرز', to: 'للفرز', stage: 0 },
+  { key: 'wash', name: 'الغسيل والتجفيف', to: 'للغسيل', stage: 1 },
+  { key: 'iron', name: 'الكوي', to: 'للكوي', stage: 2 },
+  { key: 'quality', name: 'فحص الجودة', to: 'لفحص الجودة', stage: 2 },
+  { key: 'pack', name: 'التغليف', to: 'للتغليف', stage: 2 },
+  { key: 'deliver', name: 'التسليم', stage: 3 },
+];
+const STEP = Object.fromEntries(STEPS.map(s => [s.key, s]));
+const STEP_KEYS = STEPS.map(s => s.key);
+// التشغيل المبسط: أقسام كل مرحلة في الشاشة الموحدة
+const SIMPLE_GROUPS = [['receive', 'sort'], ['wash'], ['iron', 'quality', 'pack']];
 
 // حالة الواجهة
 const state = {
@@ -21,14 +36,31 @@ const state = {
 };
 
 const db = makeClient('admin');
-let me = null;          // حساب المغسلة الحالي
+let me = null;          // الحساب الحالي: المغسلة نفسها أو موظف فيها (laundry_staff)
 let orders = [];        // كل الطلبات
-let profiles = [];      // مناديب المغسلة
+let profiles = [];      // مناديب المغسلة (للتسليم)
 let priceItems = [];    // أنواع القطع (الأسعار تتحدد من داشبورد لندريا)
 let settings = { urgent_hours: 6, urgent_multiplier: 1.5 };
 let lastSync = 0;       // آخر updated_at وصلنا
 let lastFull = 0;       // آخر تحميل كامل
 let facilityReady = false;
+
+/* ============ الحساب والصلاحيات ============ */
+
+// صاحب المغسلة عنده كل شي، والموظف حسب أقسامه (laundry_perms) وعلى فرعه بس
+const isOwner = () => Boolean(me) && me.role === 'admin' && !me.org_id;
+const orgId = () => (me ? me.org_id || me.id : null);
+const lcan = p => isOwner() || (me?.laundry_perms || []).includes(p);
+const lcanAny = ps => ps.some(lcan);
+const isMulti = () => myFacility?.ops_mode === 'multi';
+const enabledSteps = () => STEP_KEYS.filter(k => (myFacility?.ops_steps || STEP_KEYS).includes(k));
+// القسم الفعلي للطلب (نفس private.cur_step في قاعدة البيانات)
+function curStep(o) {
+  const en = enabledSteps();
+  if (o.step && en.includes(o.step) && STEP[o.step].stage === o.stage) return o.step;
+  return en.find(k => STEP[k].stage === o.stage) || null;
+}
+const nextStep = k => { const en = enabledSteps().filter(x => x !== 'deliver'); return en[en.indexOf(k) + 1] || null; };
 
 /* ============ البيانات ============ */
 
@@ -45,7 +77,7 @@ function upsertRows(rows) {
     const o = rowToOrder(r);
     const i = orders.findIndex(x => x.id === o.id);
     // طلب رفضناه وراح لمغسلة ثانية: يطلع من عندنا
-    if (me && r.laundry_id && r.laundry_id !== me.id) { if (i !== -1) orders.splice(i, 1); continue; }
+    if (me && r.laundry_id && r.laundry_id !== orgId()) { if (i !== -1) orders.splice(i, 1); continue; }
     if (i === -1) orders.push(o); else orders[i] = o;
     if (o.updatedAt > lastSync) lastSync = o.updatedAt;
   }
@@ -76,7 +108,7 @@ async function syncOrders() {
 }
 
 async function loadProfiles() {
-  const { data, error } = await db.from('profiles').select('*').order('created_at');
+  const { data, error } = await db.from('profiles').select('*').eq('role', 'driver').order('created_at');
   if (error) throw error;
   profiles = data;
 }
@@ -121,41 +153,44 @@ function matches(o, q) {
 
 /* ============ التنقل بين الصفحات ============ */
 
-// المغسلة ما تقدر تستخدم الصفحة لين تكمّل بياناتها وتضيف فرع (الطلبات تتوزع حسب موقع الفروع)
+// المغسلة ما تقدر تستخدم الصفحة لين تكمّل بياناتها وتضيف فرع (الطلبات تتوزع حسب موقع الفروع).
+// الموظف ما يكمّل شي: بيانات المغسلة وفروعها لصاحب الحساب بس
 let myFacility = null;
 let myBranches = [];
-const setupDone = () => facilityComplete(myFacility, true) && myBranches.some(b => b.active);
+const setupDone = () => !isOwner() || (facilityComplete(myFacility, true) && myBranches.some(b => b.active));
+
+// الموظف: الطلبات بس، والإحصائيات والسجل لو عنده «الإدارة»
+const pageAllowed = page => (['facility', 'branches'].includes(page) ? isOwner()
+  : ['dashboard', 'history'].includes(page) ? lcan('manage') : true);
 
 const { currentPage, renderSetup, afterSetupChange, route } = portalNav({
   pages: PAGES,
   home: 'orders',
-  setupPages: ['facility'],
+  setupPages: ['facility', 'branches'],
   setupDone,
-  setupPage: () => 'facility',
-  bars: () => [$('#setupBar')],
+  setupPage: () => (facilityComplete(myFacility, true) ? 'branches' : 'facility'),
+  allowed: pageAllowed,
+  bars: () => $$('[data-setup]'),
   intro: 'قبل ما توصلكم الطلبات، كمّلوا بيانات المغسلة كاملة وأضيفوا فرع واحد على الأقل. الطلبات تروح لأقرب فرع مغسلة لموقع العميل.',
   steps: () => [
     { ok: facilityComplete(myFacility, true), href: '#facility', icon: 'building', label: 'بيانات المغسلة' },
-    { ok: myBranches.some(b => b.active), href: '#facility', scroll: 'branchesTitle', icon: 'pin', label: 'الفروع' },
+    { ok: myBranches.some(b => b.active), href: '#branches', icon: 'pin', label: 'الفروع' },
   ],
   onSetupChange: () => renderSetup(),
   doneToast: 'اكتملت بيانات المغسلة، والطلبات بتوصلكم الحين ✓',
+  setupNext: () => (!setupDone() && currentPage() === 'facility' && facilityComplete(myFacility, true) ? 'branches' : null),
   show: page => {
     hideTip();
     renderAll();
     window.scrollTo(0, 0);
-    if (page === 'accounts') loadProfiles().then(renderAccounts).catch(e => toast(errText(e)));
     if (page === 'facility' && !facilityReady) {
       facilityReady = true;
       renderFacilityForm($('#facilityForm'), {
         db, me, types: null,
         onSaved: f => { const was = setupDone(); myFacility = f; afterSetupChange(was); },
       });
-      renderBranches($('#facilityBranches'), {
-        db,
-        onChange: list => { const was = setupDone(); myBranches = list; afterSetupChange(was); },
-      });
     }
+    if (page === 'branches') showBranchesPage();
   },
 });
 
@@ -173,7 +208,6 @@ function renderAll() {
   if (page === 'orders') { renderBoard(); loadIssuesBox(); }
   else if (page === 'dashboard') renderDashboard();
   else if (page === 'history') renderHistory();
-  else if (page === 'accounts') renderAccounts();
 }
 
 // الأشياء المشتركة: عدد الطلبات في القائمة + أسماء المناديب للاقتراح
@@ -192,7 +226,7 @@ function updateChrome() {
 let issuesBusy = false;
 async function loadIssuesBox() {
   const box = $('#issuesBox');
-  if (!box || issuesBusy) return;
+  if (!box || issuesBusy || !lcan('manage')) return;
   issuesBusy = true;
   try {
     const { data, error } = await db.from('order_issues').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(50);
@@ -252,14 +286,35 @@ $('#orderCounts').addEventListener('click', e => {
   renderCounts();
 });
 
+// أعمدة اللوحة: المبسط = المراحل الحالية، ومتعدد الأقسام = الأقسام المفعلة.
+// الموظف يشوف بس أعمدة الأقسام اللي عنده صلاحيتها
+function boardColumns() {
+  if (isMulti()) {
+    return enabledSteps().filter(k => k !== 'deliver' && lcan(k)).map(k => ({
+      key: k, stage: STEP[k].stage, name: STEP[k].name, empty: 'ما فيه طلبات في هذا القسم',
+      test: o => o.stage === STEP[k].stage && curStep(o) === k,
+    }));
+  }
+  return STAGES.slice(0, BOARD_STAGES).map((st, i) => ({ key: i, stage: i, name: st.name, empty: st.empty, test: o => o.stage === i }))
+    .filter(c => lcanAny(SIMPLE_GROUPS[c.stage]));
+}
+
+// متى دخل الطلب القسم الحالي (أو المرحلة)
+function stepSince(o) {
+  const base = o.times[o.stage];
+  const k = isMulti() ? curStep(o) : null;
+  const t = k && o.stepTimes[k] ? Date.parse(o.stepTimes[k]) : NaN;
+  return Number.isFinite(t) && t >= base ? t : base;
+}
+
 function renderBoard() {
   renderCounts();
   const all = orders.filter(isActive);
-  const incoming = orders.filter(isIncoming);
+  const incoming = lcanAny(['receive', 'manage']) ? orders.filter(isIncoming) : [];
   const waiting = orders.filter(isWaiting).length;
   $('#ordersSub').innerHTML = all.length || incoming.length || waiting
     ? `قيد التجهيز الحين: ${all.length}`
-      + (waiting ? ` · <a href="#history">جاهز بانتظار المندوب: ${waiting}</a>` : '')
+      + (waiting ? ` · ${lcan('manage') ? `<a href="#history">جاهز بانتظار المندوب: ${waiting}</a>` : `جاهز بانتظار المندوب: ${waiting}`}` : '')
       + (incoming.length ? ` · في الطريق من المنشآت: ${incoming.length}` : '')
     : 'ما فيه طلبات حالية. طلبات المنشآت تظهر هنا أول ما تنطلب.';
 
@@ -268,47 +323,48 @@ function renderBoard() {
   renderIncoming(incoming.filter(o => matches(o, q)), incoming.length);
 
   const active = all.filter(o => matches(o, q));
-  $('#board').innerHTML = STAGES.slice(0, BOARD_STAGES).map((stage, i) => {
+  const cols = boardColumns();
+  const withDeliver = lcan('deliver');
+  const board = $('#board');
+  board.style.setProperty('--cols', Math.max(1, cols.length + (withDeliver ? 1 : 0)));
+  if (!cols.length && !withDeliver) {
+    board.innerHTML = `<div class="col-empty">ما عندكم صلاحية على أي قسم. تواصلوا مع مسؤول المغسلة.</div>`;
+    return;
+  }
+  board.innerHTML = cols.map(col => {
     // المستعجل أول، وبعدها الأقدم
-    const list = active.filter(o => o.stage === i)
-      .sort((a, b) => (b.urgent - a.urgent) || (a.times[i] - b.times[i]));
+    const list = active.filter(col.test).sort((a, b) => (b.urgent - a.urgent) || (stepSince(a) - stepSince(b)));
     const body = list.length
       ? list.map(o => orderCard(o, now)).join('')
-      : `<div class="col-empty">${q ? 'ما فيه نتائج' : stage.empty}</div>`;
+      : `<div class="col-empty">${q ? 'ما فيه نتائج' : col.empty}</div>`;
     return `
-      <section class="col" aria-label="${stage.name}">
+      <section class="col" aria-label="${col.name}">
         <header class="col-head">
-          <span class="col-dot s${i}"></span>
-          <h2>${stage.name}</h2>
+          <span class="col-dot s${col.stage}"></span>
+          <h2>${col.name}</h2>
           <span class="col-count">${list.length}</span>
         </header>
         <div class="col-body">${body}</div>
       </section>`;
-  }).join('') + deliveredColumn(q);
+  }).join('') + (withDeliver ? deliveredColumn(q) : '');
 }
 
-// العمود الرابع: الجاهز ينتظر هنا، ولما يستلمه المندوب يضغطون الزر ويصير «تم التسليم»
+// آخر عمود: الطلبات الجاهزة اللي بتنسلّم للمندوب بس (المسلّمة تنشاف في السجل)
 function deliveredColumn(q) {
   const waiting = orders.filter(o => !o.cancelledAt && isWaiting(o) && matches(o, q)).sort((a, b) => a.id - b.id);
-  const all = orders.filter(o => !o.cancelledAt && isCompleted(o));
-  const list = all.filter(o => matches(o, q)).sort((a, b) => b.id - a.id);
-  const card = (o, foot) => `
-      <article class="order-card" data-id="${o.id}">
-        <div class="oc-top"><span class="oc-id">#${o.id}</span></div>
-        <div class="oc-name">${esc(o.customer)}</div>
-        <div class="oc-meta">${itemsMeta(o)}</div>
-        ${foot}
-      </article>`;
-  const body = [
-    ...waiting.map(o => card(o, '<button class="btn btn-primary btn-sm" data-act="handover">استلمه المندوب</button>')),
-    ...list.slice(0, 20).map(o => card(o, '<span class="chip">تم التسليم</span>')),
-  ].join('') || `<div class="col-empty">${q ? 'ما فيه نتائج' : 'ما فيه طلبات'}</div>`;
+  const body = waiting.map(o => `
+      <article class="order-card${o.urgent ? ' is-urgent' : ''}" data-id="${o.id}">
+        <div class="oc-top"><span class="oc-tags"><span class="oc-id">#${o.id}</span>${urgentChip(o)}</span></div>
+        <div class="oc-name">${esc(o.customer)}${o.branchName ? ` <span class="muted">· ${esc(o.branchName)}</span>` : ''}</div>
+        <div class="oc-meta">${itemsMeta(o)}${o.returnDriverName ? `<span>${icon('truck')}${esc(o.returnDriverName)}</span>` : ''}</div>
+        <div class="oc-actions"><button class="btn btn-primary btn-sm" data-act="handover">${icon('truck')}استلمه المندوب</button></div>
+      </article>`).join('') || `<div class="col-empty">${q ? 'ما فيه نتائج' : 'ما فيه طلبات جاهزة للتسليم'}</div>`;
   return `
-    <section class="col" aria-label="تم التسليم">
+    <section class="col" aria-label="التسليم للمندوب">
       <header class="col-head">
         <span class="col-dot" style="background: var(--blue-600)"></span>
-        <h2>تم التسليم</h2>
-        <span class="col-count">${list.length}</span>
+        <h2>التسليم للمندوب</h2>
+        <span class="col-count">${waiting.length}</span>
       </header>
       <div class="col-body">${body}</div>
     </section>`;
@@ -337,7 +393,14 @@ const linesBlock = o => (o.lines?.length ? `<div class="oc-lines">${esc(linesDet
 function orderCard(o, now) {
   const s = o.stage;
   const hotel = o.source === 'hotel';
-  const last = s === BOARD_STAGES - 1;   // آخر مرحلة: الزر يجهّز الطلب ويطبع الفاتورة
+  const multi = isMulti();
+  const k = multi ? curStep(o) : null;
+  const flow = multi ? enabledSteps().filter(x => x !== 'deliver') : STAGES.slice(0, BOARD_STAGES);
+  const pos = multi ? flow.indexOf(k) : s;
+  const nxt = multi ? nextStep(k) : null;
+  const last = multi ? !nxt : s === BOARD_STAGES - 1;   // آخر مرحلة: الزر يجهّز الطلب ويطبع الفاتورة
+  const label = last ? STAGES[BOARD_STAGES - 1].action : multi ? `حوّلوه ${STEP[nxt].to}` : STAGES[s].action;
+  const canMove = multi ? lcan(k) : lcanAny(SIMPLE_GROUPS[s]);
   return `
     <article class="order-card${o.urgent ? ' is-urgent' : ''}" data-id="${o.id}">
       <div class="oc-top">
@@ -351,19 +414,22 @@ function orderCard(o, now) {
       </div>
       ${linesBlock(o)}
       ${o.notes ? `<div class="oc-notes">${esc(o.notes)}</div>` : ''}
-      <div class="oc-progress" role="img" aria-label="المرحلة ${s + 1} من ${BOARD_STAGES}">
-        ${STAGES.slice(0, BOARD_STAGES).map((_, i) => `<span class="${i <= s ? 'on' : ''}"></span>`).join('')}
+      <div class="oc-progress" role="img" aria-label="المرحلة ${pos + 1} من ${flow.length}">
+        ${flow.map((_, i) => `<span class="${i <= pos ? 'on' : ''}"></span>`).join('')}
       </div>
-      <div class="oc-stage-time">صار له في هذي المرحلة ${fmtDur(now - o.times[s])}</div>
+      <div class="oc-stage-time">صار له في هذي المرحلة ${fmtDur(now - stepSince(o))}</div>
       <div class="oc-actions">
-        <button class="btn btn-primary btn-sm" data-act="next">${last ? icon('printer') : ''}${STAGES[s].action}</button>
-        ${priceItems.length ? `<button class="icon-btn" data-act="lines" title="تعديل القطع" aria-label="تعديل القطع">${icon('clipboard')}</button>` : ''}
-        ${s > 0 ? `<button class="icon-btn" data-act="back" title="إرجاع للمرحلة السابقة" aria-label="إرجاع للمرحلة السابقة">${icon('undo')}</button>` : ''}
+        ${canMove ? `<button class="btn btn-primary btn-sm" data-act="next">${last ? icon('printer') : ''}${label}</button>` : ''}
+        ${priceItems.length && lcanAny(['receive', 'manage']) ? `<button class="icon-btn" data-act="lines" title="تعديل القطع" aria-label="تعديل القطع">${icon('clipboard')}</button>` : ''}
+        ${canMove && pos > 0 ? `<button class="icon-btn" data-act="back" title="إرجاع للمرحلة السابقة" aria-label="إرجاع للمرحلة السابقة">${icon('undo')}</button>` : ''}
       </div>
     </article>`;
 }
 
-$('#board').addEventListener('click', e => {
+const readyMsg = x => `الطلب #${x.id} جاهز، حطوا الفاتورة على الغسيل ✓`;
+const stepName = x => (isMulti() && x.stage < BOARD_STAGES && STEP[curStep(x)] ? STEP[curStep(x)].name : STAGES[x.stage].name);
+
+$('#board').addEventListener('click', async e => {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const o = findOrder(Number(btn.closest('[data-id]').dataset.id));
@@ -372,21 +438,28 @@ $('#board').addEventListener('click', e => {
   const act = btn.dataset.act;
   if (act === 'handover') { openHandover(o); return; }
   if (act === 'next') {
+    if (isMulti()) {
+      const row = await run(btn, () => rpc(db, 'laundry_step', { p_id: o.id, p_from: curStep(o) }),
+        x => (x.stage >= BOARD_STAGES ? readyMsg(x) : `الطلب #${x.id} ← ${stepName(x)}`));
+      if (row && row.id && row.stage >= BOARD_STAGES) printInvoice(findOrder(row.id));
+      return;
+    }
     if (o.stage === BOARD_STAGES - 1) { markReady(btn, o); return; }
     run(btn, () => rpc(db, 'admin_advance', { p_id: o.id, p_from: o.stage }),
       x => `الطلب #${x.id} ← ${STAGES[x.stage].name}`);
   } else if (act === 'lines') {
     openLines(o);
   } else if (act === 'back') {
-    run(btn, () => rpc(db, 'admin_back', { p_id: o.id, p_from: o.stage }),
-      x => `تم إرجاع الطلب #${x.id} إلى «${STAGES[x.stage].name}»`);
+    run(btn, () => (isMulti()
+      ? rpc(db, 'laundry_step_back', { p_id: o.id, p_from: curStep(o) })
+      : rpc(db, 'admin_back', { p_id: o.id, p_from: o.stage })),
+    x => `تم إرجاع الطلب #${x.id} إلى «${stepName(x)}»`);
   }
 });
 
 // «جاهز»: الطلب يطلع من اللوحة وتنطبع فاتورته
 async function markReady(btn, o) {
-  const row = await run(btn, () => rpc(db, 'admin_advance', { p_id: o.id, p_from: BOARD_STAGES - 1 }),
-    x => `الطلب #${x.id} جاهز، حطوا الفاتورة على الغسيل ✓`);
+  const row = await run(btn, () => rpc(db, 'admin_advance', { p_id: o.id, p_from: BOARD_STAGES - 1 }), readyMsg);
   if (row && row.id) printInvoice(findOrder(row.id));
 }
 
@@ -429,8 +502,8 @@ function incomingCard(o) {
       ${o.notes ? `<div class="oc-notes">${esc(o.notes)}</div>` : ''}
       <div class="oc-trip">${line}</div>
       <div class="oc-actions">
-        <button class="btn ${st === 'to_laundry' ? 'btn-primary' : 'btn-light'} btn-sm" data-inc="receive">${icon('check')}وصل المغسلة</button>
-        ${st !== 'to_laundry' ? `<button class="btn btn-light btn-sm inc-reject" data-inc="cancel" title="رفض الطلب">${icon('x')}رفض</button>` : ''}
+        ${lcan('receive') ? `<button class="btn ${st === 'to_laundry' ? 'btn-primary' : 'btn-light'} btn-sm" data-inc="receive">${icon('check')}وصل المغسلة</button>` : ''}
+        ${st !== 'to_laundry' && lcan('manage') ? `<button class="btn btn-light btn-sm inc-reject" data-inc="cancel" title="رفض الطلب">${icon('x')}رفض</button>` : ''}
       </div>
     </article>`;
 }
@@ -993,8 +1066,11 @@ $('#historyBody').addEventListener('click', e => {
   else if (act === 'handover') openHandover(o);
   else if (act === 'lines') openLines(o);
   else if (act === 'back') {
-    run(btn, () => rpc(db, 'admin_back', { p_id: o.id, p_from: o.stage }),
-      x => `الطلب #${x.id} رجع إلى «${STAGES[x.stage].name}»`);
+    // متعدد الأقسام: الجاهز يرجع لآخر قسم
+    run(btn, () => (isMulti() && o.stage === 3
+      ? rpc(db, 'laundry_step_back', { p_id: o.id, p_from: 'ready' })
+      : rpc(db, 'admin_back', { p_id: o.id, p_from: o.stage })),
+    x => `الطلب #${x.id} رجع إلى «${stepName(x)}»`);
   }
 });
 
@@ -1018,207 +1094,22 @@ $('#btnExport').addEventListener('click', () => {
   downloadCSV(`سجل-المغسلة-${iso(Date.now()).slice(0, 10)}.csv`, head, rows);
 });
 
-/* ============ المناديب ============ */
-
-function renderAccounts() {
-  const root = $('#accountsBody');
-  const drv = drivers();
-  const activeCount = id => orders.filter(o =>
-    !o.cancelledAt && !o.deliveredAt && o.source === 'hotel'
-    && ((o.stage == null && o.pickupDriverId === id) || (o.stage >= 3 && o.returnDriverId === id))).length;
-
-  const actions = p => `
-    <div class="cell-actions">
-      <button class="icon-btn" data-acc="edit" title="تعديل البيانات" aria-label="تعديل البيانات">${icon('edit')}</button>
-      <button class="icon-btn" data-acc="pass" title="كلمة مرور جديدة" aria-label="كلمة مرور جديدة">${icon('key')}</button>
-      <button class="icon-btn" data-acc="toggle" title="${p.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}" aria-label="${p.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}">${icon('power')}</button>
-    </div>`;
-  const status = p => `<span class="status-dot ${p.active ? '' : 'off'}">${p.active ? 'نشط' : 'موقوف'}</span>`;
-
-  const table = drv.length ? `
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>المندوب</th><th>اسم المستخدم</th><th>الجوال</th><th>مهام جارية</th><th>الحالة</th><th></th></tr></thead>
-      <tbody>${drv.map(p => `
-        <tr data-pid="${p.id}" class="${p.active ? '' : 'row-off'}">
-          <td>${esc(p.name)}</td>
-          <td><span dir="ltr">${esc(p.username)}</span></td>
-          <td>${p.phone ? `<span dir="ltr">${esc(p.phone)}</span>` : '—'}</td>
-          <td>${activeCount(p.id)}</td>
-          <td>${status(p)}</td>
-          <td>${actions(p)}</td>
-        </tr>`).join('')}
-      </tbody>
-    </table></div>` : `
-    <div class="empty">
-      <div class="empty-icon">${icon('truck')}</div>
-      <h3>ما فيه مناديب بعد</h3>
-      <p>أضيفوا المندوب، وأرسلوا له بيانات الدخول لتطبيق المناديب. يشوف طلبات مغسلتكم بس.</p>
-      <button class="btn btn-primary" data-new-account="driver">${icon('plus')}إضافة مندوب</button>
-    </div>`;
-
-  root.innerHTML = `
-    <section class="card">
-      <header class="card-head">
-        <div><h3>حسابكم</h3><p>حساب المغسلة اللي تدخلون فيه هذي الصفحة.</p></div>
-      </header>
-      <div class="card-body links">
-        <div class="copy-row">
-          <span class="lbl">اسم المستخدم</span>
-          <code>${esc(me?.username || '')}</code>
-          <button class="btn btn-light btn-sm" id="btnMyPass">${icon('key')}تغيير كلمة مروري</button>
-        </div>
-      </div>
-    </section>
-    <section class="card">
-      <header class="card-head">
-        <div><h3>المناديب</h3><p>يدخلون بهذي الحسابات في تطبيق المناديب، ويشوفون طلبات مغسلتكم بس. أول واحد يقبل ياخذ الطلب.</p></div>
-      </header>
-      <div class="card-body flush">${table}</div>
-    </section>`;
-}
-
-$('#page-accounts').addEventListener('click', async e => {
-  const nb = e.target.closest('[data-new-account]');
-  if (nb) { openAccount(nb.dataset.newAccount); return; }
-  const cp = e.target.closest('[data-copy]');
-  if (cp) { copyText(cp.dataset.copy); return; }
-  if (e.target.closest('#btnMyPass')) { openPassword(null); return; }
-
-  const btn = e.target.closest('[data-acc]');
-  if (!btn) return;
-  const p = profiles.find(x => x.id === btn.closest('[data-pid]').dataset.pid);
-  if (!p) return;
-  if (btn.dataset.acc === 'edit') openAccount(p.role, p);
-  else if (btn.dataset.acc === 'pass') openPassword(p);
-  else {
-    if (p.active) {
-      const ok = await confirmAsk('إيقاف الحساب',
-        `إيقاف حساب «${p.name}»؟ ما يقدر يدخل ولا يشوف أي طلب لين تفعّلونه مرة ثانية.`, 'إيقاف');
-      if (!ok) return;
-    }
-    await busy(btn, async () => {
-      try {
-        const res = await manageUsers({ action: 'update', id: p.id, active: !p.active });
-        Object.assign(p, res.profile);
-        renderAccounts();
-        toast(p.active ? `تم تفعيل حساب ${p.name} ✓` : `تم إيقاف حساب ${p.name}`);
-      } catch (ex) { toast(errText(ex)); }
-    });
-  }
-});
-
-const manageUsers = body => callFunction(db, body);
+/* ============ كلمة مروري ============ */
 
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-gen-pass]');
   if (g) g.parentElement.querySelector('input').value = genPassword();
 });
 
-// ---- نافذة إضافة / تعديل حساب ----
-let accEditing = null;   // الحساب اللي نعدله (null = جديد)
-let accRole = 'hotel';
-
-function openAccount(role, p = null) {
-  accRole = role;
-  accEditing = p;
-  const form = $('#formAccount');
-  const f = form.elements;
-  form.reset();
-  const isHotel = false;   // المغسلة تضيف مناديب بس
-  $('#accTitle').textContent = p ? `تعديل ${p.name}` : 'إضافة مندوب';
-  $('#accSub').textContent = p
-    ? `اسم المستخدم: ${p.username}`
-    : 'المندوب يدخل بهذي البيانات في تطبيق المناديب.';
-  $('#accNameLabel').textContent = 'اسم المندوب *';
-  $$('[data-create-only]', form).forEach(el => { el.hidden = Boolean(p); });
-  $$('[data-hotel-only]', form).forEach(el => { el.hidden = !isHotel || Boolean(p); });
-  $$('[data-driver-only]', form).forEach(el => { el.hidden = isHotel; });
-  $('#accError').hidden = true;
-  $('#accCreds').hidden = true;
-  $('#accFoot').innerHTML = `
-    <button type="button" class="btn btn-light" data-close>إلغاء</button>
-    <button type="submit" class="btn btn-primary">${p ? 'حفظ' : 'إنشاء الحساب'}</button>`;
-  $$('.form-grid', form).forEach(el => { el.hidden = false; });
-  if (p) {
-    f.name.value = p.name;
-    f.phone.value = p.phone || '';
-  } else {
-    f.password.value = genPassword();
-  }
-  $('#dlgAccount').showModal();
-  f.name.focus();
-}
-
-$('#formAccount').addEventListener('submit', async e => {
-  e.preventDefault();
-  const f = e.target.elements;
-  const err = $('#accError');
-  const show = msg => { err.textContent = msg; err.hidden = false; };
-  const body = { name: f.name.value.trim() };
-  if (accRole === 'driver') body.phone = normDigits(f.phone.value).trim();
-  const errors = [];
-  if (!body.name) errors.push({ name: 'name', msg: 'اكتبوا اسم المندوب' });
-
-  if (!accEditing) {
-    body.action = 'create';
-    body.role = accRole;
-    body.username = f.username.value.trim().toLowerCase();
-    body.password = f.password.value;
-    if (!/^[a-z0-9._-]{3,32}$/.test(body.username)) errors.push({ name: 'username', msg: ERRORS.BAD_USERNAME });
-    if (body.password.length < 8) errors.push({ name: 'password', msg: ERRORS.BAD_PASSWORD });
-  } else {
-    body.action = 'update';
-    body.id = accEditing.id;
-  }
-  if (showFieldErrors(e.target, errors, err)) return;
-
-  await busy(e.submitter, async () => {
-    try {
-      const res = await manageUsers(body);
-      err.hidden = true;
-      if (accEditing) {
-        Object.assign(accEditing, res.profile);
-        renderAccounts();
-        $('#dlgAccount').close();
-        toast('تم حفظ التعديلات ✓');
-        return;
-      }
-      profiles.push(res.profile);
-      renderAccounts();
-      showCredentials(res.profile, body.password);
-    } catch (ex) {
-      show(errText(ex));
-    }
-  });
-});
-
-// بعد إنشاء الحساب: نعرض بيانات الدخول مع زر نسخ رسالة جاهزة
-function showCredentials(p, password) {
-  const msg = `السلام عليكم، هذي بيانات دخولكم في تطبيق المناديب (لندريا):\nاسم المستخدم: ${p.username}\nكلمة المرور: ${password}`;
-  $$('#formAccount .form-grid').forEach(el => { el.hidden = true; });
-  $('#accTitle').textContent = 'تم إنشاء الحساب ✓';
-  $('#accSub').textContent = 'انسخوا الرسالة وأرسلوها له (واتساب مثلًا). كلمة المرور ما تظهر مرة ثانية.';
-  const box = $('#accCreds');
-  box.textContent = msg;
-  box.hidden = false;
-  $('#accFoot').innerHTML = `
-    <button type="button" class="btn btn-light" data-close>تم</button>
-    <button type="button" class="btn btn-primary" id="btnCopyCreds">${icon('copy')}نسخ الرسالة</button>`;
-  $('#btnCopyCreds').addEventListener('click', () => copyText(msg));
-}
-
-// ---- كلمة مرور جديدة (لحساب، أو لحسابي إذا p = null) ----
-let passFor = null;
-
-function openPassword(p) {
-  passFor = p;
+function openPassword() {
   const form = $('#formPassword');
   form.reset();
-  $('#passInfo').textContent = p ? `${p.name} (${p.username}) — بعد الحفظ أرسلوها له.` : 'كلمة مرور حسابكم أنتم (المغسلة).';
+  $('#passInfo').textContent = 'كلمة مرور حسابكم اللي تدخلون فيه هذي الصفحة.';
   $('#passError').hidden = true;
   $('#dlgPassword').showModal();
   form.elements.password.focus();
 }
+$('#btnMyPass').addEventListener('click', openPassword);
 
 $('#formPassword').addEventListener('submit', async e => {
   e.preventDefault();
@@ -1227,15 +1118,9 @@ $('#formPassword').addEventListener('submit', async e => {
   if (showFieldErrors(e.target, password.length < 8 ? [{ name: 'password', msg: ERRORS.BAD_PASSWORD }] : [], err)) return;
   await busy(e.submitter, async () => {
     try {
-      if (passFor) {
-        await manageUsers({ action: 'update', id: passFor.id, password });
-        copyText(`كلمة المرور الجديدة لحساب ${passFor.username}: ${password}`);
-        toast('تم تغيير كلمة المرور ونسخها ✓');
-      } else {
-        const { error } = await db.auth.updateUser({ password });
-        if (error) throw error;
-        toast('تم تغيير كلمة مروركم ✓');
-      }
+      const { error } = await db.auth.updateUser({ password });
+      if (error) throw error;
+      toast('تم تغيير كلمة مروركم ✓');
       $('#dlgPassword').close();
     } catch (ex) {
       err.textContent = errText(ex);
@@ -1249,19 +1134,21 @@ $('#formPassword').addEventListener('submit', async e => {
 initIcons();
 $('#btnLogout').addEventListener('click', () => signOut(db));
 
-startApp({
+// نبدأ بعد ما تنحمّل كل الملفات (branches.js بعد هذا الملف)
+const boot = () => startApp({
   db,
-  role: 'admin',
+  role: ['admin', 'laundry_staff'],
   subtitle: 'لوحة المغسلة',
   onSignup: () => openSignupPage({ db, kind: 'laundry' }),
   onReady: async profile => {
     me = profile;
     $('#meName').textContent = profile.name;
+    $$('.nav a').forEach(a => { a.hidden = !pageAllowed(a.dataset.page); });
     try {
-      const [f, br] = await Promise.all([loadFacility(db, me.id), loadBranches(db), loadAllOrders(), loadProfiles(), loadTypes()]);
+      const [f, br] = await Promise.all([loadFacility(db, orgId()), loadBranches(db), loadAllOrders(), loadProfiles(), loadTypes()]);
       myFacility = f;
       myBranches = br;
-      if (f?.brand_name) $('#meName').textContent = f.brand_name;
+      if (f?.brand_name) $('#meName').textContent = isOwner() ? f.brand_name : `${profile.name} · ${f.brand_name}`;
     } catch (e) {
       toast(errText(e));
     }
@@ -1273,6 +1160,15 @@ startApp({
     setInterval(() => {
       if (document.querySelector('dialog[open]')) return;
       if (currentPage() === 'orders') renderBoard();
+      // الموظف: لو المغسلة غيّرت نموذج التشغيل أو الأقسام، تتحدث اللوحة عنده
+      if (!isOwner()) {
+        loadFacility(db, orgId()).then(f => {
+          if (!f || (f.ops_mode === myFacility?.ops_mode && String(f.ops_steps) === String(myFacility?.ops_steps))) return;
+          myFacility = f;
+          renderAll();
+        }).catch(() => {});
+      }
     }, 30 * 1000);
   },
 });
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

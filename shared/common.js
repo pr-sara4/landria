@@ -438,6 +438,9 @@ const ERRORS = {
   CODE_EXPIRED: 'الرمز انتهت صلاحيته. اطلبوا رمز جديد',
   BAD_EMAIL: 'الإيميل غير صحيح',
   BAD_PERMS: 'اختاروا صلاحية وحدة على الأقل',
+  BAD_STEPS: 'فعّلوا الكوي أو فحص الجودة أو التغليف',
+  BAD_LAUNDRY: 'اختاروا مغسلة من المغاسل المسجلة',
+  DRIVER_BUSY: 'المندوب عنده مشوار مفتوح. انقلوه بعد ما يخلّصه',
   ALREADY_CHECKED_IN: 'سجّلتوا حضوركم اليوم من قبل',
   ON_LEAVE: 'عندكم إجازة معتمدة اليوم',
   NOT_CHECKED_IN: 'ما سجّلتوا حضوركم اليوم عشان تسجّلون الانصراف',
@@ -485,6 +488,8 @@ function rowToOrder(r) {
     items: r.items,
     notes: r.notes || '',
     stage: r.stage,
+    step: r.step || null,                          // القسم في التشغيل متعدد الأقسام
+    stepTimes: r.step_times && typeof r.step_times === 'object' ? r.step_times : {},
     times: (r.times || []).map(t => Date.parse(t)),
     hotelId: r.hotel_id,
     requestedAt: tsOf(r.requested_at),
@@ -625,7 +630,9 @@ function askNewPassword(db, me) {
 }
 
 // يعرض شاشة الدخول لين يدخل حساب بالدور المطلوب، ثم ينادي onReady(profile)
+// role: دور وحد أو قائمة أدوار (صفحة المغسلة: المغسلة وموظفينها)
 async function startApp({ db, role, subtitle, onReady, onSignup, help }) {
+  const roles = [].concat(role);
   document.body.classList.add('booting');
   // لو انتهت الجلسة أو انسحبت (مثلاً الحساب انوقف) نرجع لشاشة الدخول
   let ready = false;
@@ -637,19 +644,19 @@ async function startApp({ db, role, subtitle, onReady, onSignup, help }) {
     const { data: { session } } = await db.auth.getSession();
     if (session) {
       const p = await loadProfile(db, session.user.id);
-      if (p && p.role === role && p.active) {
+      if (p && roles.includes(p.role) && p.active) {
         document.body.classList.remove('booting');
         onReady(p);
         return;
       }
       // حساب من صفحة ثانية: نطلّعه بهدوء ونعرض شاشة الدخول بدون أي رسالة
-      if (p && p.role === role) note = 'انتهت الجلسة. سجّلوا دخولكم مرة ثانية.';
+      if (p && roles.includes(p.role)) note = 'انتهت الجلسة. سجّلوا دخولكم مرة ثانية.';
       await db.auth.signOut({ scope: 'local' });
     }
   } catch (e) {
     note = errText(e);
   }
-  showLogin({ db, role, subtitle, note, onReady, onSignup, help });
+  showLogin({ db, roles, subtitle, note, onReady, onSignup, help });
 }
 
 // كلمة مرور عشوائية (10 حروف وأرقام، بدون الحروف اللي تتلخبط مثل l و1 و0 وO)
@@ -672,7 +679,7 @@ async function rememberLogin(user, pass, name) {
   } catch { /* المتصفح ما يدعمها أو المستخدم رفض: عادي */ }
 }
 
-function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
+function showLogin({ db, roles, subtitle, note, onReady, onSignup, help }) {
   const wrap = document.createElement('div');
   wrap.className = 'auth';
   wrap.innerHTML = `
@@ -723,7 +730,7 @@ function showLogin({ db, role, subtitle, note, onReady, onSignup, help }) {
         if (error) throw error;
         const p = await loadProfile(db, data.user.id);
         // حساب من نوع ثاني: نطلّعه ونعرض نفس رسالة البيانات الغلط، عشان ما نكشف إن الحساب موجود
-        if (!p || p.role !== role) {
+        if (!p || !roles.includes(p.role)) {
           await db.auth.signOut({ scope: 'local' });
           throw new Error('Invalid login credentials');
         }

@@ -222,7 +222,7 @@ function branchDistrict(b) {
 // تفاصيل العنوان الوطني للعرض
 
 // onAccounts(branch): زر «حسابات الفرع» (للحساب الرئيسي للمنشأة)
-function renderBranches(container, { db, onChange, onAccounts }) {
+function renderBranches(container, { db, onChange, onAccounts, accountsLabel = 'حسابات الفرع' }) {
   let branches = [];
 
   const card = br => `
@@ -236,7 +236,7 @@ function renderBranches(container, { db, onChange, onAccounts }) {
       </div>
       <div class="br-actions">
         ${br.active ? `<button type="button" class="icon-btn" data-br="edit" title="تعديل" aria-label="تعديل الفرع">${icon('edit')}</button>` : ''}
-        ${br.active && onAccounts ? `<button type="button" class="btn btn-light btn-sm" data-br="accounts">${icon('users')}حسابات الفرع</button>` : ''}
+        ${br.active && onAccounts ? `<button type="button" class="btn btn-light btn-sm" data-br="accounts">${icon('users')}${accountsLabel}</button>` : ''}
         ${br.active
           ? `<button type="button" class="btn btn-light btn-sm br-off" data-br="off">${icon('power')}إيقاف الفرع</button>`
           : `<button type="button" class="btn btn-light btn-sm" data-br="on">${icon('power')}تفعيل</button>`}
