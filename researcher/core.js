@@ -312,20 +312,6 @@ const mapLink = (lat, lng, label = 'فتح في الخريطة') =>
   lat != null && lng != null ? `<a class="link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}">${icon('pin')}${esc(label)}</a>` : '';
 const telLink = p => (p ? `<a dir="ltr" href="${telHref(p)}">${esc(p)}</a>` : '—');
 
-// تصدير CSV (يفتح بالإكسل بالعربي)
-function downloadCSV(name, header, rows) {
-  const q = v => {
-    let s = String(v ?? '');
-    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return `"${s.replace(/"/g, '""')}"`;
-  };
-  const text = '﻿' + [header, ...rows].map(r => r.map(q).join(',')).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  a.download = name;
-  document.body.append(a); a.click(); a.remove();
-}
-
 const skeleton = (n = 3) => `<div class="a-row" style="margin-top:0">${Array.from({ length: n }, () => '<div class="skeleton"></div>').join('')}</div>`;
 
 // تحديث لحظي: لو تغير شي في الطلبات تتحدث الصفحة الحالية (بدون ما يضيع مكان المستخدم)

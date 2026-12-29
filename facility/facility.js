@@ -191,13 +191,19 @@ function renderHeader() {
     $('#welcomeSub').textContent = `حساب أعمال – ${type}`;
     $('#userName').textContent = facility?.contact_name || me.name;
     $('#userTitle').textContent = facility?.contact_title || '';
-    // قائمة الفروع: الحساب الرئيسي يختار فرع ويشوف بياناته
+    // قائمة الفروع: الحساب الرئيسي يختار فرع ويشوف بياناته.
+    // ما نعيد بناءها إلا لو تغيّرت الفروع، عشان التحديث الدوري ما يقفلها لو كانت مفتوحة
     const sel = $('#branchView');
     const list = activeBranches();
     sel.hidden = false;   // مكان «متصل»: الحساب الرئيسي يختار الفرع
-    sel.innerHTML = '<option value="">كل الفروع</option>'
-      + list.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
-    sel.value = branchView ? String(branchView) : '';
+    const key = JSON.stringify(list.map(b => [b.id, b.name]));
+    if (sel.dataset.key !== key) {
+      sel.dataset.key = key;
+      sel.innerHTML = '<option value="">كل الفروع</option>'
+        + list.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
+    }
+    const want = branchView ? String(branchView) : '';
+    if (sel.value !== want) sel.value = want;
   }
   $('#urgentHint').textContent = `يرجع خلال ${settings.urgent_hours} ساعات أو أقل · سعره أعلى`;
 }
@@ -456,36 +462,47 @@ function invoiceDocHTML(m) {
 const setupDone = () => isBranchUser() || (facilityComplete(facility, true) && activeBranches().length > 0);
 const SETUP_PAGES = ['facility', 'branches'];
 
-function renderSetup() {
-  const done = setupDone();
-  document.body.classList.toggle('setup-mode', !done);
-  const fOk = facilityComplete(facility, true);
-  const bOk = branches.length > 0;
-  $$('[data-setup]').forEach(el => {
-    el.hidden = done;
-    if (done) return;
-    el.innerHTML = `
-      <div>
-        <b>أهلاً فيكم في لاندريا 👋</b>
-        <p>قبل ما تبدأون الطلب، كمّلوا بيانات المنشأة كاملة وأضيفوا فرع واحد على الأقل.</p>
-      </div>
-      <ol class="setup-steps">
-        <li class="${fOk ? 'ok' : ''}"><a href="#facility">${icon(fOk ? 'checkCircle' : 'building')}معلومات المنشأة</a></li>
-        <li class="${bOk ? 'ok' : ''}"><a href="#branches">${icon(bOk ? 'checkCircle' : 'pin')}الفروع</a></li>
-      </ol>`;
-  });
-}
+/* ============ التنقل ============ */
 
-// لما تكتمل البيانات أول مرة: نفتح البوابة
-function afterSetupChange(wasDone) {
-  renderAll();
-  if (!wasDone && setupDone()) {
-    toast('اكتملت بياناتكم ✓ تقدرون تطلبون الحين');
-    location.hash = '#home';
-  } else if (!setupDone() && currentPage() === 'facility' && facilityComplete(facility, true)) {
-    location.hash = '#branches';
-  }
-}
+const { currentPage, renderSetup, afterSetupChange, route } = portalNav({
+  pages: PAGES,
+  home: 'home',
+  setupPages: SETUP_PAGES,
+  setupDone,
+  setupPage: () => (facilityComplete(facility, true) ? 'branches' : 'facility'),
+  // حساب الفرع ما يفتح صفحات الإكمال، وكل صفحة لها صلاحيتها
+  allowed: page => !((isBranchUser() && SETUP_PAGES.includes(page)) || (PAGE_PERM[page] && !can(PAGE_PERM[page]))),
+  bars: () => $$('[data-setup]'),
+  intro: 'قبل ما تبدأون الطلب، كمّلوا بيانات المنشأة كاملة وأضيفوا فرع واحد على الأقل.',
+  steps: () => [
+    { ok: facilityComplete(facility, true), href: '#facility', icon: 'building', label: 'معلومات المنشأة' },
+    { ok: activeBranches().length > 0, href: '#branches', icon: 'pin', label: 'الفروع' },
+  ],
+  onSetupChange: () => renderAll(),
+  doneToast: 'اكتملت بياناتكم، تقدرون تطلبون الحين ✓',
+  setupNext: () => (!setupDone() && currentPage() === 'facility' && facilityComplete(facility, true) ? 'branches' : null),
+  show: page => {
+    if (page === 'orders') renderOrders();
+    if (page === 'invoices') renderInvoices();
+    if (page === 'new') renderNewForm();
+    if (page === 'facility' && !mounted.facility) {
+      mounted.facility = true;
+      renderFacilityForm($('#facilityForm'), {
+        db, me, types: HOTEL_TYPES,
+        onSaved: f => { const was = setupDone(); facility = f; afterSetupChange(was); },
+      });
+    }
+    if (page === 'branches' && !mounted.branches) {
+      mounted.branches = true;
+      renderBranches($('#branchesBox'), {
+        db,
+        onChange: list => { const was = setupDone(); branches = list; afterSetupChange(was); },
+        onAccounts: openBranchAccounts,
+      });
+    }
+    window.scrollTo(0, 0);
+  },
+});
 
 $('#branchView').addEventListener('change', async e => {
   branchView = e.target.value ? Number(e.target.value) : null;
@@ -677,8 +694,13 @@ const formNew = $('#formNew');
 
 function renderNewForm() {
   const box = $('#noBranch');
-  if (!branches.length) {
-    box.innerHTML = `
+  // الطلب يحتاج فرع نشط (الفرع الموقوف ما ينطلب منه)
+  if (!activeBranches().length) {
+    box.innerHTML = branches.length ? `
+      <div class="h-notice">
+        <p>كل فروعكم موقوفة. فعّلوا فرع من «إدارة الفروع» عشان تطلبون.</p>
+        <a class="btn btn-primary btn-sm" href="#branches">${icon('branches')}إدارة الفروع</a>
+      </div>` : `
       <div class="h-notice">
         <p>ما عندكم فروع بعد. أضيفوا فرع (موقعه على الخريطة) عشان يعرف المندوب وين يروح.</p>
         <a class="btn btn-primary btn-sm" href="#branches">${icon('plus')}إضافة فرع</a>
@@ -786,7 +808,7 @@ formNew.addEventListener('submit', async e => {
   e.preventDefault();
   const err = $('#noError');
   const show = m => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
-  if (!branches.length) return show('أضيفوا فرع أول من «إدارة الفروع».');
+  if (!activeBranches().length) return show(branches.length ? 'كل فروعكم موقوفة. فعّلوا فرع من «إدارة الفروع» عشان تطلبون.' : 'أضيفوا فرع أول من «إدارة الفروع».');
   const lines = readItems();
   const bad = lines.filter(l => !(l.qty >= 1 && l.qty <= 9999));
   const errors = [];
@@ -840,11 +862,6 @@ formNew.addEventListener('submit', async e => {
 let buBranch = null;
 let buUsers = [];
 
-function genPass() {
-  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return Array.from(crypto.getRandomValues(new Uint8Array(10)), b => chars[b % chars.length]).join('');
-}
-
 function ensureBranchUsersDialog() {
   if ($('#dlgBranchUsers')) return;
   document.body.insertAdjacentHTML('beforeend', `
@@ -892,7 +909,7 @@ function ensureBranchUsersDialog() {
   const form = $('#formBU');
   $('#buAddBtn').onclick = () => showBUForm(true);
   $('[data-bu-cancel]', form).onclick = () => showBUForm(false);
-  $('[data-gen]', form).onclick = () => { form.elements.password.value = genPass(); form.elements.password.type = 'text'; };
+  $('[data-gen]', form).onclick = () => { form.elements.password.value = genPassword(); form.elements.password.type = 'text'; };
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const f = form.elements;
@@ -956,7 +973,7 @@ function ensureBranchUsersDialog() {
     if (btn.dataset.bu === 'pass') {
       const ok = await confirmAsk('كلمة مرور جديدة', `نسوي كلمة مرور جديدة لحساب ${u.name}؟ القديمة ما تشتغل بعدها.`, 'سوّ كلمة مرور جديدة');
       if (!ok) return;
-      const password = genPass();
+      const password = genPassword();
       await busy(btn, async () => {
         try {
           await callFunction(db, { action: 'branch_user_update', id: u.id, password });
@@ -1028,47 +1045,6 @@ function openBranchAccounts(b) {
   $('#buList').innerHTML = '<p class="muted-note">جاري التحميل…</p>';
   $('#dlgBranchUsers').showModal();
   loadBranchUsers();
-}
-
-/* ============ التنقل ============ */
-
-function currentPage() {
-  const p = location.hash.slice(1);
-  return PAGES.includes(p) ? p : 'home';
-}
-
-function route() {
-  let page = currentPage();
-  if ((isBranchUser() && SETUP_PAGES.includes(page)) || (PAGE_PERM[page] && !can(PAGE_PERM[page]))) {
-    if (location.hash !== '#home') { location.hash = '#home'; return; }
-    page = 'home';
-  }
-  // ما يقدر يستخدم البوابة لين يكمّل كل البيانات ويضيف فرع
-  if (!setupDone() && !SETUP_PAGES.includes(page)) {
-    page = facilityComplete(facility, true) ? 'branches' : 'facility';
-    if (location.hash !== `#${page}`) { location.hash = `#${page}`; return; }
-  }
-  PAGES.forEach(p => { $(`#page-${p}`).hidden = p !== page; });
-  $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
-  if (page === 'orders') renderOrders();
-  if (page === 'invoices') renderInvoices();
-  if (page === 'new') renderNewForm();
-  if (page === 'facility' && !mounted.facility) {
-    mounted.facility = true;
-    renderFacilityForm($('#facilityForm'), {
-      db, me, types: HOTEL_TYPES,
-      onSaved: f => { const was = setupDone(); facility = f; afterSetupChange(was); },
-    });
-  }
-  if (page === 'branches' && !mounted.branches) {
-    mounted.branches = true;
-    renderBranches($('#branchesBox'), {
-      db,
-      onChange: list => { const was = setupDone(); branches = list; afterSetupChange(was); },
-      onAccounts: openBranchAccounts,
-    });
-  }
-  window.scrollTo(0, 0);
 }
 
 /* ============ التشغيل ============ */

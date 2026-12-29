@@ -121,34 +121,43 @@ function matches(o, q) {
 
 /* ============ التنقل بين الصفحات ============ */
 
-function currentPage() {
-  const p = location.hash.slice(1);
-  return PAGES.includes(p) ? p : 'orders';
-}
-
 // المغسلة ما تقدر تستخدم الصفحة لين تكمّل بياناتها وتضيف فرع (الطلبات تتوزع حسب موقع الفروع)
 let myFacility = null;
 let myBranches = [];
 const setupDone = () => facilityComplete(myFacility, true) && myBranches.some(b => b.active);
 
-function renderSetup() {
-  const done = setupDone();
-  document.body.classList.toggle('setup-mode', !done);
-  const bar = $('#setupBar');
-  bar.hidden = done;
-  if (done) return;
-  const fOk = facilityComplete(myFacility, true);
-  const bOk = myBranches.some(b => b.active);
-  bar.innerHTML = `
-    <div>
-      <b>أهلاً فيكم في لاندريا 👋</b>
-      <p>قبل ما توصلكم الطلبات، كمّلوا بيانات المغسلة كاملة وأضيفوا فرع واحد على الأقل. الطلبات تروح لأقرب فرع مغسلة لموقع العميل.</p>
-    </div>
-    <ol class="setup-steps">
-      <li class="${fOk ? 'ok' : ''}"><a href="#facility">${icon(fOk ? 'checkCircle' : 'building')}بيانات المغسلة</a></li>
-      <li class="${bOk ? 'ok' : ''}"><a href="#facility" data-scroll="branchesTitle">${icon(bOk ? 'checkCircle' : 'pin')}الفروع</a></li>
-    </ol>`;
-}
+const { currentPage, renderSetup, afterSetupChange, route } = portalNav({
+  pages: PAGES,
+  home: 'orders',
+  setupPages: ['facility'],
+  setupDone,
+  setupPage: () => 'facility',
+  bars: () => [$('#setupBar')],
+  intro: 'قبل ما توصلكم الطلبات، كمّلوا بيانات المغسلة كاملة وأضيفوا فرع واحد على الأقل. الطلبات تروح لأقرب فرع مغسلة لموقع العميل.',
+  steps: () => [
+    { ok: facilityComplete(myFacility, true), href: '#facility', icon: 'building', label: 'بيانات المغسلة' },
+    { ok: myBranches.some(b => b.active), href: '#facility', scroll: 'branchesTitle', icon: 'pin', label: 'الفروع' },
+  ],
+  onSetupChange: () => renderSetup(),
+  doneToast: 'اكتملت بيانات المغسلة، والطلبات بتوصلكم الحين ✓',
+  show: page => {
+    hideTip();
+    renderAll();
+    window.scrollTo(0, 0);
+    if (page === 'accounts') loadProfiles().then(renderAccounts).catch(e => toast(errText(e)));
+    if (page === 'facility' && !facilityReady) {
+      facilityReady = true;
+      renderFacilityForm($('#facilityForm'), {
+        db, me, types: null,
+        onSaved: f => { const was = setupDone(); myFacility = f; afterSetupChange(was); },
+      });
+      renderBranches($('#facilityBranches'), {
+        db,
+        onChange: list => { const was = setupDone(); myBranches = list; afterSetupChange(was); },
+      });
+    }
+  },
+});
 
 document.addEventListener('click', e => {
   const l = e.target.closest('[data-scroll]');
@@ -156,39 +165,6 @@ document.addEventListener('click', e => {
   e.preventDefault();
   document.getElementById(l.dataset.scroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
-
-function afterSetupChange(wasDone) {
-  renderSetup();
-  if (!wasDone && setupDone()) {
-    toast('اكتملت بيانات المغسلة ✓ الطلبات بتوصلكم الحين');
-    location.hash = '#orders';
-  }
-}
-
-function route() {
-  let page = currentPage();
-  if (!setupDone() && page !== 'facility') {
-    if (location.hash !== '#facility') { location.hash = '#facility'; return; }
-    page = 'facility';
-  }
-  PAGES.forEach(p => { $(`#page-${p}`).hidden = p !== page; });
-  $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
-  hideTip();
-  renderAll();
-  window.scrollTo(0, 0);
-  if (page === 'accounts') loadProfiles().then(renderAccounts).catch(e => toast(errText(e)));
-  if (page === 'facility' && !facilityReady) {
-    facilityReady = true;
-    renderFacilityForm($('#facilityForm'), {
-      db, me, types: null,
-      onSaved: f => { const was = setupDone(); myFacility = f; afterSetupChange(was); },
-    });
-    renderBranches($('#facilityBranches'), {
-      db,
-      onChange: list => { const was = setupDone(); myBranches = list; afterSetupChange(was); },
-    });
-  }
-}
 
 function renderAll() {
   updateChrome();
@@ -1039,20 +1015,7 @@ $('#btnExport').addEventListener('click', () => {
     iso(o.times[0]), iso(o.times[3]), iso(o.times[4]), iso(o.deliveredAt),
     Math.round((o.times[3] - o.times[0]) / MIN), o.notes,
   ]);
-  const cell = c => {
-    let s = String(c ?? '');
-    if (typeof c === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; // حماية من تنفيذ المعادلات في Excel
-    return `"${s.replace(/"/g, '""')}"`;
-  };
-  const csv = [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `سجل-المغسلة-${iso(Date.now()).slice(0, 10)}.csv`;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadCSV(`سجل-المغسلة-${iso(Date.now()).slice(0, 10)}.csv`, head, rows);
 });
 
 /* ============ المناديب ============ */
@@ -1144,15 +1107,7 @@ $('#page-accounts').addEventListener('click', async e => {
   }
 });
 
-async function manageUsers(body) {
-  const { data, error } = await db.functions.invoke('manage-users', { body });
-  if (error) {
-    let code = '';
-    try { code = (await error.context.json()).error; } catch { /* لا شيء */ }
-    throw new Error(code || error.message);
-  }
-  return data;
-}
+const manageUsers = body => callFunction(db, body);
 
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-gen-pass]');

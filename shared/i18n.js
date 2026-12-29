@@ -30,10 +30,10 @@ function setLang(lang) {
 
 const AR_EN = {
   // ---- عام ----
-  'لاندريا': 'Landria', 'لاندريا · المنشآت': 'Landria · Facilities', 'Landria · خدمات الغسيل للأعمال': 'Landria · Laundry services for business',
+  'لاندريا': 'Landria', 'لاندريا · المنشآت': 'Landria · Facilities',
   'بوابة الأعمال': 'Business portal', 'بوابة الأعمال للمنشآت': 'Business portal for facilities', 'حساب أعمال': 'Business account', 'حساب أعمال –': 'Business account –',
   'حساب الفرع': 'Branch account', 'حساب فرع': 'Branch account', 'حساب فرع –': 'Branch account –', 'الحساب الرئيسي': 'Main account',
-  'مرحباً،': 'Welcome,', 'أهلاً فيكم في لاندريا 👋': 'Welcome to Landria 👋', 'التنقل': 'Navigation', 'خروج': 'Log out',
+  'مرحباً،': 'Welcome,', 'أهلًا فيكم في لندريا': 'Welcome to Lundria', 'التنقل': 'Navigation', 'خروج': 'Log out',
   'إغلاق': 'Close', 'إلغاء': 'Cancel', 'تأكيد': 'Confirm', 'رجوع': 'Back', 'تم': 'Done', 'تعديل': 'Edit', 'نسخ': 'Copy', 'عرض': 'View',
   'تفاصيل': 'Details', 'التفاصيل': 'Details', 'الإجراءات': 'Actions', 'اختياري': 'Optional', '(اختياري)': '(optional)', 'الكل': 'All',
   'جاري التحميل…': 'Loading…', 'متصل': 'Online', 'غير متصل': 'Offline', 'تم النسخ ✓': 'Copied ✓', 'آخر تحديث:': 'Last update:',
@@ -54,13 +54,13 @@ const AR_EN = {
 
   // ---- الرئيسية ----
   'إجمالي الطلبات': 'Total orders', 'الجارية': 'In progress', 'الجارية:': 'In progress:', 'المكتملة': 'Completed', 'الملغية': 'Cancelled',
-  'المستحق عليكم': 'Amount due', 'طلبات غير مسددة': 'Unpaid orders', 'مستعجلة جارية': 'Urgent in progress', 'لا طلبات غير مسددة': 'No unpaid orders', 'أحدث الطلبات': 'Latest orders',
+  'المستحق عليكم': 'Amount due', 'طلبات غير مسددة': 'Unpaid orders', 'مستعجلة جارية': 'Urgent in progress', 'أحدث الطلبات': 'Latest orders',
   'عرض جميع الطلبات ‹': 'View all orders ›', 'عرض الطلبات': 'View orders', 'إنشاء طلب غسيل جديد': 'Create a new laundry order',
   'ما عندكم طلبات بعد': 'No orders yet', 'لما يصير عندكم غسيل، اضغطوا «إنشاء طلب غسيل جديد».': 'When you have laundry, press “Create a new laundry order”.',
   'ما فيه طلبات هنا': 'No orders here', 'عندكم طلب بانتظار مندوب': 'You have an order waiting for a driver',
   'ما زال بانتظار مندوب. تبون ترسلون طلب ثاني منفصل؟': 'is still waiting for a driver. Send another separate order?',
   'أرسل طلب ثاني': 'Send another order', 'قبل ما تبدأون الطلب، كمّلوا بيانات المنشأة كاملة وأضيفوا فرع واحد على الأقل.': 'Before ordering, complete all facility details and add at least one branch.',
-  'اكتملت بياناتكم ✓ تقدرون تطلبون الحين': 'Your details are complete ✓ You can order now',
+  'اكتملت بياناتكم، تقدرون تطلبون الحين ✓': 'Your details are complete. You can order now ✓',
   'كمّلوا بيانات المنشأة أول من «معلومات المنشأة»': 'Complete your facility details first in “Facility info”',
 
   // ---- الطلبات ----
@@ -89,7 +89,7 @@ const AR_EN = {
   // طلب جديد
   'طلب غسيل جديد': 'New laundry order', 'اختاروا الفرع ونوع الخدمة، واكتبوا عدد كل صنف. الطلب يوصل لمناديب لاندريا وأول واحد يقبل يجيكم.': 'Pick the branch and service type, and enter the count of each item. The order goes to Landria drivers and the first to accept comes to you.',
   'أنواع القطع والكميات': 'Item types and quantities', 'حددوا عدد القطع من كل نوع:': 'Enter the number of pieces of each type:', 'تقدرون تكتبون العدد مباشرة': 'You can type the number directly',
-  'ما فيه أنواع قطع بعد.': 'No item types yet.', 'أضيفوا فرع أول من «إدارة الفروع».': 'Add a branch first in “Branches”.',
+  'ما فيه أنواع قطع بعد.': 'No item types yet.', 'أضيفوا فرع أول من «إدارة الفروع».': 'Add a branch first in “Branches”.', 'كل فروعكم موقوفة. فعّلوا فرع من «إدارة الفروع» عشان تطلبون.': 'All your branches are inactive. Activate a branch in “Branches” to order.',
   'مثال: الغسيل عند مكتب الاستقبال، الدخول من البوابة الخلفية': 'e.g. the laundry is at reception, enter from the back gate',
   'إرسال الطلب للمندوبين': 'Send the order to drivers', 'تم إرسال الطلب #': 'Order sent #', 'للمندوبين ✓': 'to drivers ✓',
   'اكتب عدد القطع لنوع واحد على الأقل': 'Enter a quantity for at least one item type', 'عدد القطع لازم يكون من 1 إلى 9999': 'Quantity must be between 1 and 9999',
@@ -155,7 +155,7 @@ const AR_EN = {
   'دخول': 'Log in', 'اسم المستخدم': 'Username', 'كلمة المرور': 'Password', 'كلمة المرور *': 'Password *', 'تأكيد كلمة المرور': 'Confirm password',
   'إنجليزي صغير وأرقام': 'lowercase English and numbers', 'حروف إنجليزية صغيرة وأرقام، من 3 إلى 32': 'Lowercase English letters and numbers, 3 to 32',
   '8 أحرف على الأقل': 'At least 8 characters', 'إظهار كلمة المرور': 'Show password', 'إخفاء كلمة المرور': 'Hide password', 'حفظ كلمة المرور': 'Save password',
-  'جاري الدخول…': 'Logging in…', 'جاري التحويل لصفحتك…': 'Taking you to your page…', 'تدخلون فيها كل مرة.': 'you will use every time.',
+  'جاري الدخول…': 'Logging in…', 'تدخلون فيها كل مرة.': 'you will use every time.',
   'ما عندكم حساب؟': 'No account?', 'إنشاء حساب جديد': 'Create a new account', 'عندكم حساب؟ تسجيل الدخول': 'Have an account? Log in', 'إنشاء الحساب': 'Create account', 'تم إنشاء الحساب ✓': 'Account created ✓',
   'إنشاء حساب منشأة في لاندريا': 'Create a facility account in Landria', 'إنشاء حساب مغسلة في لاندريا': 'Create a laundry account in Landria',
   'عبّوا بيانات منشأتكم كاملة، وأول فرع، وبيانات الدخول. بعدها تقدرون تطلبون على طول.': 'Fill in your full facility details, the first branch and the login details. Then you can order right away.',
@@ -189,14 +189,13 @@ const AR_EN = {
   'ما فيه إيميل مسجّل لهذا الحساب. اطلبوا من مسؤول الحساب يغيّر كلمة المرور': 'No email on this account. Ask the account admin to change the password',
   'إرسال الإيميلات ما تفعّل بعد. تواصلوا مع لاندريا لتغيير كلمة المرور': 'Email is not enabled yet. Contact Landria to change your password',
   'نوع الحساب غير صحيح': 'Invalid account type', 'نوع غير صحيح': 'Invalid type', 'حالة غير صحيحة': 'Invalid status', 'ما تقدر توقف حسابك أنت': "You can't deactivate your own account", 'ما تقدر تحذف حسابك': "You can't delete your own account",
-  'حساب المندوب يدخل من تطبيق المندوب مو من هذي الصفحة.': 'Driver accounts log in from the driver app, not this page.',
   'فريق لاندريا': 'Landria team', 'مندوب': 'Driver',
 
   // ---- أنواع القطع الشائعة ----
   'مفارش أسرّة': 'Bed sheets', 'أغطية مخدات': 'Pillow covers', 'مناشف': 'Towels', 'مناشف كبيرة': 'Large towels', 'مناشف صغيرة': 'Small towels', 'مناشف حمام': 'Bath towels',
   'روب حمام': 'Bathrobe', 'مناديل قماشية': 'Cloth napkins', 'أغطية كراسي': 'Chair covers', 'ملابس موظفين': 'Staff uniforms', 'شراشف': 'Sheets', 'أرواب حمام': 'Bathrobes',
   // تغيير كلمة المرور المؤقتة (أول دخول)
-  'غيّر كلمة المرور': 'Change your password', 'كلمة المرور الجديدة 8 أحرف على الأقل': 'New password (at least 8 characters)', 'أعد كتابتها': 'Type it again',
+  'غيّر كلمة المرور': 'Change your password', 'أعد كتابتها': 'Type it again',
   'كلمتين المرور مو متطابقات': "The passwords don't match", 'تم تغيير كلمة المرور ✓': 'Password changed ✓', 'اختر كلمة مرور جديدة غير المؤقتة': 'Choose a new password, not the temporary one',
   'يظهر آخر': 'showing the last', 'طلب منتهي': 'finished orders', 'بطانيات': 'Blankets', 'ستائر': 'Curtains', 'مفارش طاولات': 'Tablecloths', 'مناديل قماش': 'Cloth napkins', 'زي موظفين': 'Staff uniforms', 'دواسات': 'Bath mats', 'مخدات': 'Pillows', 'لحاف': 'Duvet', 'لحافات': 'Duvets',
 };

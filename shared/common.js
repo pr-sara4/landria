@@ -275,12 +275,92 @@ async function copyText(text) {
   toast('تم النسخ ✓');
 }
 
+// تصدير CSV (يفتح بالإكسل بالعربي)
+function downloadCSV(name, header, rows) {
+  const q = v => {
+    let s = String(v ?? '');
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;   // حماية من تنفيذ المعادلات في Excel
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const text = '\uFEFF' + [header, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ============ التنقل وإكمال البيانات (بوابة المنشآت وصفحة المغسلة) ============
+   الحساب ما يقدر يستخدم الصفحة لين يكمّل بياناته ويضيف فرع نشط، فنوديه لصفحات الإكمال.
+   cfg: {
+     pages, home              الصفحات (#اسم) والصفحة الافتراضية
+     setupPages, setupPage()  صفحات الإكمال، وأي وحدة منها نفتح لما البيانات ناقصة
+     setupDone()              هل اكتملت البيانات
+     allowed?(page)           هل يقدر يفتح الصفحة (الصلاحيات)، وإلا يرجع للافتراضية
+     bars()                   أماكن شريط «كمّلوا بياناتكم»، intro نصه، steps() خطواته [{ ok, href, icon, label, scroll? }]
+     onSetupChange()          يعيد الرسم بعد ما تتغير البيانات، doneToast رسالة الاكتمال
+     setupNext?()             صفحة الإكمال الجاية (لو خلّص خطوة)، أو null
+     show(page)               يرسم الصفحة المفتوحة
+   } */
+function portalNav(cfg) {
+  const currentPage = () => {
+    const p = location.hash.slice(1);
+    return cfg.pages.includes(p) ? p : cfg.home;
+  };
+
+  function renderSetup() {
+    const done = cfg.setupDone();
+    document.body.classList.toggle('setup-mode', !done);
+    const html = done ? '' : `
+      <div>
+        <b>أهلًا فيكم في لندريا</b>
+        <p>${cfg.intro}</p>
+      </div>
+      <ol class="setup-steps">${cfg.steps().map(s => `
+        <li class="${s.ok ? 'ok' : ''}"><a href="${s.href}"${s.scroll ? ` data-scroll="${s.scroll}"` : ''}>${icon(s.ok ? 'checkCircle' : s.icon)}${s.label}</a></li>`).join('')}
+      </ol>`;
+    cfg.bars().forEach(el => {
+      el.hidden = done;
+      if (!done) el.innerHTML = html;
+    });
+  }
+
+  // لما تكتمل البيانات أول مرة: نفتح الصفحة
+  function afterSetupChange(wasDone) {
+    cfg.onSetupChange();
+    if (!wasDone && cfg.setupDone()) {
+      toast(cfg.doneToast);
+      location.hash = `#${cfg.home}`;
+    } else {
+      const next = cfg.setupNext?.();
+      if (next) location.hash = `#${next}`;
+    }
+  }
+
+  function route() {
+    let page = currentPage();
+    if (cfg.allowed && !cfg.allowed(page)) {
+      if (location.hash !== `#${cfg.home}`) { location.hash = `#${cfg.home}`; return; }
+      page = cfg.home;
+    }
+    if (!cfg.setupDone() && !cfg.setupPages.includes(page)) {
+      page = cfg.setupPage();
+      if (location.hash !== `#${page}`) { location.hash = `#${page}`; return; }
+    }
+    cfg.pages.forEach(p => { $(`#page-${p}`).hidden = p !== page; });
+    $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
+    cfg.show(page);
+  }
+
+  return { currentPage, renderSetup, afterSetupChange, route };
+}
+
 /* =====================================================
    الاتصال بقاعدة البيانات
    ===================================================== */
 
 const EMAIL_DOMAIN = 'laundria.local';
-const ROLE_NAMES = { admin: 'مغسلة', hotel: 'منشأة', driver: 'مندوب', staff: 'فريق لاندريا' };
 // كل صفحة لها جلسة دخول مستقلة، عشان تقدر تفتح صفحة المغسلة والمندوب على نفس الجهاز
 function makeClient(app) {
   const cfg = window.LAUNDRIA_CONFIG;
