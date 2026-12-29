@@ -6,7 +6,9 @@
    (غير كذا يترفض: العنوان خارج التغطية). والتحقق يصير في قاعدة البيانات.
    ===================================================== */
 
-const TYPE_COLOR = { laundry: '#2a78d6', hotel: '#7c3aed', furnished_apartments: '#0e9aa7', restaurant: '#eb6834', other: '#898781' };
+// ألوان أنواع المنشآت من متغيرات CSS (dashboard.css)
+const TYPE_VAR = { laundry: '--type-laundry', hotel: '--type-hotel', furnished_apartments: '--type-apartments', restaurant: '--type-restaurant', other: '--type-other' };
+const TYPE_COLOR = new Proxy({}, { get: (_, k) => themeVar(TYPE_VAR[k] || '--type-other') });
 const MAP_TYPES = ['laundry', 'hotel', 'furnished_apartments', 'restaurant'];
 // السبب التقني (للمسؤول التقني): مفتاح قوقل يحتاج «Places API (New)» مفعّلة في نفس مشروعه وبدون تقييد على خدمات ثانية
 const GOOGLE_BAD_MSG = 'البحث في خرائط قوقل متوقف حاليًا، فشغّلنا الخريطة المجانية بداله. تواصلوا مع المسؤول التقني عشان يرجع.';
@@ -400,7 +402,7 @@ Pages.zones = {
     this.markers = list.map((i, n) => {
       if (i.lat == null) return null;
       const st = i.src === 'map' ? { radius: 6, color: TYPE_COLOR[i.type], weight: 2, fillColor: TYPE_COLOR[i.type], fillOpacity: .35, dashArray: '3 2' }
-        : { radius: 8, color: i.src === 'lead' ? TYPE_COLOR[i.type] : '#fff', weight: i.src === 'lead' ? 2.5 : 2, fillColor: i.src === 'lead' ? '#fff' : TYPE_COLOR[i.type], fillOpacity: .95 };
+        : { radius: 8, color: i.src === 'lead' ? TYPE_COLOR[i.type] : themeVar('--on-accent'), weight: i.src === 'lead' ? 2.5 : 2, fillColor: i.src === 'lead' ? themeVar('--on-accent') : TYPE_COLOR[i.type], fillOpacity: .95 };
       return L.circleMarker([i.lat, i.lng], st)
         .bindPopup(`<div class="pop"><b>${esc(i.name)}</b><small>${esc(i.typeText)}${i.district ? ` · حي ${esc(i.district)}` : ''}</small>${i.sub ? `<small>${esc(i.sub)}</small>` : ''}${i.address ? `<small>${esc(i.address)}</small>` : ''}${gLink(i)}${i.src === 'map' && hasAny('field', 'research') ? ` <button type="button" class="link-btn" data-reg="${n}">${icon('plus')}سجّلها</button>` : ''}</div>`).addTo(this.mg);
     });
@@ -409,11 +411,11 @@ Pages.zones = {
     const dc = f.district && this.distCenters.find(d => d.n === f.district);
     if (fit && pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
     else if (fit && dc) map.setView([dc.lat, dc.lng], 14);
-    $('#mapLegend').innerHTML = '<span><i style="background:#2a78d6"></i>ممتلئة: حساب في لندريا</span><span><i style="background:#fff;border:2px solid #2a78d6"></i>فاضية: سجّلها باحث</span><span><i style="background:rgba(42,120,214,.35);border:2px dashed #2a78d6"></i>باهتة: موجودة على الخريطة وما سجّلناها</span><span class="muted">· اللون حسب نوع المنشأة</span>';
+    $('#mapLegend').innerHTML = '<span><i style="background:var(--type-laundry)"></i>ممتلئة: حساب في لندريا</span><span><i style="background:var(--surface);border:2px solid var(--type-laundry)"></i>فاضية: سجّلها باحث</span><span><i style="background:rgb(var(--viz-1-rgb) / .35);border:2px dashed var(--type-laundry)"></i>باهتة: موجودة على الخريطة وما سجّلناها</span><span class="muted">· اللون حسب نوع المنشأة</span>';
 
     // القائمة تحت الخريطة
     const MAX = 300;
-    const SRC_TAG = { active: '<span class="tag green">حساب لندريا</span>', lead: '<span class="tag gray">زيارة ميدانية</span>', map: '<span class="tag" style="background:#fff4e5;color:#b45309">ما سجّلناها</span>' };
+    const SRC_TAG = { active: '<span class="tag green">حساب لندريا</span>', lead: '<span class="tag gray">زيارة ميدانية</span>', map: '<span class="tag" style="background:var(--t-amber-bg);color:var(--t-amber)">ما سجّلناها</span>' };
     $('#locList').innerHTML = `
       <section class="card a-card" style="margin-top:14px"><header class="card-head loc-head"><div><h3>${icon('pin')}المواقع (${fmtNum(list.length)})</h3><p>اضغطوا «على الخريطة» أو افتحوا الموقع في خرائط قوقل</p></div>
         <div class="loc-tools">

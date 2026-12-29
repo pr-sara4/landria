@@ -381,8 +381,8 @@ Pages.reports = {
       drawChart('rp', $('#cvRp'), {
         type: 'bar',
         data: { labels: d.monthly.map(m => fmtMonthKey(m.m).split(' ')[0]), datasets: [
-          { label: 'مطلوبة', data: d.monthly.map(m => m.ordered), backgroundColor: '#9ec5f4', borderRadius: 4, maxBarThickness: 28 },
-          { label: 'مسلّمة', data: d.monthly.map(m => m.delivered), backgroundColor: '#2a78d6', borderRadius: 4, maxBarThickness: 28 },
+          { label: 'مطلوبة', data: d.monthly.map(m => m.ordered), backgroundColor: themeVar('--viz-1-soft'), borderRadius: 4, maxBarThickness: 28 },
+          { label: 'مسلّمة', data: d.monthly.map(m => m.delivered), backgroundColor: themeVar('--viz-1'), borderRadius: 4, maxBarThickness: 28 },
         ] },
         options: baseChartOptions({ suffix: ' طلب' }),
       });

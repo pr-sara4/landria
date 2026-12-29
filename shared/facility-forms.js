@@ -207,7 +207,7 @@ function renderFacilityForm(container, { db, me, types, onSaved }) {
 
 const pinIcon = () => window.L.divIcon({
   className: 'map-pin',
-  html: '<svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 22s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 15.9 12 22 12 22z" fill="#1162B4" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="10.5" r="2.6" fill="#fff"/></svg>',
+  html: '<svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 22s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 15.9 12 22 12 22z" fill="var(--blue-700)" stroke="var(--on-accent)" stroke-width="1.5"/><circle cx="12" cy="10.5" r="2.6" fill="var(--on-accent)"/></svg>',
   iconSize: [34, 34],
   iconAnchor: [17, 32],
 });

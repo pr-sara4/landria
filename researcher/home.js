@@ -8,9 +8,10 @@
    كل الأرقام تتحسب في قاعدة البيانات
    ===================================================== */
 
-// ألوان الفئات بترتيب ثابت (مفحوصة لعمى الألوان): أزرق لندريا، برتقالي، أخضر — والرمادي لـ«أخرى»
-const VIZ = ['#1162b4', '#f08a3c', '#16a37f'];
-const VIZ_OTHER = '#b9c3d6';
+// ألوان الفئات بترتيب ثابت (مفحوصة لعمى الألوان): أزرق لندريا، برتقالي، أخضر — والرمادي لـ«أخرى».
+// من متغيرات CSS (dashboard.css) وتنقرا وقت الرسم عشان الوضع الداكن
+const VIZ = () => ['--viz-a', '--viz-b', '--viz-c'].map(themeVar);
+const VIZ_OTHER = () => themeVar('--viz-other');
 const PIPE = ['requested', 'to_hotel', 'to_laundry', 'washing', 'ready', 'return_assigned', 'out'];
 const PIPE_IC = { requested: 'hourglass', to_hotel: 'truck', to_laundry: 'truck', washing: 'washer', ready: 'checkCircle', return_assigned: 'user', out: 'truck' };
 const CAL_DAYS = ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'];
@@ -21,10 +22,10 @@ const initials = s => String(s || '؟').trim().split(/\s+/).slice(0, 2).map(w =>
 // أول 3 بأسمائهم والباقي «أخرى» (اللون يتبع الاسم، مو الترتيب)
 function foldTop(items, max = 3) {
   const s = [...items].filter(x => nz(x.n) > 0).sort((a, b) => nz(b.n) - nz(a.n));
-  if (s.length <= max) return s.map((x, i) => ({ ...x, color: VIZ[i] || VIZ_OTHER }));
+  if (s.length <= max) return s.map((x, i) => ({ ...x, color: VIZ()[i] || VIZ_OTHER() }));
   const rest = s.slice(max - 1);
-  return [...s.slice(0, max - 1).map((x, i) => ({ ...x, color: VIZ[i] || VIZ_OTHER })),
-    { name: `أخرى (${rest.length})`, n: rest.reduce((t, x) => t + nz(x.n), 0), color: VIZ_OTHER }];
+  return [...s.slice(0, max - 1).map((x, i) => ({ ...x, color: VIZ()[i] || VIZ_OTHER() })),
+    { name: `أخرى (${rest.length})`, n: rest.reduce((t, x) => t + nz(x.n), 0), color: VIZ_OTHER() }];
 }
 
 // شارة التغيّر: ↗ 12% خضراء، ↘ حمراء (inverse = الزيادة سيئة)
@@ -44,7 +45,7 @@ const crosshair = {
     const a = c.tooltip?.getActiveElements?.();
     if (!a?.length) return;
     const x = a[0].element.x, { top, bottom } = c.chartArea, g = c.ctx;
-    g.save(); g.setLineDash([4, 4]); g.strokeStyle = '#9aa6b8'; g.lineWidth = 1;
+    g.save(); g.setLineDash([4, 4]); g.strokeStyle = themeVar('--viz-ref'); g.lineWidth = 1;
     g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke(); g.restore();
   },
 };
@@ -58,11 +59,11 @@ const fadeFill = hex => ctx => {
 };
 const smoothLine = (label, data, color, fill = true) => ({
   label, data, borderColor: color, backgroundColor: fill ? fadeFill(color) : color, fill, tension: .42, cubicInterpolationMode: 'monotone', borderWidth: 2.5,
-  pointRadius: 0, pointHoverRadius: 6, pointHoverBackgroundColor: color, pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2,
+  pointRadius: 0, pointHoverRadius: 6, pointHoverBackgroundColor: color, pointHoverBorderColor: themeVar('--surface'), pointHoverBorderWidth: 2,
 });
 function lineOptions({ titles = [], suffix = '', legend = true } = {}) {
   const o = baseChartOptions({ titles, suffix, legend });
-  Object.assign(o.plugins.tooltip, { backgroundColor: '#141414', cornerRadius: 12, padding: { x: 12, y: 9 }, usePointStyle: true });
+  Object.assign(o.plugins.tooltip, { backgroundColor: themeVar('--night'), cornerRadius: 12, padding: { x: 12, y: 9 }, usePointStyle: true });
   o.scales.y.grid = { color: themeVar('--grid') };
   o.scales.x.border = { display: false };
   return o;
@@ -196,8 +197,8 @@ Pages.overview = {
     const daily = this.data.daily, pieces = this.metric === 'pieces';
     const titles = daily.map(x => `${WEEKDAYS[dayDate(x.d).getDay()]} ${fmtDay(x.d)}`);
     const datasets = pieces
-      ? [smoothLine('القطع', daily.map(x => nz(x.pieces)), VIZ[0])]
-      : [smoothLine('كل الطلبات', daily.map(x => nz(x.orders)), VIZ[0]), smoothLine('المستعجلة', daily.map(x => nz(x.urgent)), VIZ[1], false)];
+      ? [smoothLine('القطع', daily.map(x => nz(x.pieces)), VIZ()[0])]
+      : [smoothLine('كل الطلبات', daily.map(x => nz(x.orders)), VIZ()[0]), smoothLine('المستعجلة', daily.map(x => nz(x.urgent)), VIZ()[1], false)];
     const opts = lineOptions({ titles, suffix: pieces ? ' قطعة' : ' طلب', legend: !pieces });
     if (daily.length > 40) opts.scales.x.ticks.maxTicksLimit = 9;
     drawChart('trend', $('#cvTrend'), {
@@ -372,7 +373,7 @@ Pages.overview = {
     const f = this.fin, mo = f.monthly, hasExp = f.expenses != null;
     drawChart('ovFin', $('#cvFin'), {
       type: 'line', plugins: [crosshair],
-      data: { labels: mo.map(m => fmtMonthKey(m.m).split(' ')[0]), datasets: [smoothLine('الإيرادات', mo.map(m => nz(m.revenue)), VIZ[0]), ...(hasExp ? [smoothLine('المصروفات', mo.map(m => nz(m.expenses)), VIZ[1], false)] : [])] },
+      data: { labels: mo.map(m => fmtMonthKey(m.m).split(' ')[0]), datasets: [smoothLine('الإيرادات', mo.map(m => nz(m.revenue)), VIZ()[0]), ...(hasExp ? [smoothLine('المصروفات', mo.map(m => nz(m.expenses)), VIZ()[1], false)] : [])] },
       options: lineOptions({ titles: mo.map(m => fmtMonthKey(m.m)), suffix: ' ر.س' }),
     });
   },
@@ -437,7 +438,7 @@ Pages.overview = {
     const opts = lineOptions({ legend: false, titles: ld.map(x => `${WEEKDAYS[dayDate(x.d).getDay()]} ${fmtDay(x.d)}`), suffix: ' منشأة' });
     drawChart('leadsDay', $('#cvLeads'), {
       type: 'bar',
-      data: { labels: ld.map(x => fmtDay(x.d)), datasets: [{ label: 'منشآت مسجلة', data: ld.map(x => x.leads), backgroundColor: VIZ[0], hoverBackgroundColor: '#0c4178', borderRadius: 6, borderSkipped: false, maxBarThickness: 14 }] },
+      data: { labels: ld.map(x => fmtDay(x.d)), datasets: [{ label: 'منشآت مسجلة', data: ld.map(x => x.leads), backgroundColor: VIZ()[0], hoverBackgroundColor: themeVar('--blue-900'), borderRadius: 6, borderSkipped: false, maxBarThickness: 14 }] },
       options: { ...opts, onClick: (ev, els) => { if (els[0]) goTo(LEADS_F({ day: ld[els[0].index].d })); }, onHover: (ev, els) => { ev.native.target.style.cursor = els.length ? 'pointer' : ''; } },
     });
   },

@@ -163,7 +163,7 @@ function spark(values) {
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">
     <polygon points="0,${H} ${line} ${W},${H}" fill="var(--viz-1)" opacity=".12"/>
     <polyline points="${line}" fill="none" stroke="var(--viz-1)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="3" fill="var(--viz-1)" stroke="#fff" stroke-width="1.5"/></svg>`;
+    <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="3" fill="var(--viz-1)" stroke="var(--surface)" stroke-width="1.5"/></svg>`;
 }
 
 // مؤشر: أيقونة + عنوان، رقم كبير، وسطر تحته (foot) ممكن يتلوّن: up أخضر، down أحمر
@@ -285,7 +285,7 @@ function baseChartOptions({ legend = true, titles = [], suffix = '' } = {}) {
     plugins: {
       legend: { display: legend, position: 'top', align: 'start', rtl: true, textDirection: 'rtl', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14, color: themeVar('--ink-2') } },
       tooltip: {
-        rtl: true, textDirection: 'rtl', backgroundColor: '#0f1f3d', padding: 10, cornerRadius: 10, titleFont: { weight: '600' }, boxPadding: 4,
+        rtl: true, textDirection: 'rtl', backgroundColor: themeVar('--chart-tip'), padding: 10, cornerRadius: 10, titleFont: { weight: '600' }, boxPadding: 4,
         callbacks: { title: items => titles[items[0].dataIndex] || items[0].label, label: c => ` ${c.dataset.label}: ${c.formattedValue}${suffix}` },
       },
     },

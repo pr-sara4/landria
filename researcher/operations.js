@@ -88,9 +88,9 @@ function entityPage(kind) {
       const orders = all.reduce((s, r) => s + nz(r.st.orders), 0);
       const kpis = [
         kpi({ ic: isL ? 'washer' : 'building', label: isL ? 'المغاسل المسجلة' : 'المنشآت المسجلة', value: fmtNum(all.length), foot: `${fmtNum(all.reduce((s, r) => s + r.branches, 0))} فرع نشط` }),
-        kpi({ ic: 'checkCircle', label: 'نشطة وجاهزة', value: fmtNum(active), foot: isL ? 'تستقبل الطلبات' : 'تقدر ترسل طلبات', tone: ['#e6f6e6', '#1d7a3a'] }),
-        kpi({ ic: 'clock', label: 'بياناتها ناقصة', value: fmtNum(incomplete), foot: 'ما كمّلت التسجيل', tone: ['#fdf1dc', '#a35b00'] }),
-        kpi({ ic: 'cart', label: 'إجمالي الطلبات', value: fmtNum(orders), foot: `${fmtNum(off)} حساب موقوف`, tone: ['#ede9fe', '#6d28d9'] }),
+        kpi({ ic: 'checkCircle', label: 'نشطة وجاهزة', value: fmtNum(active), foot: isL ? 'تستقبل الطلبات' : 'تقدر ترسل طلبات' }),
+        kpi({ ic: 'clock', label: 'بياناتها ناقصة', value: fmtNum(incomplete), foot: 'ما كمّلت التسجيل' }),
+        kpi({ ic: 'cart', label: 'إجمالي الطلبات', value: fmtNum(orders), foot: `${fmtNum(off)} حساب موقوف` }),
       ].join('');
 
       const statusOpts = ['نشطة', 'بياناتها ناقصة', 'موقوفة'].map(s => `<option value="${s}"${state.status === s ? ' selected' : ''}>${s}</option>`).join('');
@@ -309,8 +309,8 @@ Pages.orders = {
       <div class="kpi-grid">
         ${kpi({ ic: 'cart', label: 'الطلبات (حسب الفلتر)', value: fmtNum(sum.length), foot: `${fmtNum(all.length - sum.length)} ملغي` })}
         ${kpi({ ic: 'layers', label: 'القطع', value: fmtNum(sum.reduce((s, o) => s + o.items, 0)), unit: 'قطعة' })}
-        ${kpi({ ic: 'bolt', label: 'المستعجلة', value: fmtNum(sum.filter(o => o.urgent).length), foot: pct(sum.filter(o => o.urgent).length, sum.length) + ' من الطلبات', tone: ['#fdeceb', '#b42318'] })}
-        ${kpi({ ic: 'refresh', label: 'جارية الحين', value: fmtNum(sum.filter(o => !o.deliveredAt).length), tone: ['#e0f2fe', '#0369a1'] })}
+        ${kpi({ ic: 'bolt', label: 'المستعجلة', value: fmtNum(sum.filter(o => o.urgent).length), foot: pct(sum.filter(o => o.urgent).length, sum.length) + ' من الطلبات' })}
+        ${kpi({ ic: 'refresh', label: 'جارية الحين', value: fmtNum(sum.filter(o => !o.deliveredAt).length) })}
       </div>
       <div class="a-row"><section class="card a-card"><div class="card-body">
         ${f.day || f.lname ? `<div class="q-bar">الطلبات المعروضة: ${[f.lname ? `مغسلة «${esc(f.lname)}»` : '', f.day ? `يوم ${esc(fmtDay(f.day))}` : ''].filter(Boolean).join(' · ')}

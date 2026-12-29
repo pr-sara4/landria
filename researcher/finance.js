@@ -264,7 +264,7 @@ Pages.finance = {
     if (nz(d.awaiting_pricing)) attention.push([`${d.awaiting_pricing} طلب بانتظار التسعير`, 'الأسعار', 'tag', 'warn', has('prices') ? () => { location.hash = '#prices'; } : null]);
     if (hasExp && !exp && d.period === 'month') attention.push(['ما انسجّلت مصروفات هذا الشهر', 'المصروفات', 'receipt', 'warn', has('expenses') ? () => { location.hash = '#expenses'; } : null]);
     const list = cardHTML({ title: 'يحتاج انتباهكم', ic: 'alert', body: attention.length
-      ? `<ul class="dv-list">${attention.map((a, i) => `<li style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-color:${a[3] === 'bad' ? '#f3b4ae' : '#f1d9a6'}">
+      ? `<ul class="dv-list">${attention.map((a, i) => `<li style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-color:${a[3] === 'bad' ? 'var(--t-red-line)' : 'var(--t-amber-line)'}">
           <span><b>${esc(a[0])}</b><span class="sub-cell">${esc(a[1])}</span></span>${a[4] ? `<button type="button" class="btn btn-light btn-sm" data-att="${i}">افتحوا</button>` : ''}</li>`).join('')}</ul>`
       : emptyHTML('checkCircle', 'ما فيه شي يحتاج انتباه') });
 
@@ -290,8 +290,8 @@ Pages.finance = {
     drawChart('finA', $('#cvFinA'), {
       type: 'bar',
       data: { labels, datasets: [
-        { label: 'الإيرادات', data: mo.map(m => nz(m.revenue)), backgroundColor: '#2a78d6', borderRadius: 4, maxBarThickness: 26 },
-        ...(hasExp ? [{ label: 'المصروفات', data: mo.map(m => nz(m.expenses)), backgroundColor: '#9ec5f4', borderRadius: 4, maxBarThickness: 26 }] : []),
+        { label: 'الإيرادات', data: mo.map(m => nz(m.revenue)), backgroundColor: themeVar('--viz-1'), borderRadius: 4, maxBarThickness: 26 },
+        ...(hasExp ? [{ label: 'المصروفات', data: mo.map(m => nz(m.expenses)), backgroundColor: themeVar('--viz-1-soft'), borderRadius: 4, maxBarThickness: 26 }] : []),
       ] },
       options: opt(' ر.س'),
     });
@@ -299,7 +299,7 @@ Pages.finance = {
       const nets = mo.map(m => nz(m.revenue) - nz(m.expenses));
       drawChart('finB', $('#cvFinB'), {
         type: 'bar',
-        data: { labels, datasets: [{ label: 'الربح', data: nets, backgroundColor: nets.map((_, i) => (i === nets.length - 1 ? '#2a78d6' : '#9ec5f4')), borderRadius: 4, maxBarThickness: 36 }] },
+        data: { labels, datasets: [{ label: 'الربح', data: nets, backgroundColor: nets.map((_, i) => (i === nets.length - 1 ? themeVar('--viz-1') : themeVar('--viz-1-soft'))), borderRadius: 4, maxBarThickness: 36 }] },
         options: { ...opt(' ر.س'), plugins: { ...opt(' ر.س').plugins, legend: { display: false } } },
       });
     }
@@ -314,10 +314,10 @@ Pages.finance = {
     const pend = a => a.reduce((s, r) => s + nz(r.pending), 0);
 
     const kpis = [
-      kpi({ ic: 'wallet', label: 'المستحق غير المسدد', value: sum(unpaid) || !pend(unpaid) ? fmtNum(sum(unpaid)) : '<span style="font-size:19px">بانتظار التسعير</span>', unit: sum(unpaid) || !pend(unpaid) ? 'ر.س' : '', foot: `${fmtNum(unpaid.length)} فاتورة${pend(unpaid) ? ` · ${pend(unpaid)} طلب بانتظار التسعير` : ''}`, tone: ['#fdf1dc', '#a35b00'] }),
-      kpi({ ic: 'checkCircle', label: 'المسدد', value: fmtNum(sum(paid)), unit: 'ر.س', foot: `${fmtNum(paid.length)} فاتورة`, tone: ['#e6f6e6', '#1d7a3a'] }),
+      kpi({ ic: 'wallet', label: 'المستحق غير المسدد', value: sum(unpaid) || !pend(unpaid) ? fmtNum(sum(unpaid)) : '<span style="font-size:19px">بانتظار التسعير</span>', unit: sum(unpaid) || !pend(unpaid) ? 'ر.س' : '', foot: `${fmtNum(unpaid.length)} فاتورة${pend(unpaid) ? ` · ${pend(unpaid)} طلب بانتظار التسعير` : ''}` }),
+      kpi({ ic: 'checkCircle', label: 'المسدد', value: fmtNum(sum(paid)), unit: 'ر.س', foot: `${fmtNum(paid.length)} فاتورة` }),
       kpi({ ic: 'receipt', label: 'الفواتير الشهرية', value: fmtNum(all.length), foot: `${fmtNum(months.length)} شهر` }),
-      kpi({ ic: 'tag', label: 'طلبات بانتظار التسعير', value: fmtNum(pend(all)), foot: pend(all) ? 'حددوا الأسعار من صفحة الأسعار' : 'كل الطلبات مسعّرة', tone: pend(all) ? ['#fdeceb', '#b42318'] : ['#e6f6e6', '#1d7a3a'] }),
+      kpi({ ic: 'tag', label: 'طلبات بانتظار التسعير', value: fmtNum(pend(all)), foot: pend(all) ? 'حددوا الأسعار من صفحة الأسعار' : 'كل الطلبات مسعّرة' }),
     ].join('');
 
     const body = rows.map(r => `<tr>
@@ -354,8 +354,8 @@ Pages.finance = {
       drawChart('fin', $('#cvFin'), {
         type: 'bar',
         data: { labels: ms.map(fmtMonthKey), datasets: [
-          { label: 'غير مسددة', data: ms.map(m => by(m, false)), backgroundColor: '#2a78d6', borderColor: '#fff', borderWidth: 2, borderRadius: 4, maxBarThickness: 46 },
-          { label: 'مسددة', data: ms.map(m => by(m, true)), backgroundColor: '#1baf7a', borderColor: '#fff', borderWidth: 2, borderRadius: 4, maxBarThickness: 46 },
+          { label: 'غير مسددة', data: ms.map(m => by(m, false)), backgroundColor: themeVar('--viz-1'), borderColor: themeVar('--surface'), borderWidth: 2, borderRadius: 4, maxBarThickness: 46 },
+          { label: 'مسددة', data: ms.map(m => by(m, true)), backgroundColor: themeVar('--viz-3'), borderColor: themeVar('--surface'), borderWidth: 2, borderRadius: 4, maxBarThickness: 46 },
         ] },
         options: (() => { const o = baseChartOptions({ suffix: ' طلب' }); o.scales.x.stacked = true; o.scales.y.stacked = true; return o; })(),
       });

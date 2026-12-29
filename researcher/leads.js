@@ -302,10 +302,10 @@ Pages.leads = {
     const weekD = new Set(done.filter(l => Date.parse(l.created_at) >= weekAgo).map(dKey).filter(Boolean)).size;
     const signed = done.filter(leadClient);
     const kpis = [
-      kpi({ ic: 'target', label: 'جميع المنشآت', value: fmtNum(done.length), foot: `${fmtNum(done.filter(l => Date.parse(l.created_at) >= today.getTime()).length)} اليوم · ${fmtNum(done.filter(l => Date.parse(l.created_at) >= weekAgo).length)} هذا الأسبوع`, tone: ['#e0f2fe', '#0369a1'] }),
-      kpi({ ic: 'clock', label: 'مسودات ناقصة', value: fmtNum(drafts), foot: drafts ? `<button type="button" class="link-btn" id="kDrafts" style="padding:0;min-height:0">${f.draft ? 'اعرض الكل' : 'اعرضها وكمّلها'}</button>` : 'ما عندكم شي ناقص', tone: drafts ? ['#fdf1dc', '#a35b00'] : ['#e6f6e6', '#1d7a3a'] }),
-      kpi({ ic: 'pin', label: 'الأحياء اللي زرتها', value: fmtNum(dists.size), foot: lastD ? `آخرها: حي ${esc(lastD)} · ${fmtNum(weekD)} هذا الأسبوع` : 'ما زرت أحياء بعد', tone: ['#ede9fe', '#6d28d9'] }),
-      kpi({ ic: 'checkCircle', label: 'انضمت لندريا', value: fmtNum(signed.length), foot: `${fmtNum(signed.filter(l => Date.parse(l.updated_at || l.created_at) >= monthStart).length)} هذا الشهر`, tone: ['#e6f6e6', '#1d7a3a'] }),
+      kpi({ ic: 'target', label: 'جميع المنشآت', value: fmtNum(done.length), foot: `${fmtNum(done.filter(l => Date.parse(l.created_at) >= today.getTime()).length)} اليوم · ${fmtNum(done.filter(l => Date.parse(l.created_at) >= weekAgo).length)} هذا الأسبوع` }),
+      kpi({ ic: 'clock', label: 'مسودات ناقصة', value: fmtNum(drafts), foot: drafts ? `<button type="button" class="link-btn" id="kDrafts" style="padding:0;min-height:0">${f.draft ? 'اعرض الكل' : 'اعرضها وكمّلها'}</button>` : 'ما عندكم شي ناقص' }),
+      kpi({ ic: 'pin', label: 'الأحياء اللي زرتها', value: fmtNum(dists.size), foot: lastD ? `آخرها: حي ${esc(lastD)} · ${fmtNum(weekD)} هذا الأسبوع` : 'ما زرت أحياء بعد' }),
+      kpi({ ic: 'checkCircle', label: 'انضمت لندريا', value: fmtNum(signed.length), foot: `${fmtNum(signed.filter(l => Date.parse(l.updated_at || l.created_at) >= monthStart).length)} هذا الشهر` }),
     ].join('');
 
     const fsel = { yes: 'interested', no: 'rejected' }[f.status] || f.status;

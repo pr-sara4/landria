@@ -103,7 +103,7 @@ function openLeadImportDialog() {
     const selected = rows.filter(x => x.selected).length;
     results.hidden = false;
     results.innerHTML = `<div class="obx-bar" style="margin:10px 0"><span>تم استخراج <b>${rows.length}</b> منشأة · المحدد للاستيراد <b id="leadImportSelectedCount">${selected}</b>. راجعوا الأسماء والأرقام والأنواع قبل الحفظ.</span></div>
-      <div style="overflow:auto;max-height:48vh;border:1px solid var(--line,#ddd);border-radius:12px">
+      <div style="overflow:auto;max-height:48vh;border:1px solid var(--line);border-radius:12px">
       <table class="a-table" style="min-width:760px;width:100%"><thead><tr><th>اختيار</th><th>اسم المنشأة</th><th>النوع</th><th>رقم التواصل</th><th>رابط الموقع</th><th>الحالة</th></tr></thead><tbody>
       ${rows.map((r,i) => `<tr data-import-row="${i}"><td><input type="checkbox" data-import-check="${i}" ${r.selected ? 'checked' : ''}></td>
         <td><input class="input" data-import-name="${i}" value="${esc(r.name)}" maxlength="180" style="min-width:170px"></td>
