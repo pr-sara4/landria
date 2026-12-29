@@ -1,4 +1,5 @@
 'use strict';
+<html lang="ar" dir="rtl" data-i18n="1"></html>
 /* =====================================================
    لاندريا — بوابة المنشآت (فنادق، شقق مفروشة، مطاعم، مستشفيات…)
    الرئيسية · طلبات الغسيل · طلب جديد · معلومات المنشأة · إدارة الفروع
@@ -380,7 +381,7 @@ function invoiceDocHTML(m) {
   const row = (label, value) => (value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '');
 
   return `
-    <article class="invoice-doc">
+    <article class="invoice-doc" translate="no" lang="ar" dir="rtl">
       <header class="iv-head">
         <div class="iv-brand">
           <img class="iv-logo" src="../shared/brand/wordmark-blue.png" alt="لاندريا LUNDRIA" width="560" height="101">
@@ -580,7 +581,7 @@ function openIssueForm(o) {
       <div class="field"><span>وش المشكلة؟</span>
         <div class="seg seg-wrap" role="radiogroup">${Object.entries(ISSUE_KIND).map(([k, t], i) => `<label class="seg-opt"><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}><span>${t}</span></label>`).join('')}</div></div>
       <div class="form-grid" style="margin-top:12px">
-        <label class="field"><span>القطعة</span><select name="item" class="input"><option value="">—</option>${items.map(n => `<option>${esc(n)}</option>`).join('')}</select></label>
+        <label class="field"><span>القطعة</span><select name="item" class="input"><option value="">—</option>${items.map(n => `<option value="${esc(n)}">${esc(n)}</option><option>${esc(n)}</option>`).join('')}</select></label>
         <label class="field"><span>العدد</span><input name="qty" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="1"></label>
       </div>
       <label class="field" style="margin-top:12px"><span>تفاصيل <span class="field-hint">اختياري</span></span><textarea name="note" class="input" rows="2" maxlength="500" placeholder="مثال: ناقص شرشفين من الطلب"></textarea></label>

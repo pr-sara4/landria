@@ -272,6 +272,8 @@ function drawChart(key, canvas, cfg) {
   C.defaults.font.size = 12;
   C.defaults.color = themeVar('--ink-3');
   C.defaults.borderColor = themeVar('--grid');
+    if (cfg.data.labels) cfg.data.labels = cfg.data.labels.map(l => tr(l));
+  cfg.data.datasets.forEach(d => { d.label = tr(d.label); });
   charts[key] = new C(canvas, cfg);
   return charts[key];
 }
