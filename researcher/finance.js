@@ -37,7 +37,7 @@ Pages.prices = {
         <section class="card a-card">
           <header class="card-head"><div><h3>${icon('coins')}أسعار الأصناف</h3><p>${this.items.length} صنف${noPrice ? ` · ${noPrice} بدون سعر` : ' · كلها مسعّرة'}</p></div></header>
           <div class="card-body">
-            <p class="note-box">السعر يتحسب وقت إنشاء الطلب. لما تحفظين أسعار، الطلبات السابقة اللي كانت بدون سعر تتسعّر تلقائيًا (إلا الملغية، وفواتير الشهور المسددة). الصنف بدون سعر يخلي الطلب «بانتظار التسعير».</p>
+            <p class="note-box">السعر يتحسب وقت إنشاء الطلب. لما تحفظون أسعار، الطلبات السابقة اللي كانت بدون سعر تتسعّر تلقائيًا (إلا الملغية، وفواتير الشهور المسددة). الصنف بدون سعر يخلي الطلب «بانتظار التسعير».</p>
             <form id="formPrices" novalidate>
               <div class="price-head"><span>الصنف</span><span>سعر القطعة (ر.س)</span><span>مستعجل</span></div>
               ${this.items.map(x => `<div class="price-row" data-id="${x.id}">
@@ -55,10 +55,10 @@ Pages.prices = {
           </div>
         </section>
         ${this.hasTax ? `<section class="card a-card">
-          <header class="card-head"><div><h3>${icon('receipt')}بيانات الفاتورة الضريبية</h3><p>تطلع في فواتير المنشآت. لما تعبي الاسم والرقم الضريبي تصير الفاتورة «ضريبية» وفيها رمز QR حسب هيئة الزكاة.</p></div></header>
+          <header class="card-head"><div><h3>${icon('receipt')}بيانات الفاتورة الضريبية</h3><p>تطلع في فواتير المنشآت. لما تعبّون الاسم والرقم الضريبي تصير الفاتورة «ضريبية» وفيها رمز QR حسب هيئة الزكاة.</p></div></header>
           <div class="card-body">
             <form id="formTax" novalidate class="set-grid" style="grid-template-columns:minmax(0,1fr)">
-              <label class="field"><span>اسم المنشأة (البائع) كما في السجل</span><input class="input" name="cname" maxlength="150" value="${esc(this.settings.company_name || '')}" placeholder="مثال: شركة لاندريا للخدمات"></label>
+              <label class="field"><span>اسم المنشأة (البائع) كما في السجل</span><input class="input" name="cname" maxlength="150" value="${esc(this.settings.company_name || '')}" placeholder="مثال: شركة لندريا للخدمات"></label>
               <label class="field"><span>الرقم الضريبي <span class="field-hint">15 رقم، يبدأ وينتهي بـ 3</span></span><input class="input" name="cvat" dir="ltr" inputmode="numeric" maxlength="15" value="${esc(this.settings.company_vat || '')}"></label>
               <label class="field"><span>رقم السجل التجاري</span><input class="input" name="ccr" dir="ltr" inputmode="numeric" maxlength="20" value="${esc(this.settings.company_cr || '')}"></label>
               <label class="field"><span>العنوان</span><input class="input" name="caddr" maxlength="300" value="${esc(this.settings.company_address || '')}" placeholder="مثال: الرياض، حي العليا، شارع…"></label>
@@ -110,7 +110,7 @@ Pages.prices = {
         if (!name || (raw !== '' && !(price >= 0 && price <= 100000))) { bad = true; (name ? pInput : $('[name=name]', row)).classList.add('invalid'); continue; }
         if (name !== old.name || price !== old.price) changes.push({ id: old.id, name, price });
       }
-      if (bad) { err.textContent = 'راجع الخانات الحمراء: السعر رقم من 0 إلى 100000، والاسم ما يكون فاضي'; err.hidden = false; return; }
+      if (bad) { err.textContent = 'راجعوا الخانات الحمراء: السعر رقم من 0 إلى 100000، والاسم ما يكون فاضي'; err.hidden = false; return; }
       err.hidden = true;
       if (!changes.length) { toast('ما فيه تغييرات للحفظ'); return; }
       await busy(e.submitter, async () => {
@@ -131,7 +131,7 @@ Pages.prices = {
       const name = f.name.value.trim();
       const raw = f.price.value.trim();
       const price = raw === '' ? null : toPrice(raw);
-      if (!name) { toast('اكتب اسم الصنف'); f.name.focus(); return; }
+      if (!name) { toast('اكتبوا اسم الصنف'); f.name.focus(); return; }
       if (raw !== '' && !(price >= 0 && price <= 100000)) { toast('السعر غير صحيح'); return; }
       if (this.items.some(x => norm(x.name) === norm(name))) { toast('هذا الصنف موجود'); return; }
       await busy(e.submitter, async () => {
@@ -149,7 +149,7 @@ Pages.prices = {
       const f = e.target.elements, err = $('#taxErr');
       const vat = normDigits(f.cvat.value).replace(/\s+/g, ''), cr = normDigits(f.ccr.value).replace(/\s+/g, '');
       if (vat && !/^3\d{13}3$/.test(vat)) { err.textContent = 'الرقم الضريبي 15 رقم، يبدأ وينتهي بـ 3'; err.hidden = false; return; }
-      if (vat && !f.cname.value.trim()) { err.textContent = 'اكتب اسم المنشأة مع الرقم الضريبي'; err.hidden = false; return; }
+      if (vat && !f.cname.value.trim()) { err.textContent = 'اكتبوا اسم المنشأة مع الرقم الضريبي'; err.hidden = false; return; }
       await busy(e.submitter, async () => {
         try {
           const { error } = await db.from('app_settings').update({ company_name: f.cname.value.trim() || null, company_vat: vat || null, company_cr: cr || null, company_address: f.caddr.value.trim() || null }).eq('id', 1);
@@ -163,7 +163,7 @@ Pages.prices = {
       const on = e.target.checked;
       if (!(await confirmAsk(on ? 'فتح استقبال الطلبات؟' : 'قفل استقبال الطلبات؟',
         on ? 'المنشآت بتقدر ترسل طلبات غسيل من بوابتها.' : 'المنشآت ما بتقدر ترسل طلبات جديدة (الطلبات الحالية تكمل عادي).',
-        on ? 'افتح' : 'اقفل'))) { e.target.checked = !on; return; }
+        on ? 'افتحوا' : 'اقفل'))) { e.target.checked = !on; return; }
       try {
         const { error } = await db.from('app_settings').update({ orders_open: on }).eq('id', 1);
         if (error) throw error;
@@ -191,7 +191,7 @@ Pages.prices = {
       $$('input', this.el).forEach(i => { i.readOnly = true; });
       $$('button[type=submit]', this.el).forEach(x => x.remove());
       $('#formNewItem', this.el)?.remove();
-      this.el.insertAdjacentHTML('afterbegin', '<p class="note-box">عرض فقط: ما عندك صلاحية تعديل الأسعار.</p>');
+      this.el.insertAdjacentHTML('afterbegin', '<p class="note-box">للعرض بس: ما عندكم صلاحية تعديل الأسعار.</p>');
     }
   },
 };
@@ -262,10 +262,10 @@ Pages.finance = {
     const attention = [];
     if (un.n) attention.push([`${un.n} ${un.n === 1 ? 'فاتورة غير مدفوعة' : 'فواتير غير مدفوعة'}${un.overdue ? ` (${un.overdue} متأخرة)` : ''}`, 'الفواتير الشهرية', 'file', un.overdue ? 'bad' : 'warn', () => { this.tab = 'inv'; this.f.status = 'unpaid'; this.draw(); }]);
     if (nz(d.awaiting_pricing)) attention.push([`${d.awaiting_pricing} طلب بانتظار التسعير`, 'الأسعار', 'tag', 'warn', has('prices') ? () => { location.hash = '#prices'; } : null]);
-    if (hasExp && !exp && d.period === 'month') attention.push(['ما سجّلت مصروفات هذا الشهر', 'المصروفات', 'receipt', 'warn', has('expenses') ? () => { location.hash = '#expenses'; } : null]);
-    const list = cardHTML({ title: 'يحتاج انتباهك', ic: 'alert', body: attention.length
+    if (hasExp && !exp && d.period === 'month') attention.push(['ما انسجّلت مصروفات هذا الشهر', 'المصروفات', 'receipt', 'warn', has('expenses') ? () => { location.hash = '#expenses'; } : null]);
+    const list = cardHTML({ title: 'يحتاج انتباهكم', ic: 'alert', body: attention.length
       ? `<ul class="dv-list">${attention.map((a, i) => `<li style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-color:${a[3] === 'bad' ? '#f3b4ae' : '#f1d9a6'}">
-          <span><b>${esc(a[0])}</b><span class="sub-cell">${esc(a[1])}</span></span>${a[4] ? `<button type="button" class="btn btn-light btn-sm" data-att="${i}">افتح</button>` : ''}</li>`).join('')}</ul>`
+          <span><b>${esc(a[0])}</b><span class="sub-cell">${esc(a[1])}</span></span>${a[4] ? `<button type="button" class="btn btn-light btn-sm" data-att="${i}">افتحوا</button>` : ''}</li>`).join('')}</ul>`
       : emptyHTML('checkCircle', 'ما فيه شي يحتاج انتباه') });
 
     this.el.innerHTML = `
@@ -317,7 +317,7 @@ Pages.finance = {
       kpi({ ic: 'wallet', label: 'المستحق غير المسدد', value: sum(unpaid) || !pend(unpaid) ? fmtNum(sum(unpaid)) : '<span style="font-size:19px">بانتظار التسعير</span>', unit: sum(unpaid) || !pend(unpaid) ? 'ر.س' : '', foot: `${fmtNum(unpaid.length)} فاتورة${pend(unpaid) ? ` · ${pend(unpaid)} طلب بانتظار التسعير` : ''}`, tone: ['#fdf1dc', '#a35b00'] }),
       kpi({ ic: 'checkCircle', label: 'المسدد', value: fmtNum(sum(paid)), unit: 'ر.س', foot: `${fmtNum(paid.length)} فاتورة`, tone: ['#e6f6e6', '#1d7a3a'] }),
       kpi({ ic: 'receipt', label: 'الفواتير الشهرية', value: fmtNum(all.length), foot: `${fmtNum(months.length)} شهر` }),
-      kpi({ ic: 'tag', label: 'طلبات بانتظار التسعير', value: fmtNum(pend(all)), foot: pend(all) ? 'حدد الأسعار من صفحة الأسعار' : 'كل الطلبات مسعّرة', tone: pend(all) ? ['#fdeceb', '#b42318'] : ['#e6f6e6', '#1d7a3a'] }),
+      kpi({ ic: 'tag', label: 'طلبات بانتظار التسعير', value: fmtNum(pend(all)), foot: pend(all) ? 'حددوا الأسعار من صفحة الأسعار' : 'كل الطلبات مسعّرة', tone: pend(all) ? ['#fdeceb', '#b42318'] : ['#e6f6e6', '#1d7a3a'] }),
     ].join('');
 
     const body = rows.map(r => `<tr>
@@ -337,14 +337,14 @@ Pages.finance = {
       })}</div>
       <div class="a-row"><section class="card a-card"><div class="card-body">
         <div class="toolbar">
-          <div class="search-box">${icon('search')}<input class="input" id="fQ" type="search" placeholder="ابحث باسم المنشأة" value="${esc(f.q)}"></div>
+          <div class="search-box">${icon('search')}<input class="input" id="fQ" type="search" placeholder="ابحثوا باسم المنشأة" value="${esc(f.q)}"></div>
           <select class="input" id="fStatus"><option value="">كل الفواتير</option><option value="unpaid"${f.status === 'unpaid' ? ' selected' : ''}>غير مسددة</option><option value="paid"${f.status === 'paid' ? ' selected' : ''}>مسددة</option></select>
           <select class="input" id="fMonth"><option value="">كل الشهور</option>${months.map(m => `<option value="${m}"${f.month === m ? ' selected' : ''}>${esc(fmtMonthKey(m))}</option>`).join('')}</select>
           <span class="grow"></span>
           <button type="button" class="btn btn-light btn-sm" id="fCsv">${icon('download')}تصدير CSV</button>
         </div>
         ${rows.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>المنشأة</th><th>الشهر</th><th>الطلبات</th><th>القطع</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`
-          : emptyHTML('receipt', all.length ? 'ما فيه نتائج' : 'ما فيه فواتير بعد', all.length ? 'غيّر الفلتر' : 'الفاتورة تطلع لما ينسلم أول طلب')}
+          : emptyHTML('receipt', all.length ? 'ما فيه نتائج' : 'ما فيه فواتير بعد', all.length ? 'غيّروا الفلتر' : 'الفاتورة تطلع لما ينسلم أول طلب')}
       </div></section></div>`;
 
     // الرسم: مجموع الطلبات لكل شهر (مسدد / غير مسدد)
@@ -371,7 +371,7 @@ Pages.finance = {
     q$.oninput = () => { f.q = q$.value; this.draw(); const n = $('#fQ', this.el); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
     $('#fStatus', this.el).onchange = e => { f.status = e.target.value; this.draw(); };
     $('#fMonth', this.el).onchange = e => { f.month = e.target.value; this.draw(); };
-    $('#fCsv', this.el).onclick = () => downloadCSV(`landria-invoices-${todayStr()}.csv`, ['المنشأة', 'الشهر', 'الطلبات', 'القطع', 'المبلغ', 'بانتظار التسعير', 'الحالة'],
+    $('#fCsv', this.el).onclick = () => downloadCSV(`lundria-invoices-${todayStr()}.csv`, ['المنشأة', 'الشهر', 'الطلبات', 'القطع', 'المبلغ', 'بانتظار التسعير', 'الحالة'],
       rows.map(r => [r.name, fmtMonthKey(r.month), r.orders, r.pieces, r.amount, r.pending, r.paid ? 'مسددة' : 'غير مسددة']));
     $$('[data-key]', this.el).forEach(b => {
       b.onclick = async () => {
@@ -394,7 +394,7 @@ Pages.expenses = {
   icon: 'receipt',
   group: 'المالية',
   title: () => 'المصروفات',
-  sub: () => 'مصروفات لاندريا الشهرية، وتدخل في حساب صافي الأرباح',
+  sub: () => 'مصروفات لندريا الشهرية، وتدخل في حساب صافي الأرباح',
   allowed: () => has('expenses'),
   rows: [],
   month: '',
@@ -441,7 +441,7 @@ Pages.expenses = {
           <div class="card-tools"><select class="input" id="exMonth" style="width:auto;padding-block:7px;padding-inline-start:10px">${months.map(m => `<option value="${m}"${m === this.month ? ' selected' : ''}>${esc(mName(m))}</option>`).join('')}</select></div></header>
           <div class="card-body">
             ${rows.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>التاريخ</th><th>البند</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`
-              : emptyHTML('receipt', 'ما فيه مصروفات مسجلة', 'أضف أول مصروف من النموذج')}
+              : emptyHTML('receipt', 'ما فيه مصروفات مسجلة', 'أضيفوا أول مصروف من النموذج')}
           </div></section>
         <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
           <section class="card a-card"><header class="card-head"><div><h3>${icon('plus')}إضافة مصروف</h3></div></header>
@@ -464,8 +464,8 @@ Pages.expenses = {
       e.preventDefault();
       const f = e.target.elements, err = $('#exErr', this.el);
       const amount = toPrice(f.amount.value);
-      if (!f.date.value) { err.textContent = 'اختر التاريخ'; err.hidden = false; return; }
-      if (!(amount > 0 && amount <= 100000000)) { err.textContent = 'اكتب مبلغ صحيح أكبر من صفر'; err.hidden = false; return; }
+      if (!f.date.value) { err.textContent = 'اختاروا التاريخ'; err.hidden = false; return; }
+      if (!(amount > 0 && amount <= 100000000)) { err.textContent = 'اكتبوا مبلغ صحيح أكبر من صفر'; err.hidden = false; return; }
       err.hidden = true;
       await busy(e.submitter, async () => {
         try {

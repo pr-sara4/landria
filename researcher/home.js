@@ -8,7 +8,7 @@
    كل الأرقام تتحسب في قاعدة البيانات
    ===================================================== */
 
-// ألوان الفئات بترتيب ثابت (مفحوصة لعمى الألوان): أزرق لاندريا، برتقالي، أخضر — والرمادي لـ«أخرى»
+// ألوان الفئات بترتيب ثابت (مفحوصة لعمى الألوان): أزرق لندريا، برتقالي، أخضر — والرمادي لـ«أخرى»
 const VIZ = ['#1162b4', '#f08a3c', '#16a37f'];
 const VIZ_OTHER = '#b9c3d6';
 const PIPE = ['requested', 'to_hotel', 'to_laundry', 'washing', 'ready', 'return_assigned', 'out'];
@@ -74,7 +74,7 @@ Pages.overview = {
   icon: 'chart',
   group: 'التشغيل',
   title: () => 'الرئيسية',
-  sub: () => `${new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير'}${me?.name ? `، ${me.name}` : ''} · هذي أرقام لاندريا`,
+  sub: () => `${new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير'}${me?.name ? `، ${me.name}` : ''} · هذي أرقام لندريا`,
   allowed: () => has('overview'),
   days: 30,
   metric: 'orders',
@@ -169,7 +169,7 @@ Pages.overview = {
     return `<div class="kt-grid">
       ${tile({ ic: 'wallet', label: 'الإيرادات', value: fmtNum(rev), unit: 'ر.س', pill: deltaPill(rev, S.revenue_prev), foot: nz(S.unpriced) ? `${fmtNum(S.unpriced)} طلب بانتظار التسعير` : `${cur} · مقارنة بالشهر اللي قبله`, go: { page: 'finance', p: { tab: 'ov' } } })}
       ${hasFin ? tile({ ic: 'trendUp', label: 'صافي الأرباح', value: `<bdi dir="ltr">${fmtNum(Math.round(net * 100) / 100)}</bdi>`, unit: 'ر.س', pill: rev > 0 ? `<span class="dp ${net < 0 ? 'down' : 'up'}"><bdi dir="ltr">${Math.round((net / rev) * 1000) / 10}%</bdi></span>` : '', foot: 'هامش الربح من الإيرادات', go: { page: 'finance', p: { tab: 'ov' } } })
-        : tile({ ic: 'users', label: 'العملاء', value: fmtNum(S.customers), pill: nz(S.customers_new) ? `<span class="dp up">+${fmtNum(S.customers_new)}</span>` : '', foot: 'منشآت مسجلة في لاندريا', go: { page: 'facilities' } })}
+        : tile({ ic: 'users', label: 'العملاء', value: fmtNum(S.customers), pill: nz(S.customers_new) ? `<span class="dp up">+${fmtNum(S.customers_new)}</span>` : '', foot: 'منشآت مسجلة في لندريا', go: { page: 'facilities' } })}
       ${tile({ ic: 'cart', label: 'طلبات الشهر', value: fmtNum(S.orders), pill: deltaPill(S.orders, S.orders_prev), foot: `${cur} · مقارنة بالشهر اللي قبله`, go: ORDERS_F({ days: 'month' }) })}
       ${tile({ ic: 'clock', label: 'قيد التنفيذ', value: fmtNum(S.in_progress), foot: `${fmtNum(d.laundries.active)} مغسلة نشطة · ${fmtNum(d.laundries.drivers)} مندوب`, go: ORDERS_F({ status: 'active' }) })}
       ${tile({ ic: 'alert', label: 'المتأخرة', value: fmtNum(S.late), pill: nz(S.late) ? '<span class="dp down">تحتاج متابعة</span>' : '<span class="dp up">ممتاز</span>', foot: 'طلبات عدّت وقتها', go: ORDERS_F({ status: 'late' }), tone: nz(S.late) ? 'warn' : '' })}
@@ -430,7 +430,7 @@ Pages.overview = {
       ${card({ title: 'حالات المنشآت', ic: 'target', sub: `${fmtNum(L.new_in_period)} جديدة · ${fmtNum(L.visits_in_period)} زيارة (${period})`, cls: 'span-2', go: LEADS_F(), body: `<div class="funnel-v">${funnel}</div>` })}
       ${card({ title: 'التسجيل يوميًا', ic: 'chart', sub: period, go: LEADS_F(), body: `<div class="chart-box sm"><canvas id="cvLeads" role="img" aria-label="المنشآت المسجلة يوميًا"></canvas></div>` })}
     </div>
-    <div class="bento b-one">${card({ title: 'أداء الباحثين الميدانيين', ic: 'users', sub: 'اضغط على أي باحث لمنشآته', go: LEADS_F(), body: researchers })}</div>`;
+    <div class="bento b-one">${card({ title: 'أداء الباحثين الميدانيين', ic: 'users', sub: 'اضغطوا على أي باحث عشان تشوفون منشآته', go: LEADS_F(), body: researchers })}</div>`;
   },
   drawLeads() {
     const ld = this.data.leads.daily;

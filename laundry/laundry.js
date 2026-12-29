@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================
-   لاندريا — صفحة المغسلة
+   لندريا — صفحة المغسلة
    البيانات في Supabase وتتحدث لحظيًا بين كل الأجهزة
    (الأدوات المشتركة في shared/common.js)
    كل مغسلة تشوف طلباتها بس (الطلب يروح لأقرب مغسلة لفرع المنشأة): تستلم وتجهّز
@@ -24,7 +24,7 @@ const db = makeClient('admin');
 let me = null;          // حساب المغسلة الحالي
 let orders = [];        // كل الطلبات
 let profiles = [];      // مناديب المغسلة
-let priceItems = [];    // أنواع القطع (الأسعار تتحدد من داشبورد لاندريا)
+let priceItems = [];    // أنواع القطع (الأسعار تتحدد من داشبورد لندريا)
 let settings = { urgent_hours: 6, urgent_multiplier: 1.5 };
 let lastSync = 0;       // آخر updated_at وصلنا
 let lastFull = 0;       // آخر تحميل كامل
@@ -91,7 +91,7 @@ async function loadTypes() {
   if (s.data) settings = s.data;
 }
 
-// فيه طلبات انحسب لها مبلغ؟ (الأسعار تتحدد من لاندريا، وقبلها نخفي الأرباح)
+// فيه طلبات انحسب لها مبلغ؟ (الأسعار تتحدد من لندريا، وقبلها نخفي الأرباح)
 const hasPrices = () => orders.some(o => o.amount != null);
 
 // تنفيذ إجراء على الطلب: يعطّل الزر، يحدّث الطلب، ويعرض رسالة
@@ -237,7 +237,7 @@ function renderCounts() {
   const q = norm(state.search);
   const list = orders.filter(o => box.test(o) && matches(o, q)).sort((a, b) => b.id - a.id);
   $('#countList').innerHTML = !list.length
-    ? '<p class="muted-note">لا توجد طلبات</p>'
+    ? '<p class="muted-note">ما فيه طلبات</p>'
     : `<div class="table-wrap"><table class="table">
       <thead><tr><th>الطلب</th><th>العميل</th><th>القطع</th><th>الحالة</th></tr></thead>
       <tbody>${list.slice(0, 200).map(o => `
@@ -258,10 +258,10 @@ function renderBoard() {
   const incoming = orders.filter(isIncoming);
   const waiting = orders.filter(isWaiting).length;
   $('#ordersSub').innerHTML = all.length || incoming.length || waiting
-    ? `قيد التجهيز الآن: ${all.length}`
+    ? `قيد التجهيز الحين: ${all.length}`
       + (waiting ? ` · <a href="#history">جاهز بانتظار المندوب: ${waiting}</a>` : '')
       + (incoming.length ? ` · في الطريق من المنشآت: ${incoming.length}` : '')
-    : 'لا توجد طلبات حالية. طلبات المنشآت تظهر هنا أول ما تنطلب.';
+    : 'ما فيه طلبات حالية. طلبات المنشآت تظهر هنا أول ما تنطلب.';
 
   const q = norm(state.search);
   const now = Date.now();
@@ -274,7 +274,7 @@ function renderBoard() {
       .sort((a, b) => (b.urgent - a.urgent) || (a.times[i] - b.times[i]));
     const body = list.length
       ? list.map(o => orderCard(o, now)).join('')
-      : `<div class="col-empty">${q ? 'لا توجد نتائج' : stage.empty}</div>`;
+      : `<div class="col-empty">${q ? 'ما فيه نتائج' : stage.empty}</div>`;
     return `
       <section class="col" aria-label="${stage.name}">
         <header class="col-head">
@@ -302,7 +302,7 @@ function deliveredColumn(q) {
   const body = [
     ...waiting.map(o => card(o, '<button class="btn btn-primary btn-sm" data-act="handover">استلمه المندوب</button>')),
     ...list.slice(0, 20).map(o => card(o, '<span class="chip">تم التسليم</span>')),
-  ].join('') || `<div class="col-empty">${q ? 'لا توجد نتائج' : 'ما فيه طلبات'}</div>`;
+  ].join('') || `<div class="col-empty">${q ? 'ما فيه نتائج' : 'ما فيه طلبات'}</div>`;
   return `
     <section class="col" aria-label="تم التسليم">
       <header class="col-head">
@@ -342,7 +342,7 @@ function orderCard(o, now) {
     <article class="order-card${o.urgent ? ' is-urgent' : ''}" data-id="${o.id}">
       <div class="oc-top">
         <span class="oc-tags"><span class="oc-id">#${o.id}</span>${hotel ? customerChip(o) : ''}${urgentChip(o)}</span>
-        <span title="وقت الاستلام: ${esc(fmtDateTime(o.times[0]))}">منذ ${fmtDur(now - o.times[0])}</span>
+        <span title="وقت الاستلام: ${esc(fmtDateTime(o.times[0]))}">قبل ${fmtDur(now - o.times[0])}</span>
       </div>
       <div class="oc-name">${esc(o.customer)}${o.branchName ? ` <span class="muted">· ${esc(o.branchName)}</span>` : ''}</div>
       <div class="oc-meta">
@@ -354,7 +354,7 @@ function orderCard(o, now) {
       <div class="oc-progress" role="img" aria-label="المرحلة ${s + 1} من ${BOARD_STAGES}">
         ${STAGES.slice(0, BOARD_STAGES).map((_, i) => `<span class="${i <= s ? 'on' : ''}"></span>`).join('')}
       </div>
-      <div class="oc-stage-time">في هذه المرحلة منذ ${fmtDur(now - o.times[s])}</div>
+      <div class="oc-stage-time">صار له في هذي المرحلة ${fmtDur(now - o.times[s])}</div>
       <div class="oc-actions">
         <button class="btn btn-primary btn-sm" data-act="next">${last ? icon('printer') : ''}${STAGES[s].action}</button>
         ${priceItems.length ? `<button class="icon-btn" data-act="lines" title="تعديل القطع" aria-label="تعديل القطع">${icon('clipboard')}</button>` : ''}
@@ -406,7 +406,7 @@ function renderIncoming(list, total) {
       <span class="col-count">${list.length}</span>
     </header>
     <div class="incoming-list">
-      ${list.length ? list.map(incomingCard).join('') : '<div class="col-empty">لا توجد نتائج</div>'}
+      ${list.length ? list.map(incomingCard).join('') : '<div class="col-empty">ما فيه نتائج</div>'}
     </div>`;
 }
 
@@ -502,7 +502,7 @@ function updateLinesSum() {
   $$('#linesList .line-row').forEach((r, i) => r.classList.toggle('on', lines[i].qty > 0));
   const diff = pieces && pieces !== linesOriginal ? `<small>العميل طلب ${linesOriginal}</small>` : '';
   $('#linesSum').innerHTML = bad
-    ? '<span>اكتب أرقام صحيحة</span>'
+    ? '<span>اكتبوا أرقام صحيحة</span>'
     : `<span>المجموع${diff}</span><b>${pieces ? piecesText(pieces) : '0 قطعة'}</b>`;
 }
 
@@ -519,9 +519,9 @@ $('#formLines').addEventListener('submit', async e => {
   e.preventDefault();
   const err = $('#linesError');
   const lines = readLines();
-  if (lines.some(l => Number.isNaN(l.qty) || l.qty > 9999)) { err.textContent = 'اكتب أرقام صحيحة (من 0 إلى 9999).'; err.hidden = false; return; }
+  if (lines.some(l => Number.isNaN(l.qty) || l.qty > 9999)) { err.textContent = 'اكتبوا أرقام صحيحة (من 0 إلى 9999).'; err.hidden = false; return; }
   const picked = lines.filter(l => l.qty > 0).map(l => ({ item_id: l.item_id, qty: l.qty }));
-  if (!picked.length) { err.textContent = 'اكتب عدد القطع لنوع واحد على الأقل.'; err.hidden = false; return; }
+  if (!picked.length) { err.textContent = 'اكتبوا عدد القطع لنوع واحد على الأقل.'; err.hidden = false; return; }
   err.hidden = true;
 
   const o = findOrder(linesOrderId);
@@ -567,7 +567,7 @@ function printInvoice(o) {
     </table>` : '';
   $('#printArea').innerHTML = `
     <div class="inv">
-      <div class="inv-brand"><img src="../shared/brand/wordmark-blue.png" alt="لاندريا LUNDRIA"></div>
+      <div class="inv-brand"><img src="../shared/brand/wordmark-blue.png" alt="لندريا LUNDRIA"></div>
       <div class="inv-title">بيان الطلب</div>
       ${code ? `<div class="inv-qr">${code}</div>` : ''}
       <div class="inv-no">#${o.id}</div>
@@ -599,7 +599,7 @@ function openHandover(o) {
   $('#handoverError').hidden = true;
   if (hotel) {
     const list = drivers().filter(d => d.active || d.id === o.returnDriverId);
-    f.driver.innerHTML = '<option value="">— اختر المندوب —</option>'
+    f.driver.innerHTML = '<option value="">— اختاروا المندوب —</option>'
       + list.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
     f.driver.value = o.returnDriverId || '';
   } else {
@@ -620,7 +620,7 @@ $('#formHandover').addEventListener('submit', async e => {
     : { p_id: o.id, p_name: f.pickup.value.trim() };
   if (hotel ? !args.p_driver : !args.p_name) {
     const err = $('#handoverError');
-    err.textContent = hotel ? 'اختر المندوب اللي استلم الطلب.' : 'اكتب اسم المندوب المستلم.';
+    err.textContent = hotel ? 'اختاروا المندوب اللي استلم الطلب.' : 'اكتبوا اسم المندوب المستلم.';
     err.hidden = false;
     return;
   }
@@ -642,8 +642,8 @@ function renderDashboard() {
     root.innerHTML = `
       <div class="card empty">
         <div class="empty-icon">${icon('chart')}</div>
-        <h3>لا توجد بيانات بعد</h3>
-        <p>تظهر الإحصائيات بعد أول طلب يجهز.</p>
+        <h3>ما فيه بيانات بعد</h3>
+        <p>الإحصائيات تطلع بعد أول طلب يجهز.</p>
       </div>`;
     return;
   }
@@ -660,7 +660,7 @@ function renderDashboard() {
   const prepAvg = avg(done.map(o => o.times[3] - o.times[0]));
   const pieces = done.reduce((s, o) => s + o.items, 0);
 
-  // ---- الأرباح (تظهر بس بعد ما تتحدد الأسعار من لاندريا) ----
+  // ---- الأرباح (تظهر بس بعد ما تتحدد الأسعار من لندريا) ----
   const priced = hasPrices();
   const money = list => list.reduce((s, o) => s + (o.amount || 0), 0);
   const income = money(done);
@@ -679,7 +679,7 @@ function renderDashboard() {
       ${tile('washer', 'مرات الغسيل (طلبات جاهزة)', done.length)}
       ${tile('timer', 'متوسط وقت التجهيز', fmtDurHTML(prepAvg))}
       ${tile('shirt', 'القطع المغسولة', pieces)}
-      ${tile('layers', 'قيد التجهيز الآن', active.length)}
+      ${tile('layers', 'قيد التجهيز الحين', active.length)}
     </div>`;
 
   // ---- يوميًا: الطلبات والأرباح ----
@@ -715,8 +715,8 @@ function renderDashboard() {
   done.filter(o => o.amount != null).forEach(o => byCustomer.set(o.customer, (byCustomer.get(o.customer) || 0) + o.amount));
   const customers = topRows([...byCustomer].map(([label, value]) => ({ label, value })));
 
-  const none = '<p class="muted-note">لا توجد طلبات جاهزة في هذه الفترة</p>';
-  const noMoney = '<p class="muted-note">ما فيه طلبات انحسب سعرها في هذه الفترة.</p>';
+  const none = '<p class="muted-note">ما فيه طلبات جاهزة في هذي الفترة</p>';
+  const noMoney = '<p class="muted-note">ما فيه طلبات انحسب سعرها في هذي الفترة.</p>';
 
   const incomeCard = chartCard('income', 'الأرباح يوميًا', `آخر ${N} يوم · بالريال`,
     income ? columnChart(days.map(d => ({ value: d.income, label: d.label, tipLabel: d.tipLabel })), fmtMoney) : noMoney,
@@ -727,7 +727,7 @@ function renderDashboard() {
     customers.length ? hbarChart(customers, fmtMoney) : noMoney,
     customers.length ? dataTable(['العميل', 'الأرباح'], customers.map(c => [c.label, fmtMoney(c.value)])) : noMoney);
 
-  const agentsCard = chartCard('agents', 'الطلبات حسب المندوب', 'عدد الطلبات التي أحضرها كل مندوب',
+  const agentsCard = chartCard('agents', 'الطلبات حسب المندوب', 'عدد الطلبات اللي جابها كل مندوب',
     done.length ? hbarChart(agents, v => String(v)) : none,
     done.length ? dataTable(['المندوب', 'عدد الطلبات'], agents.map(a => [a.label, a.value])) : none,
     priced ? '' : 'span-2');
@@ -930,7 +930,7 @@ function renderHistory() {
   const waiting = all.filter(isWaiting).length;
   $('#historySub').textContent = all.length
     ? `بانتظار المندوب: ${waiting} · استلمها المندوب: ${all.length - waiting}`
-    : 'لا توجد طلبات جاهزة بعد';
+    : 'ما فيه طلبات جاهزة بعد';
 
   const q = norm(state.histSearch);
   // اللي بانتظار المندوب أول، وبعدها الأحدث
@@ -943,13 +943,13 @@ function renderHistory() {
     body.innerHTML = `
       <div class="empty">
         <div class="empty-icon">${icon('clock')}</div>
-        <h3>السجل فارغ</h3>
+        <h3>السجل فاضي</h3>
         <p>كل طلب يجهز وتنطبع فاتورته يظهر هنا، لين يستلمه المندوب.</p>
       </div>`;
     return;
   }
   if (!list.length) {
-    body.innerHTML = '<p class="muted-note">لا توجد نتائج مطابقة للبحث</p>';
+    body.innerHTML = '<p class="muted-note">ما فيه نتائج تطابق البحث</p>';
     return;
   }
 
@@ -973,14 +973,14 @@ function renderHistory() {
           <td><div class="cell-actions">
             <button class="icon-btn" data-hist="print" title="طباعة الفاتورة مرة ثانية" aria-label="طباعة الفاتورة">${icon('printer')}</button>
             ${o.stage === 3 ? `
-              <button class="icon-btn" data-hist="handover" title="سلّم للمندوب يدويًا" aria-label="سلّم للمندوب">${icon('truck')}</button>
+              <button class="icon-btn" data-hist="handover" title="سلّموا للمندوب يدويًا" aria-label="سلّموا للمندوب">${icon('truck')}</button>
               ${priceItems.length ? `<button class="icon-btn" data-hist="lines" title="تعديل القطع" aria-label="تعديل القطع">${icon('clipboard')}</button>` : ''}` : ''}
             <button class="icon-btn" data-hist="back" title="${o.stage === 3 ? 'إرجاع إلى «كوي وتغليف»' : 'إرجاع إلى «بانتظار المندوب»'}" aria-label="إرجاع مرحلة">${icon('undo')}</button>
           </div></td>
         </tr>`).join('')}
       </tbody>
     </table></div>
-    ${list.length > LIMIT ? `<p class="table-note">يظهر أحدث ${LIMIT} طلب من ${list.length}. استخدم البحث أو التصدير لرؤية الباقي.</p>` : ''}`;
+    ${list.length > LIMIT ? `<p class="table-note">يظهر أحدث ${LIMIT} طلب من ${list.length}. استخدموا البحث أو التصدير عشان تشوفون الباقي.</p>` : ''}`;
 }
 
 $('#historyBody').addEventListener('click', e => {
@@ -1003,7 +1003,7 @@ $('#historySearch').addEventListener('input', e => { state.histSearch = e.target
 // تصدير السجل كملف CSV يفتح في Excel
 $('#btnExport').addEventListener('click', () => {
   const done = orders.filter(isDone).sort((a, b) => a.times[3] - b.times[3]);
-  if (!done.length) { toast('لا توجد طلبات جاهزة للتصدير'); return; }
+  if (!done.length) { toast('ما فيه طلبات جاهزة للتصدير'); return; }
 
   const iso = ts => { if (!ts) return ''; const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const head = ['رقم الطلب', 'النوع', 'الخدمة', 'العميل', 'الفرع', 'عدد القطع', 'تفاصيل القطع', 'المبلغ (ر.س)', 'المندوب (أحضره)', 'المندوب (استلمه)',
@@ -1051,15 +1051,15 @@ function renderAccounts() {
     </table></div>` : `
     <div class="empty">
       <div class="empty-icon">${icon('truck')}</div>
-      <h3>لا يوجد مناديب بعد</h3>
-      <p>أضف المندوب، وأرسل له بيانات الدخول لتطبيق المناديب. يشوف طلبات مغسلتكم بس.</p>
+      <h3>ما فيه مناديب بعد</h3>
+      <p>أضيفوا المندوب، وأرسلوا له بيانات الدخول لتطبيق المناديب. يشوف طلبات مغسلتكم بس.</p>
       <button class="btn btn-primary" data-new-account="driver">${icon('plus')}إضافة مندوب</button>
     </div>`;
 
   root.innerHTML = `
     <section class="card">
       <header class="card-head">
-        <div><h3>حسابك</h3><p>حساب المغسلة اللي تدخل فيه هذي الصفحة.</p></div>
+        <div><h3>حسابكم</h3><p>حساب المغسلة اللي تدخلون فيه هذي الصفحة.</p></div>
       </header>
       <div class="card-body links">
         <div class="copy-row">
@@ -1093,7 +1093,7 @@ $('#page-accounts').addEventListener('click', async e => {
   else {
     if (p.active) {
       const ok = await confirmAsk('إيقاف الحساب',
-        `إيقاف حساب «${p.name}»؟ ما يقدر يدخل ولا يشوف أي طلب لين تفعّله مرة ثانية.`, 'إيقاف');
+        `إيقاف حساب «${p.name}»؟ ما يقدر يدخل ولا يشوف أي طلب لين تفعّلونه مرة ثانية.`, 'إيقاف');
       if (!ok) return;
     }
     await busy(btn, async () => {
@@ -1157,7 +1157,7 @@ $('#formAccount').addEventListener('submit', async e => {
   const body = { name: f.name.value.trim() };
   if (accRole === 'driver') body.phone = normDigits(f.phone.value).trim();
   const errors = [];
-  if (!body.name) errors.push({ name: 'name', msg: 'اكتب اسم المندوب' });
+  if (!body.name) errors.push({ name: 'name', msg: 'اكتبوا اسم المندوب' });
 
   if (!accEditing) {
     body.action = 'create';
@@ -1194,10 +1194,10 @@ $('#formAccount').addEventListener('submit', async e => {
 
 // بعد إنشاء الحساب: نعرض بيانات الدخول مع زر نسخ رسالة جاهزة
 function showCredentials(p, password) {
-  const msg = `السلام عليكم، هذي بيانات دخولك في تطبيق المناديب (لاندريا):\nاسم المستخدم: ${p.username}\nكلمة المرور: ${password}`;
+  const msg = `السلام عليكم، هذي بيانات دخولكم في تطبيق المناديب (لندريا):\nاسم المستخدم: ${p.username}\nكلمة المرور: ${password}`;
   $$('#formAccount .form-grid').forEach(el => { el.hidden = true; });
   $('#accTitle').textContent = 'تم إنشاء الحساب ✓';
-  $('#accSub').textContent = 'انسخ الرسالة وأرسلها له (واتساب مثلاً). كلمة المرور ما تظهر مرة ثانية.';
+  $('#accSub').textContent = 'انسخوا الرسالة وأرسلوها له (واتساب مثلًا). كلمة المرور ما تظهر مرة ثانية.';
   const box = $('#accCreds');
   box.textContent = msg;
   box.hidden = false;
@@ -1214,7 +1214,7 @@ function openPassword(p) {
   passFor = p;
   const form = $('#formPassword');
   form.reset();
-  $('#passInfo').textContent = p ? `${p.name} (${p.username}) — بعد الحفظ أرسلها له.` : 'كلمة مرور حسابك أنت (المغسلة).';
+  $('#passInfo').textContent = p ? `${p.name} (${p.username}) — بعد الحفظ أرسلوها له.` : 'كلمة مرور حسابكم أنتم (المغسلة).';
   $('#passError').hidden = true;
   $('#dlgPassword').showModal();
   form.elements.password.focus();
@@ -1234,7 +1234,7 @@ $('#formPassword').addEventListener('submit', async e => {
       } else {
         const { error } = await db.auth.updateUser({ password });
         if (error) throw error;
-        toast('تم تغيير كلمة مرورك ✓');
+        toast('تم تغيير كلمة مروركم ✓');
       }
       $('#dlgPassword').close();
     } catch (ex) {
@@ -1269,7 +1269,7 @@ startApp({
     route();
     watchChanges(db, async () => { await syncOrders(); renderAll(); });
 
-    // تحديث الأوقات ("منذ ...") كل 30 ثانية
+    // تحديث الأوقات ("قبل ...") كل 30 ثانية
     setInterval(() => {
       if (document.querySelector('dialog[open]')) return;
       if (currentPage() === 'orders') renderBoard();

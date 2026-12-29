@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================
-   لوحة إدارة لاندريا — النواة: التنقل حسب الصلاحيات، وأدوات الرسوم المشتركة
+   لوحة إدارة لندريا — النواة: التنقل حسب الصلاحيات، وأدوات الرسوم المشتركة
    كل صفحة تسجّل نفسها في Pages (في ملفاتها) وتظهر بس لمن عنده صلاحيتها.
    ===================================================== */
 
@@ -61,7 +61,7 @@ async function route() {
   let name = location.hash.slice(1).split('/')[0];
   if (!Pages[name]?.allowed()) {
     name = firstPage();
-    if (!name) { $('#pageTitle').textContent = 'ما فيه صلاحيات'; $('#pageSub').textContent = 'حسابك ما عنده أي صلاحية بعد. تواصل مع مدير النظام.'; return; }
+    if (!name) { $('#pageTitle').textContent = 'ما فيه صلاحيات'; $('#pageSub').textContent = 'حسابكم ما عنده أي صلاحية بعد. تواصلوا مع مدير النظام.'; return; }
     if (location.hash !== `#${name}`) { location.hash = `#${name}`; return; }
   }
   const p = Pages[name];
@@ -145,7 +145,7 @@ const LEAD_FLOW = ['interested', 'follow_up', 'rejected'];
 const leadSt = s => (s in LEAD_STATUS ? s : ['negotiating', 'signed'].includes(s) ? 'interested' : 'follow_up');
 const leadLabel = s => LEAD_STATUS[leadSt(s)][0];
 const leadBadge = s => { const [t, tone] = LEAD_STATUS[leadSt(s)]; return `<span class="badge ${tone}">${esc(t)}</span>`; };
-const leadClient = l => !!l?.details?.account_id;   // صارت عميل في لاندريا
+const leadClient = l => !!l?.details?.account_id;   // صارت عميل في لندريا
 const LEAD_KIND = { traditional: 'مغسلة تقليدية', industrial: 'مغسلة صناعية', dry_clean: 'تنظيف جاف', self_service: 'ذاتية الخدمة', other: 'أخرى' };
 const LEAD_SERVICES = { wash: 'غسيل', iron: 'كوي', dry_clean: 'تنظيف جاف', carpets: 'سجاد', curtains: 'ستائر', uniforms: 'ملابس موظفين', bedding: 'مفارش' };
 const PRICE_LEVEL = { low: 'منخفضة', mid: 'متوسطة', high: 'مرتفعة' };
@@ -180,7 +180,7 @@ function goTo(go) {
 function kpi({ ic, label, value, unit, delta, foot, footTone, go, trend }) {
   const ok = canGo(go);
   const tag = ok ? 'a' : 'div';
-  const attrs = ok ? ` href="#${go.page}" data-kgo="${esc(JSON.stringify({ page: go.page, f: go.f || null, p: go.p || null }))}" title="اضغط للتفاصيل"` : '';
+  const attrs = ok ? ` href="#${go.page}" data-kgo="${esc(JSON.stringify({ page: go.page, f: go.f || null, p: go.p || null }))}" title="اضغطوا للتفاصيل"` : '';
   return `<${tag} class="kpi${ok ? ' kpi-go' : ''}"${attrs}>
     <div class="kpi-top">${icon(ic)}<span>${esc(label)}</span>${ok ? `<span class="kpi-arrow">${icon('chevron')}</span>` : ''}</div>
     <b class="kpi-val">${value}${unit ? `<small>${esc(unit)}</small>` : ''}</b>

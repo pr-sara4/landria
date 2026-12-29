@@ -57,7 +57,7 @@ Pages.departments = {
       e.preventDefault();
       const f = form.elements, err = $('#dpErr');
       const name = f.name.value.trim();
-      if (name.length < 2) { err.textContent = 'اكتب اسم القسم'; err.hidden = false; return; }
+      if (name.length < 2) { err.textContent = 'اكتبوا اسم القسم'; err.hidden = false; return; }
       if (Meta.depts.some(x => x.id !== d?.id && norm(x.name) === norm(name))) { err.textContent = 'هذا القسم موجود'; err.hidden = false; return; }
       const row = { name, manager_id: f.mgr.value || null, ...(d ? { active: f.active.checked } : {}) };
       await busy(e.submitter, async () => {
@@ -79,7 +79,7 @@ const SEC_META = {
   facilities: ['building', 'الفنادق والمطاعم والمنشآت المسجلة'],
   orders: ['cart', 'كل طلبات المنصة وتفاصيلها'],
   finance: ['wallet', 'الفواتير الشهرية وتسجيل السداد'],
-  expenses: ['receipt', 'مصروفات لاندريا وصافي الأرباح'],
+  expenses: ['receipt', 'مصروفات لندريا وصافي الأرباح'],
   prices: ['coins', 'أسعار الأصناف وإعدادات المستعجل'],
   research: ['target', 'زيارات كل الباحثين وأداءهم'],
   field: ['pin', 'يسجّل المنشآت ويتابع زياراته بنفسه'],
@@ -92,7 +92,7 @@ const SEC_LEVEL = (sec, perms) => {
   const all = Object.values(sec[3]), on = all.filter(p => perms.includes(p));
   if (!on.length) return ['none', 'بدون وصول'];
   if (on.length === all.length) return ['full', all.length === 1 ? 'مسموح' : 'صلاحية كاملة'];
-  if (on.length === 1 && sec[3].v && on[0] === sec[3].v) return ['view', 'عرض فقط'];
+  if (on.length === 1 && sec[3].v && on[0] === sec[3].v) return ['view', 'للعرض بس'];
   return ['part', 'جزئي'];
 };
 
@@ -100,7 +100,7 @@ Pages.roles = {
   icon: 'shield',
   group: 'الإدارة',
   title: () => 'الأدوار والصلاحيات',
-  sub: () => 'اختر دور، وحدد وش يقدر يشوف ويسوي في كل قسم. التغيير يتطبق على كل موظفي الدور فورًا',
+  sub: () => 'اختاروا دور، وحددوا وش يقدر يشوف ويسوي في كل قسم. التغيير يتطبق على كل موظفي الدور فورًا',
   allowed: () => has('roles'),
   sel: null,
   q: '',
@@ -173,9 +173,9 @@ Pages.roles = {
               <div class="rh-stats"><div><b>${nOn}</b><span>صلاحية</span></div><div><b>${members.length}</b><span>موظف</span></div></div></div>
             ${members.length ? `<div class="rh-members">${members.map(m => `<span class="tag">${esc(m.name)}</span>`).join(' ')}</div>` : ''}
             <p class="note-box" style="margin:12px 0 0">${role.locked ? 'هذا الدور مفتوح بالكامل دايمًا وما يتعدّل.'
-              : canEdit ? 'اضغط على الصلاحية لتشغيلها أو إيقافها. «الكل» و«بدون» لكل القسم. تقدر تعطي بس صلاحيات تملكها أنت.'
-              : 'عرض فقط: ما عندك صلاحية تعديل الأدوار.'}</p>
-            <div class="search-box" style="margin-top:12px;width:100%">${icon('search')}<input class="input" id="rlQ" type="search" placeholder="ابحث عن قسم…" value="${esc(this.q)}"></div>
+              : canEdit ? 'اضغطوا على الصلاحية لتشغيلها أو إيقافها. «الكل» و«بدون» لكل القسم. تقدرون تعطون بس صلاحيات عندكم.'
+              : 'للعرض بس: ما عندكم صلاحية تعديل الأدوار.'}</p>
+            <div class="search-box" style="margin-top:12px;width:100%">${icon('search')}<input class="input" id="rlQ" type="search" placeholder="ابحثوا عن قسم…" value="${esc(this.q)}"></div>
           </section>
           ${body || '<p class="rank-empty">ما فيه أقسام تطابق البحث</p>'}
           <p class="note-box" style="margin:6px 0 0">الصلاحيات تتحقق منها قاعدة البيانات نفسها قبل أي عملية، مو بس إخفاء الأزرار. حتى لو أحد فتح الصفحة برابط مباشر ما يقدر يسوي شي بدون الصلاحية.</p>
@@ -262,8 +262,8 @@ Pages.reports = {
   },
   csv() {
     const t = this.tables()[this.tab];
-    if (!t) { toast('اختر تبويب فيه جدول'); return; }
-    downloadCSV(`landria-report-${this.tab}-${todayStr()}.csv`, t.head, t.rows);
+    if (!t) { toast('اختاروا تبويب فيه جدول'); return; }
+    downloadCSV(`lundria-report-${this.tab}-${todayStr()}.csv`, t.head, t.rows);
   },
   /* ---------- أداء المناديب ---------- */
   // خلية وقت: حمراء لو أطول من الحد
@@ -283,7 +283,7 @@ Pages.reports = {
       kpi({ ic: 'alert', label: 'نسبة التأخير', value: latePct == null ? '—' : `${latePct}%`, foot: `${fmtNum(k.late)} خطوة متأخرة من ${fmtNum(k.steps)} · ${fmtNum(k.trips)} مشوار`, footTone: latePct ? 'down' : '' }),
     ].join('');
     const head = ['المندوب', 'مشاوير', 'قبول الاستلام', 'الوصول للمنشأة', 'التسليم للمغسلة', 'قبول التوصيل', 'التوصيل للمنشأة', 'التأخير', 'معه الحين'];
-    const rows = v.drivers.map(x => `<tr class="rp-drv" data-drv="${esc(x.id)}" tabindex="0" role="button" title="اضغط لتشوف مشاويره">
+    const rows = v.drivers.map(x => `<tr class="rp-drv" data-drv="${esc(x.id)}" tabindex="0" role="button" title="اضغطوا عشان تشوفون مشاويره">
       <td class="cell-name"><b>${esc(x.name)}</b>${x.active ? '' : ' <span class="badge off">موقوف</span>'}<small class="muted rp-sub">${esc(x.laundry || '—')}${x.last_at ? ` · آخر نشاط ${esc(fmtDateTime(Date.parse(x.last_at)))}` : ''}</small></td>
       <td data-label="مشاوير" class="num">${fmtNum(nz(x.pickups) + nz(x.deliveries))}<small class="muted rp-sub">${fmtNum(x.pickups)} استلام · ${fmtNum(x.deliveries)} توصيل</small></td>
       ${this.tCell(x.accept_pickup, A, 'قبول الاستلام')}${this.tCell(x.to_facility, T, 'الوصول للمنشأة')}${this.tCell(x.to_laundry, T, 'التسليم للمغسلة')}
@@ -293,7 +293,7 @@ Pages.reports = {
     return `
       <div class="kpi-grid" style="margin-top:14px">${kpis}</div>
       <div class="a-row"><section class="card a-card">
-        <header class="card-head"><div><h3>${icon('truck')}أداء كل مندوب</h3><p>متوسط الوقت في كل خطوة. الأحمر أطول من المطلوب، واضغط على المندوب تشوف مشاويره وحدة وحدة.</p></div>
+        <header class="card-head"><div><h3>${icon('truck')}أداء كل مندوب</h3><p>متوسط الوقت في كل خطوة. الأحمر أطول من المطلوب، واضغطوا على المندوب عشان تشوفون مشاويره وحدة وحدة.</p></div>
           <div class="card-tools rp-lims">
             <label>القبول خلال <select id="rpAcc" class="input input-sm">${opt([5, 10, 15, 20, 30, 45, 60], A)}</select></label>
             <label>المشوار خلال <select id="rpTrip" class="input input-sm">${opt([30, 45, 60, 90, 120, 180], T)}</select></label>
@@ -348,7 +348,7 @@ Pages.reports = {
     const tabs = [['general', 'عام'], ['laundries', 'المغاسل'], ['drivers', 'المناديب'], ['facilities', 'المنشآت']].concat(d.researchers ? [['researchers', 'الزيارات الميدانية']] : []);
     if (!tabs.some(t => t[0] === this.tab)) this.tab = 'general';
     const kpis = [
-      kpi({ ic: 'timer', label: 'متوسط وقت التسليم', value: fmtHours(k.avg_hours), foot: 'من الطلب حتى التسليم' }),
+      kpi({ ic: 'timer', label: 'متوسط وقت التسليم', value: fmtHours(k.avg_hours), foot: 'من الطلب لين التسليم' }),
       kpi({ ic: 'checkCircle', label: 'التسليم في الوقت', value: k.on_time_pct == null ? '—' : `${k.on_time_pct}%`, foot: 'المستعجل خلال مدته، والعادي 72 ساعة' }),
       kpi({ ic: 'cart', label: 'طلبات مسلّمة', value: fmtNum(k.delivered), foot: `آخر ${d.months} شهور` }),
       kpi({ ic: 'x', label: 'نسبة الإلغاء', value: d.cancel_pct == null ? '—' : `${d.cancel_pct}%`, foot: d.urgent_pct == null ? '' : `المستعجل ${d.urgent_pct}% من الطلبات` }),

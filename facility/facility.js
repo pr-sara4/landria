@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================
-   لاندريا — بوابة المنشآت (فنادق، شقق مفروشة، مطاعم، مستشفيات…)
+   لندريا — بوابة المنشآت (فنادق، شقق مفروشة، مطاعم، مستشفيات…)
    الرئيسية · طلبات الغسيل · طلب جديد · معلومات المنشأة · إدارة الفروع
    ===================================================== */
 
@@ -34,7 +34,7 @@ const PERMS = {
   invoices: ['الفواتير', 'يشوف الفواتير والمستحق'],
 };
 const PAGE_PERM = { orders: 'orders', new: 'new', invoices: 'invoices' };
-// استقبال الطلبات: يفتحه فريق لاندريا من لوحة الإدارة (الحين مقفل، نجمع المنشآت أول)
+// استقبال الطلبات: يفتحه فريق لندريا من لوحة الإدارة (الحين مقفل، نجمع المنشآت أول)
 const ordersOpen = () => settings.orders_open === true;
 const can = p => (p !== 'new' || ordersOpen()) && (!isBranchUser() || (me.perms || []).includes(p));
 const scoped = q => { const b = viewBranch(); return b ? q.eq('branch_id', b) : q; };
@@ -258,7 +258,7 @@ const monthKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pa
 const monthName = key => { const [y, m] = key.split('-'); return `${MONTHS[Number(m) - 1]} ${y}`; };
 
 let delivered = [];          // كل الطلبات اللي انسلمت (للفواتير)
-let paidMonths = new Set();  // الشهور المسددة (تتسجل من داشبورد لاندريا)
+let paidMonths = new Set();  // الشهور المسددة (تتسجل من داشبورد لندريا)
 
 async function loadInvoices() {
   const [o, p] = await Promise.all([
@@ -354,7 +354,7 @@ $('#btnPrintInvoice').addEventListener('click', () => {
 });
 
 const VAT_RATE = 0.15;
-// الفاتورة تصير «ضريبية» لما تنعبّى بيانات لاندريا (الاسم والرقم الضريبي) من لوحة الإدارة ← الأسعار
+// الفاتورة تصير «ضريبية» لما تنعبّى بيانات لندريا (الاسم والرقم الضريبي) من لوحة الإدارة ← الأسعار
 const taxInfoReady = () => Boolean(settings.company_name && /^3\d{13}3$/.test(settings.company_vat || ''));
 // رمز QR حسب هيئة الزكاة (المرحلة الأولى): TLV بالـ base64 للاسم والرقم الضريبي والوقت والإجمالي والضريبة
 function zatcaQrSvg(name, vatNo, ts, total, vatAmt) {
@@ -389,7 +389,7 @@ function invoiceDocHTML(m) {
     <article class="invoice-doc" translate="no" lang="ar" dir="rtl">
       <header class="iv-head">
         <div class="iv-brand">
-          <img class="iv-logo" src="../shared/brand/wordmark-blue.png" alt="لاندريا LUNDRIA" width="560" height="101">
+          <img class="iv-logo" src="../shared/brand/wordmark-blue.png" alt="لندريا LUNDRIA" width="560" height="101">
           <div><span>Laundry in one click · خدمات الغسيل للأعمال</span></div>
         </div>
         <div class="iv-title">
@@ -442,7 +442,7 @@ function invoiceDocHTML(m) {
 
       <div class="iv-bottom">
         <div class="iv-note">
-          ${priced ? '' : '<p><b>بانتظار التسعير:</b> المبالغ تظهر بعد ما تتحدد الأسعار من لاندريا.</p>'}
+          ${priced ? '' : '<p><b>بانتظار التسعير:</b> المبالغ تظهر بعد ما تتحدد الأسعار من لندريا.</p>'}
           <p>عدد الطلبات: ${m.orders.length} · عدد القطع: ${m.items}</p>
           ${taxReady && priced ? `<div class="iv-qr" aria-label="رمز الفاتورة الضريبية">${zatcaQrSvg(settings.company_name, settings.company_vat, issued, sub + vat, vat)}</div>` : ''}
         </div>
@@ -453,7 +453,7 @@ function invoiceDocHTML(m) {
         </dl>
       </div>
 
-      <footer class="iv-foot">شكرًا لتعاملكم مع لاندريا</footer>
+      <footer class="iv-foot">شكرًا لتعاملكم مع لندريا</footer>
     </article>`;
 }
 
@@ -568,8 +568,8 @@ function renderOrderDetails() {
     <footer class="dlg-foot">
       ${canCancel ? `<button type="button" class="btn btn-light" data-cancel="${o.id}">${icon('x')}إلغاء الطلب</button>` : ''}
       ${o.collectedAt && !o.cancelledAt ? `<button type="button" class="btn btn-light" data-issue="${o.id}">${icon('alert')}بلّغ عن نقص أو تلف</button>` : ''}
-      ${o.lines?.length && can('new') && st !== 'requested' ? `<button type="button" class="btn btn-light" data-reorder="${o.id}">${icon('refresh')}اطلب نفس الطلب</button>` : ''}
-      ${d?.phone ? `<a class="btn btn-light" href="${telHref(d.phone)}">${icon('phone')}اتصل بالمندوب</a>` : ''}
+      ${o.lines?.length && can('new') && st !== 'requested' ? `<button type="button" class="btn btn-light" data-reorder="${o.id}">${icon('refresh')}اطلبوا نفس الطلب</button>` : ''}
+      ${d?.phone ? `<a class="btn btn-light" href="${telHref(d.phone)}">${icon('phone')}اتصلوا بالمندوب</a>` : ''}
       <button type="button" class="btn btn-primary" data-close>إغلاق</button>
     </footer>`;
   loadIssues(o);
@@ -593,7 +593,7 @@ function openIssueForm(o) {
   const items = (o.lines || []).map(l => l.name);
   $('#issueBody').innerHTML = `
     <form id="formIssue" novalidate>
-      <header class="dlg-head"><h2>بلاغ عن الطلب #${o.id}</h2><p>وضّحوا المشكلة، وتوصل للمغسلة وفريق لاندريا.</p></header>
+      <header class="dlg-head"><h2>بلاغ عن الطلب #${o.id}</h2><p>وضّحوا المشكلة، وتوصل للمغسلة وفريق لندريا.</p></header>
       <div class="field"><span>وش المشكلة؟</span>
         <div class="seg seg-wrap" role="radiogroup">${Object.entries(ISSUE_KIND).map(([k, t], i) => `<label class="seg-opt"><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'}><span>${t}</span></label>`).join('')}</div></div>
       <div class="form-grid" style="margin-top:12px">
@@ -606,7 +606,7 @@ function openIssueForm(o) {
       <p class="form-error" hidden></p>
       <footer class="dlg-foot">
         <button type="button" class="btn btn-light" data-iss-close>إلغاء</button>
-        <button type="submit" class="btn btn-primary">${icon('check')}أرسل البلاغ</button>
+        <button type="submit" class="btn btn-primary">${icon('check')}أرسلوا البلاغ</button>
       </footer>
     </form>`;
   const form = $('#formIssue');
@@ -822,7 +822,7 @@ formNew.addEventListener('submit', async e => {
   const waiting = active.find(o => tripStatus(o) === 'requested');
   if (waiting) {
     const ok = await confirmAsk('عندكم طلب بانتظار مندوب',
-      `الطلب #${waiting.id} ما زال بانتظار مندوب. تبون ترسلون طلب ثاني منفصل؟`, 'أرسل طلب ثاني');
+      `الطلب #${waiting.id} ما زال بانتظار مندوب. تبون ترسلون طلب ثاني منفصل؟`, 'أرسلوا طلب ثاني');
     if (!ok) return;
   }
 
@@ -1025,7 +1025,7 @@ async function loadBranchUsers() {
           <td>${esc(u.name)}${u.phone ? `<div class="cell-sub" dir="ltr">${esc(u.phone)}</div>` : ''}</td>
           <td><span dir="ltr">${esc(u.username)}</span>${u.email ? `<div class="cell-sub" dir="ltr">${esc(u.email)}</div>` : ''}</td>
           <td><div class="perm-chips">${Object.entries(PERMS).map(([k, [t]]) => `
-            <button type="button" class="perm-chip${(u.perms || []).includes(k) ? ' on' : ''}" data-perm="${k}" aria-pressed="${(u.perms || []).includes(k)}" title="اضغط لتشغيل أو إيقاف الصلاحية">${icon((u.perms || []).includes(k) ? 'check' : 'x')}${t}</button>`).join('')}
+            <button type="button" class="perm-chip${(u.perms || []).includes(k) ? ' on' : ''}" data-perm="${k}" aria-pressed="${(u.perms || []).includes(k)}" title="اضغطوا لتشغيل أو إيقاف الصلاحية">${icon((u.perms || []).includes(k) ? 'check' : 'x')}${t}</button>`).join('')}
           </div></td>
           <td><span class="status-dot ${u.active ? '' : 'off'}">${u.active ? 'نشط' : 'موقوف'}</span></td>
           <td><div class="cell-actions">

@@ -91,10 +91,10 @@ Pages.zones = {
     $('#pageTools').innerHTML = has('zones.create') ? `<button type="button" class="btn btn-primary" id="btnNewZone">${icon('plus')}منطقة جديدة</button>` : '';
     if (has('zones.create')) $('#btnNewZone').onclick = () => this.newZone();
     el.innerHTML = `
-      <section class="card a-card"><header class="card-head"><div><h3>${icon('pin')}كل المواقع</h3><p>المسجلة عندنا وكل الموجود على الخريطة (زرناه أو لا). اختر النوع والحي وتطلع لك على الخريطة وتحتها.</p></div></header>
+      <section class="card a-card"><header class="card-head"><div><h3>${icon('pin')}كل المواقع</h3><p>المسجلة عندنا وكل الموجود على الخريطة (زرناه أو لا). اختاروا النوع والحي وتطلع لكم على الخريطة وتحتها.</p></div></header>
         <div class="card-body">
           <div class="search-box"><span class="sb-ic">${icon('search')}</span>
-            <input id="fSearch" class="input" type="search" placeholder="ابحث باسم حي أو اسم مكان…" autocomplete="off" aria-label="بحث عن حي أو مكان">
+            <input id="fSearch" class="input" type="search" placeholder="ابحثوا باسم حي أو اسم مكان…" autocomplete="off" aria-label="بحث عن حي أو مكان">
             <div class="sb-list" id="fSugg" role="listbox" hidden></div></div>
           <div id="fQBar"></div>
           <div id="finder"></div>
@@ -108,7 +108,7 @@ Pages.zones = {
       <div id="zInfo"></div>
       <datalist id="zDistList"></datalist>`;
     if (this.map) { this.map.remove(); this.map = null; }
-    if (!window.L) { $('#bigMap').innerHTML = '<p class="muted-note">تعذّر تحميل الخريطة. تأكد من الإنترنت.</p>'; return; }
+    if (!window.L) { $('#bigMap').innerHTML = '<p class="muted-note">تعذّر تحميل الخريطة. تأكدوا من الإنترنت.</p>'; return; }
     const L = window.L;
     this.map = L.map('bigMap', { zoomControl: true, minZoom: 9, preferCanvas: true }).setView(RIYADH, 11);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(this.map);
@@ -176,7 +176,7 @@ Pages.zones = {
     $('#zKpis').innerHTML = `<div class="kpi-grid">${kp.join('')}</div>`;
     $('#zBanner').innerHTML = cover
       ? `<p class="note-box" style="margin:14px 0 0">التغطية شغّالة: أي طلب من فرع منشأة حيّه خارج أحياء المناطق المفعّلة يترفض بسبب «العنوان خارج التغطية».</p>`
-      : `<p class="note-box" style="margin:14px 0 0">التغطية مفتوحة: ما فيه منطقة مفعّلة، فكل الطلبات مقبولة. أول ما تفعّل منطقة، الطلبات من أحياء ثانية تترفض تلقائيًا.</p>`;
+      : `<p class="note-box" style="margin:14px 0 0">التغطية مفتوحة: ما فيه منطقة مفعّلة، فكل الطلبات مقبولة. أول ما تفعّلون منطقة، الطلبات من أحياء ثانية تترفض تلقائيًا.</p>`;
 
     const laund = this.entityBranches('laundry');
     const rows = zs.map(z => {
@@ -190,9 +190,9 @@ Pages.zones = {
     }).join('');
     const z = zs.find(x => x.id === this.sel);
     $('#zInfo').innerHTML = `
-      <div class="a-row"><section class="card a-card"><header class="card-head"><div><h3>${icon('map')}المناطق</h3><p>اضغط على منطقة في الجدول عشان تضيف أحياءها وتفعّلها</p></div></header>
+      <div class="a-row"><section class="card a-card"><header class="card-head"><div><h3>${icon('map')}المناطق</h3><p>اضغطوا على منطقة في الجدول عشان تضيفون أحياءها وتفعّلونها</p></div></header>
         <div class="card-body">${zs.length ? `<div class="table-wrap"><table class="table h-table"><thead><tr><th>المنطقة</th><th>الأحياء</th><th>منشآت</th><th>مغاسل</th><th>الساعات</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table></div>`
-          : emptyHTML('map', 'ما فيه مناطق بعد', has('zones.create') ? 'أضف أول منطقة وحط أحياءها' : '')}</div></section></div>
+          : emptyHTML('map', 'ما فيه مناطق بعد', has('zones.create') ? 'أضيفوا أول منطقة وحطوا أحياءها' : '')}</div></section></div>
       ${z ? this.detailHTML(z, fb, laund) : ''}`;
     $$('tr[data-z]', $('#zInfo')).forEach(tr => { tr.onclick = () => this.select(Number(tr.dataset.z)); });
     if (z) this.bindDetail(z, fb, laund);
@@ -201,7 +201,7 @@ Pages.zones = {
   detailHTML(z, fb, laund) {
     const inF = this.inside(z, fb), inL = this.inside(z, laund);
     const canE = has('zones.edit');
-    const chips = (z.districts || []).map(d => `<span class="tag">${esc(d)}${canE ? ` <button type="button" class="link-btn" style="padding:0 2px;min-height:0" data-rmd="${esc(d)}" aria-label="حذف ${esc(d)}">×</button>` : ''}</span>`).join(' ') || '<span class="muted">ما أضفت أحياء</span>';
+    const chips = (z.districts || []).map(d => `<span class="tag">${esc(d)}${canE ? ` <button type="button" class="link-btn" style="padding:0 2px;min-height:0" data-rmd="${esc(d)}" aria-label="حذف ${esc(d)}">×</button>` : ''}</span>`).join(' ') || '<span class="muted">ما انضافت أحياء</span>';
     return `<div class="a-row"><section class="card a-card"><div class="card-body" id="zDetail">
       <div class="dv-head"><div><h2>${esc(z.name)}</h2>${z.active ? '<span class="badge done">مفعّلة</span>' : '<span class="badge off">غير مفعّلة</span>'} <span class="tag gray" dir="ltr">${zCode(z)}</span></div>
         <button type="button" class="btn btn-light btn-sm" id="zClose">إغلاق</button></div>
@@ -212,8 +212,8 @@ Pages.zones = {
         ${dvRow('مغاسل في أحيائها', has('laundries') ? fmtNum(inL.length) : '—')}
       </dl>
       <div class="dv-sec"><h4>${icon('pin')}الأحياء</h4><div class="chk-chips" style="gap:6px">${chips}</div>
-        ${canE ? `<div class="input-row" style="margin-top:10px"><input class="input" id="zAdd" list="zDistList" placeholder="اكتب أو اختر الحي…" maxlength="80" autocomplete="off"><button type="button" class="btn btn-light btn-sm" id="zAddBtn">إضافة حي</button>
-          <button type="button" class="btn btn-light btn-sm" id="zSuggest">أضف أحياء المنشآت والمغاسل</button></div>` : ''}</div>
+        ${canE ? `<div class="input-row" style="margin-top:10px"><input class="input" id="zAdd" list="zDistList" placeholder="اكتبوا أو اختاروا الحي…" maxlength="80" autocomplete="off"><button type="button" class="btn btn-light btn-sm" id="zAddBtn">إضافة حي</button>
+          <button type="button" class="btn btn-light btn-sm" id="zSuggest">أضيفوا أحياء المنشآت والمغاسل</button></div>` : ''}</div>
       ${inF.length || inL.length ? `<div class="dv-sec"><h4>${icon('building')}في أحياء المنطقة</h4><ul class="dv-list">
         ${inF.map(b => `<li><b>${esc(b.fac?.brand_name || b.owner.name)}</b> <span class="tag green">منشأة</span><span class="sub-cell">${esc(b.name)} · ${esc(b.district || '')}</span></li>`).join('')}
         ${inL.map(b => `<li><b>${esc(b.fac?.brand_name || b.owner.name)}</b> <span class="tag">مغسلة</span><span class="sub-cell">${esc(b.name)} · ${esc(b.district || '')}</span></li>`).join('')}</ul></div>` : ''}
@@ -255,7 +255,7 @@ Pages.zones = {
     };
     $('#zToggle').onclick = async () => {
       if (!z.active) {
-        if (!(z.districts || []).length) { toast('أضف حي واحد على الأقل أول'); return; }
+        if (!(z.districts || []).length) { toast('أضيفوا حي واحد على الأقل أول'); return; }
         upd({ active: true }, `تفعّلت ${z.name}`);
         return;
       }
@@ -331,7 +331,7 @@ Pages.zones = {
         if (code === 'NO_GOOGLE') { this.noGoogle = true; return; }
         if (code === 'FREE_LIMIT') { this.noGoogle = true; fail = FREE_LIMIT_MSG; return; }
         if (code === 'GOOGLE_ERROR') { this.noGoogle = true; this.googleBad = true; return; }
-        fail = 'تعذّر جلب الأماكن من قوقل، حاول بعد شوي.';
+        fail = 'تعذّر جلب الأماكن من قوقل، حاولوا بعد شوي.';
         return;
       }
       this.mapCache.set(`${t}|g:${dist}`, (data.places || []).map(p => ({ ...p, district: dist })));
@@ -352,7 +352,7 @@ Pages.zones = {
         const places = {};
         for (const t of MAP_TYPES) if (this.mapCache.has(`${t}|osm`)) places[t] = this.mapCache.get(`${t}|osm`);
         try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), places, dists: got.dists })); } catch { /* المساحة */ }
-      } catch { fail = fail || 'خادم الخريطة المجانية مشغول، حاول بعد دقيقة.'; }
+      } catch { fail = fail || 'خادم الخريطة المجانية مشغول، حاولوا بعد دقيقة.'; }
     })());
     await Promise.all(jobs);
     if (!this.distCenters.length) { try { this.distCenters = JSON.parse(localStorage.getItem('ld_osm_v2') || '{}').dists || []; } catch { /* */ } }
@@ -375,7 +375,7 @@ Pages.zones = {
       </div>
       ${f.src.map ? `<p class="field-hint" style="margin:12px 0 0">${esc(this.mapMsg || (this.googleBad ? GOOGLE_BAD_MSG : f.district
         ? (this.noGoogle ? `كل الموجود في حي ${f.district} على الخريطة المجانية (OpenStreetMap). بياناتها ناقصة، وبتصير كاملة أول ما يتركب مفتاح قوقل.` : `كل الموجود في حي ${f.district} من خرائط قوقل، زرته أو لا.`)
-        : 'كل الأحياء: كل الموجود في الرياض على الخريطة المجانية (OpenStreetMap). اختر حي عشان تشوف أماكنه بس.'))}</p>` : ''}`;
+        : 'كل الأحياء: كل الموجود في الرياض على الخريطة المجانية (OpenStreetMap). اختاروا حي عشان تشوفون أماكنه بس.'))}</p>` : ''}`;
     let list = base.filter(i => f.types.has(i.type));
     // البحث: نتائج قوقل باسم المكان، أو تصفية بالكلمة المكتوبة
     if (this.gq) list = this.gq.items.filter(i => f.types.has(i.type));
@@ -409,13 +409,13 @@ Pages.zones = {
     const dc = f.district && this.distCenters.find(d => d.n === f.district);
     if (fit && pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
     else if (fit && dc) map.setView([dc.lat, dc.lng], 14);
-    $('#mapLegend').innerHTML = '<span><i style="background:#2a78d6"></i>ممتلئة: حساب في لاندريا</span><span><i style="background:#fff;border:2px solid #2a78d6"></i>فاضية: سجّلها باحث</span><span><i style="background:rgba(42,120,214,.35);border:2px dashed #2a78d6"></i>باهتة: موجودة على الخريطة وما سجّلناها</span><span class="muted">· اللون حسب نوع المنشأة</span>';
+    $('#mapLegend').innerHTML = '<span><i style="background:#2a78d6"></i>ممتلئة: حساب في لندريا</span><span><i style="background:#fff;border:2px solid #2a78d6"></i>فاضية: سجّلها باحث</span><span><i style="background:rgba(42,120,214,.35);border:2px dashed #2a78d6"></i>باهتة: موجودة على الخريطة وما سجّلناها</span><span class="muted">· اللون حسب نوع المنشأة</span>';
 
     // القائمة تحت الخريطة
     const MAX = 300;
-    const SRC_TAG = { active: '<span class="tag green">حساب لاندريا</span>', lead: '<span class="tag gray">زيارة ميدانية</span>', map: '<span class="tag" style="background:#fff4e5;color:#b45309">ما سجّلناها</span>' };
+    const SRC_TAG = { active: '<span class="tag green">حساب لندريا</span>', lead: '<span class="tag gray">زيارة ميدانية</span>', map: '<span class="tag" style="background:#fff4e5;color:#b45309">ما سجّلناها</span>' };
     $('#locList').innerHTML = `
-      <section class="card a-card" style="margin-top:14px"><header class="card-head loc-head"><div><h3>${icon('pin')}المواقع (${fmtNum(list.length)})</h3><p>اضغط «على الخريطة» أو افتح الموقع في خرائط قوقل</p></div>
+      <section class="card a-card" style="margin-top:14px"><header class="card-head loc-head"><div><h3>${icon('pin')}المواقع (${fmtNum(list.length)})</h3><p>اضغطوا «على الخريطة» أو افتحوا الموقع في خرائط قوقل</p></div>
         <div class="loc-tools">
           <div class="seg-mini" role="radiogroup" aria-label="تصفية">${[['all', 'الكل'], ['yes', 'سجّلناها'], ['no', 'ما سجّلناها']].map(([k, t]) => `<button type="button" class="${(f.reg || 'all') === k ? 'on' : ''}" data-reg-f="${k}">${t} <small>${fmtNum(regN[k])}</small></button>`).join('')}</div>
           <label class="sort-pick">${icon('filter')}<select class="input" id="locSort" aria-label="الفرز">${[['reg', 'المسجلة أول'], ['name', 'الاسم'], ['district', 'الحي']].map(([k, t]) => `<option value="${k}"${(f.sort || 'reg') === k ? ' selected' : ''}>فرز: ${t}</option>`).join('')}</select></label>
@@ -428,7 +428,7 @@ Pages.zones = {
             <td data-label="العنوان">${esc(i.address || '—')}</td>
             <td style="white-space:nowrap">${i.lat == null ? '<span class="muted">ما تحدد موقعها</span>' : `<button type="button" class="link-btn" data-pin="${n}">على الخريطة</button> ${gLink(i)}${i.src === 'map' && hasAny('field', 'research') ? ` <button type="button" class="link-btn" data-reg="${n}">${icon('plus')}سجّلها</button>` : ''}`}</td></tr>`).join('')}</tbody></table></div>
           ${list.length > MAX ? `<p class="muted-note">يعرض أول ${MAX} موقع، ضيّق الحي أو النوع لباقي المواقع.</p>` : ''}`
-          : emptyHTML('map', 'ما فيه مواقع بهذا الاختيار', this.mapMsg ? '' : 'غيّر الحي أو النوع')}</div></section>`;
+          : emptyHTML('map', 'ما فيه مواقع بهذا الاختيار', this.mapMsg ? '' : 'غيّروا الحي أو النوع')}</div></section>`;
     $$('[data-reg-f]', $('#locList')).forEach(b => { b.onclick = () => { f.reg = b.dataset.regF; this.renderLayers(true); }; });
     $('#locSort').onchange = e => { f.sort = e.target.value; this.renderLayers(false); };
     $$('[data-pin]', $('#locList')).forEach(b => {
@@ -488,7 +488,7 @@ Pages.zones = {
       if (code === 'NO_GOOGLE') this.mapMsg = 'البحث في خرائط قوقل يشتغل أول ما يتركب المفتاح. الحين البحث يشمل الأماكن المسجلة واللي على الخريطة المجانية.';
       else if (code === 'FREE_LIMIT') this.mapMsg = FREE_LIMIT_MSG;
       else if (code === 'GOOGLE_ERROR') { this.noGoogle = true; this.googleBad = true; }
-      else this.mapMsg = 'تعذّر البحث في قوقل، حاول بعد شوي.';
+      else this.mapMsg = 'تعذّر البحث في قوقل، حاولوا بعد شوي.';
       this.f.q = q;
       this.renderLayers(true);
       return;
@@ -516,7 +516,7 @@ Pages.zones = {
       box.innerHTML = opts.map((o, n) => `<button type="button" role="option" class="sb-opt${n === hi ? ' on' : ''}" data-n="${n}">${
         o.k === 'd' ? `${icon('map')}<span>حي ${esc(o.d)}</span><small>الحي</small>`
           : o.k === 'p' ? `${icon('pin')}<span>${esc(o.i.name)}</span><small>${esc(o.i.typeText)}${o.i.district ? ` · ${esc(o.i.district)}` : ''}</small>`
-            : `${icon('search')}<span>ابحث عن «${esc(o.q)}» في خرائط قوقل</span><small>بالاسم</small>`}</button>`).join('');
+            : `${icon('search')}<span>ابحثوا عن «${esc(o.q)}» في خرائط قوقل</span><small>بالاسم</small>`}</button>`).join('');
       box.hidden = false;
     };
     const choose = o => {
@@ -554,12 +554,12 @@ Pages.zones = {
   newZone() {
     openView(`
       <form id="formZone" novalidate>
-        <header class="dlg-head"><h2>منطقة جديدة</h2><p>اختر الأحياء اللي تغطيها، وبعد الإضافة فعّلها.</p></header>
+        <header class="dlg-head"><h2>منطقة جديدة</h2><p>اختاروا الأحياء اللي تغطيها، وبعد الإضافة فعّلوها.</p></header>
         <div class="form-grid">
           <label class="field"><span>اسم المنطقة *</span><input name="name" class="input" maxlength="60" placeholder="مثال: شمال الرياض"></label>
           <label class="field full"><span>ساعات الخدمة</span><input name="hours" class="input" maxlength="60" placeholder="مثال: 8 ص – 11 م"></label>
           <div class="field full"><span>الأحياء</span>
-            <div class="input-row"><input class="input" id="znDist" list="zDistList" placeholder="اكتب أو اختر الحي…" maxlength="80" autocomplete="off"><button type="button" class="btn btn-light btn-sm" id="znDistAdd">إضافة</button></div>
+            <div class="input-row"><input class="input" id="znDist" list="zDistList" placeholder="اكتبوا أو اختاروا الحي…" maxlength="80" autocomplete="off"><button type="button" class="btn btn-light btn-sm" id="znDistAdd">إضافة</button></div>
             <div class="chk-chips" id="znChips" style="gap:6px;margin-top:8px"></div></div>
         </div>
         <p class="form-error" id="znErr" hidden></p>
@@ -569,7 +569,7 @@ Pages.zones = {
     const picked = [];
     const taken = n => this.zones.find(x => (x.districts || []).map(normD).includes(normD(n)));
     const drawChips = () => {
-      $('#znChips').innerHTML = picked.map((d, i) => `<span class="tag">${esc(d)} <button type="button" class="link-btn" style="padding:0 2px;min-height:0" data-rmz="${i}" aria-label="حذف ${esc(d)}">×</button></span>`).join('') || '<span class="muted">ما اخترت أحياء بعد، تقدر تضيفها بعدين</span>';
+      $('#znChips').innerHTML = picked.map((d, i) => `<span class="tag">${esc(d)} <button type="button" class="link-btn" style="padding:0 2px;min-height:0" data-rmz="${i}" aria-label="حذف ${esc(d)}">×</button></span>`).join('') || '<span class="muted">ما اخترتوا أحياء بعد، تقدرون تضيفونها بعدين</span>';
       $$('[data-rmz]', form).forEach(b => { b.onclick = () => { picked.splice(Number(b.dataset.rmz), 1); drawChips(); }; });
     };
     const addD = () => {
@@ -589,7 +589,7 @@ Pages.zones = {
       e.preventDefault();
       const f = form.elements, err = $('#znErr');
       const name = f.name.value.trim();
-      if (name.length < 2) { err.textContent = 'اكتب اسم المنطقة'; err.hidden = false; return; }
+      if (name.length < 2) { err.textContent = 'اكتبوا اسم المنطقة'; err.hidden = false; return; }
       if (this.zones.some(z => norm(z.name) === norm(name))) { err.textContent = 'هذي المنطقة موجودة'; err.hidden = false; return; }
       await busy(e.submitter, async () => {
         const { data, error } = await db.from('coverage_zones').insert({ name, hours: f.hours.value.trim() || null, districts: picked }).select('id').single();

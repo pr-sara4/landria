@@ -70,10 +70,10 @@ function openLeadImportDialog() {
   dlg.id = 'dlgLeadImport'; dlg.className = 'dialog dialog-lg';
   dlg.innerHTML = `
     <form method="dialog" id="leadImportForm">
-      <header class="dlg-head"><h2>استيراد قائمة منشآت</h2><p>الصق قائمة المنشآت (الاسم والجوال ورابط الموقع)، وراجع البيانات قبل إضافتها. تنحفظ كمسودات تكمّلها بعدين.</p></header>
+      <header class="dlg-head"><h2>استيراد قائمة منشآت</h2><p>الصقوا قائمة المنشآت (الاسم والجوال ورابط الموقع)، وراجعوا البيانات قبل إضافتها. تنحفظ كمسودات تكمّلونها بعدين.</p></header>
       <div class="dialog-body">
         <section data-import-panel="text">
-          <label class="field"><span>نص الكشف</span><textarea class="input" id="leadImportText" rows="8" style="min-height:180px;resize:vertical" placeholder="الصقي أسماء المنشآت وأرقام التواصل وروابط المواقع…"></textarea></label>
+          <label class="field"><span>نص الكشف</span><textarea class="input" id="leadImportText" rows="8" style="min-height:180px;resize:vertical" placeholder="الصقوا أسماء المنشآت وأرقام التواصل وروابط المواقع…"></textarea></label>
         </section>
         <div id="leadImportStatus" class="field-hint" style="margin:12px 0" aria-live="polite"></div>
         <div id="leadImportResults" hidden></div>
@@ -102,7 +102,7 @@ function openLeadImportDialog() {
   const renderRows = () => {
     const selected = rows.filter(x => x.selected).length;
     results.hidden = false;
-    results.innerHTML = `<div class="obx-bar" style="margin:10px 0"><span>تم استخراج <b>${rows.length}</b> منشأة · المحدد للاستيراد <b id="leadImportSelectedCount">${selected}</b>. راجعي الأسماء والأرقام والأنواع قبل الحفظ.</span></div>
+    results.innerHTML = `<div class="obx-bar" style="margin:10px 0"><span>تم استخراج <b>${rows.length}</b> منشأة · المحدد للاستيراد <b id="leadImportSelectedCount">${selected}</b>. راجعوا الأسماء والأرقام والأنواع قبل الحفظ.</span></div>
       <div style="overflow:auto;max-height:48vh;border:1px solid var(--line,#ddd);border-radius:12px">
       <table class="a-table" style="min-width:760px;width:100%"><thead><tr><th>اختيار</th><th>اسم المنشأة</th><th>النوع</th><th>رقم التواصل</th><th>رابط الموقع</th><th>الحالة</th></tr></thead><tbody>
       ${rows.map((r,i) => `<tr data-import-row="${i}"><td><input type="checkbox" data-import-check="${i}" ${r.selected ? 'checked' : ''}></td>
@@ -112,7 +112,7 @@ function openLeadImportDialog() {
         <td><input class="input" data-import-url="${i}" value="${esc(r.map_url)}" dir="ltr" placeholder="غير متوفر" style="min-width:190px"></td>
         <td>${r.duplicate ? '<span class="tag amber">احتمال تكرار</span>' : '<span class="tag green">جديد</span>'}</td></tr>`).join('')}
       </tbody></table></div>
-      <p class="field-hint" style="margin-top:8px">السجلات المعلّمة «احتمال تكرار» غير محددة تلقائيًا، ويمكنك تحديدها يدويًا إذا تأكدتِ أنها منشآت مختلفة.</p>`;
+      <p class="field-hint" style="margin-top:8px">السجلات المعلّمة «احتمال تكرار» غير محددة تلقائيًا، وتقدرون تحددونها بأنفسكم إذا تأكدتوا أنها منشآت مختلفة.</p>`;
     results.querySelectorAll('[data-import-check]').forEach(el => el.onchange = () => { rows[Number(el.dataset.importCheck)].selected = el.checked; $i('#leadImportSelectedCount').textContent = rows.filter(x => x.selected).length; $i('#leadImportSave').textContent = `استيراد المحدد (${rows.filter(x => x.selected).length})`; });
     for (const [attr,key] of [['name','name'],['type','facility_type'],['phone','phone'],['url','map_url']]) results.querySelectorAll(`[data-import-${attr}]`).forEach(el => el.onchange = () => { rows[Number(el.dataset[`import${attr[0].toUpperCase()}${attr.slice(1)}`])][key] = el.value.trim(); });
     $i('#leadImportSave').hidden = false;
@@ -125,23 +125,23 @@ function openLeadImportDialog() {
     try {
       let raw = '', source = 'نص';
       raw = $i('#leadImportText').value.trim();
-      if (!raw) throw new Error('الصقي النص أولًا.');
+      if (!raw) throw new Error('الصقوا النص أولًا.');
       status.textContent = 'جاري تحليل النص واستخراج المنشآت…';
       const parsed = importParseText(raw, source);
-      if (!parsed.length) throw new Error('ما قدرت أتعرف على منشآت. تأكدي أن النص يحتوي أسماء واضحة.');
+      if (!parsed.length) throw new Error('ما قدرنا نتعرف على منشآت. تأكدوا إن النص فيه أسماء واضحة.');
       rows = await markDuplicates(parsed);
       renderRows();
-      status.textContent = 'راجعي النتائج وعدّلي أي معلومة غير صحيحة.';
+      status.textContent = 'راجعوا النتائج وعدّلوا أي معلومة غلط.';
     } catch (ex) { error.textContent = ex.message || errText(ex); error.hidden = false; }
     finally { $i('#leadImportAnalyze').disabled = false; }
   };
   $i('#leadImportSave').onclick = async () => {
     error.hidden = true;
     const selected = rows.filter(x => x.selected && x.name.trim());
-    if (!selected.length) { error.textContent = 'حددي منشأة واحدة على الأقل واكتبي اسمها.'; error.hidden = false; return; }
-    if (selected.some(x => x.phone && !/^05\d{8}$/.test(normDigits(x.phone).replace(/\s/g,'')))) { error.textContent = 'تأكدي من أرقام الجوال؛ الصيغة المطلوبة 05xxxxxxxx.'; error.hidden = false; return; }
-    if (selected.some(x => x.map_url && !/^https?:\/\//i.test(x.map_url))) { error.textContent = 'تأكدي أن روابط المواقع تبدأ بـ https:// أو http://.'; error.hidden = false; return; }
-    if (!await confirmAsk(`استيراد ${selected.length} منشأة؟`, 'راح تُحفظ كسجلات مسودة ناقصة باسم الباحث الحالي، وتقدرين تفتحين كل سجل وتكملين نموذج الرصد لاحقًا.', 'استيراد')) return;
+    if (!selected.length) { error.textContent = 'حددوا منشأة وحدة على الأقل واكتبوا اسمها.'; error.hidden = false; return; }
+    if (selected.some(x => x.phone && !/^05\d{8}$/.test(normDigits(x.phone).replace(/\s/g,'')))) { error.textContent = 'تأكدوا من أرقام الجوال، لازم تكون مثل 05xxxxxxxx.'; error.hidden = false; return; }
+    if (selected.some(x => x.map_url && !/^https?:\/\//i.test(x.map_url))) { error.textContent = 'تأكدوا إن روابط المواقع تبدأ بـ https:// أو http://.'; error.hidden = false; return; }
+    if (!await confirmAsk(`استيراد ${selected.length} منشأة؟`, 'بتنحفظ كمسودات ناقصة باسم الباحث الحالي، وتقدرون تفتحون كل وحدة وتكملون نموذج الرصد بعدين.', 'استيراد')) return;
     const btn = $i('#leadImportSave'); btn.disabled = true;
     try {
       const payload = selected.map(r => {

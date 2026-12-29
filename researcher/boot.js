@@ -8,13 +8,13 @@ initIcons();
 startApp({
   db,
   role: 'staff',
-  subtitle: 'لوحة إدارة لاندريا',
+  subtitle: 'لوحة إدارة لندريا',
   help: 'الحساب ينشئه مدير النظام.',
   onReady(profile) {
     me = profile;
     $('#sideName').textContent = me.name;
     $('#userName').textContent = me.name;
-    $('#userTitle').textContent = me.staff_title || 'فريق لاندريا';
+    $('#userTitle').textContent = me.staff_title || 'فريق لندريا';
     $('#btnLogout').addEventListener('click', () => signOut(db));
     // واجهة الباحث الميداني: شريط جانبي فاتح بسيط
     document.body.classList.toggle('rs', !has('overview') && has('field'));

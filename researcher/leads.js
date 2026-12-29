@@ -11,27 +11,27 @@ const WANT = [['', 'غير محدد'], ['yes', 'نعم'], ['no', 'لا'], ['mayb
 const BEST_TIME = [['morning', 'الصباح'], ['noon', 'الظهر'], ['evening', 'المساء']];
 // أسئلة مشتركة بين الأنواع (الغسيل الحالي، المشاكل، الرغبة)
 const Q = {
-  inhouse: { t: 'switch', k: 'inhouse', l: 'يوجد غسيل داخلي' },
+  inhouse: { t: 'switch', k: 'inhouse', l: 'فيه غسيل داخلي' },
   external: { t: 'switch', k: 'external', l: 'يتعامل مع مغسلة خارجية' },
   current_price: { t: 'numu', k: 'current_price', l: 'كم يدفعون حاليًا؟', units: [['piece', 'ر.س للقطعة'], ['month', 'ر.س بالشهر']], max: 10000000, ph: '0', showIf: 'external' },
   pains: { t: 'tiles', k: 'pains', l: 'وش مشكلتهم مع المغسلة الحالية؟', showIf: 'external', lab: 1,
     opts: [['delay', 'التأخير'], ['damage', 'تلف القطع'], ['lost', 'فقدان قطع'], ['price', 'السعر'], ['quality', 'النظافة والجودة'], ['contact', 'صعوبة التواصل']] },
   freq: { t: 'seg', k: 'freq', l: 'عدد مرات الغسيل', opts: FREQ },
   volume: { t: 'num', k: 'volume', l: 'كمية الغسيل الأسبوعية', hint: 'قطعة تقريبًا', max: 1000000 },
-  contract: { t: 'switch', k: 'contract', l: 'يوجد عقد حالي' },
+  contract: { t: 'switch', k: 'contract', l: 'فيه عقد حالي' },
   wants_new: { t: 'seg', k: 'wants_new', l: 'هل يرغب بالتعامل مع مغسلة جديدة؟', opts: WANT },
 };
 const TYPE_DETAILS = {
   hotel: { title: 'بيانات الفندق', sub: 'حجم الفندق وكيف يغسل حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'حجم الفندق', sub: 'التصنيف وعدد الغرف والإشغال.', keys: ['stars', 'rooms', 'staff', 'occupancy_range'] },
     { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'inhouse_note', 'external', 'current_price', 'pains', 'freq'] },
-    { title: 'نوع المفروشات', sub: 'اختر كل اللي عندهم.', half: 1, keys: ['linen'] },
+    { title: 'نوع المفروشات', sub: 'اختاروا كل اللي عندهم.', half: 1, keys: ['linen'] },
   ], fields: [
     { t: 'seg', k: 'stars', l: 'تصنيف الفندق', opts: [['1', 'نجمة'], ['2', 'نجمتين'], ['3', '3 نجوم'], ['4', '4 نجوم'], ['5', '5 نجوم']] },
     { t: 'num', k: 'rooms', l: 'عدد الغرف', max: 5000 },
     { t: 'num', k: 'staff', l: 'عدد الموظفين', hint: 'تقريبي', max: 20000 },
     { t: 'seg', k: 'occupancy_range', l: 'نسبة الإشغال التقريبية', opts: [['low', 'أقل من 50%'], ['mid', '50% – 80%'], ['high', 'أكثر من 80%']] },
-    { ...Q.inhouse, l: 'يوجد قسم غسيل داخلي' },
+    { ...Q.inhouse, l: 'فيه قسم غسيل داخلي' },
     { t: 'text', k: 'inhouse_note', l: 'وش يغسلون داخليًا؟', ph: 'مثال: المناشف بس، أو كل شي', showIf: 'inhouse', full: 1 },
     Q.external, Q.current_price, Q.pains,
     { ...Q.freq, l: 'عدد مرات طلب الغسيل' },
@@ -52,7 +52,7 @@ const TYPE_DETAILS = {
   restaurant: { title: 'بيانات المطعم', sub: 'حجم المطعم وكيف يغسل حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'حجم المطعم', sub: 'الفروع والموظفين.', keys: ['branches', 'staff'] },
     { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'current_price', 'pains', 'volume', 'freq'] },
-    { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'sanitize', 'after_close', 'close_time', 'contract', 'wants_new'] },
+    { title: 'وش يحتاجون', sub: 'اختاروا كل اللي يحتاجونه.', half: 1, keys: ['needs', 'sanitize', 'after_close', 'close_time', 'contract', 'wants_new'] },
   ], fields: [
     { t: 'num', k: 'branches', l: 'عدد الفروع', max: 500 },
     { t: 'num', k: 'staff', l: 'عدد الموظفين اللي عندهم زي', max: 5000 },
@@ -65,7 +65,7 @@ const TYPE_DETAILS = {
   hospital: { title: 'بيانات المستشفى / العيادة', sub: 'الحجم وكيف يغسلون حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'الحجم', sub: 'الأسرّة والأقسام والموظفين.', keys: ['beds', 'clinics', 'staff'] },
     { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'current_price', 'pains', 'volume', 'freq'] },
-    { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'infection_cert', 'contract', 'wants_new'] },
+    { title: 'وش يحتاجون', sub: 'اختاروا كل اللي يحتاجونه.', half: 1, keys: ['needs', 'infection_cert', 'contract', 'wants_new'] },
   ], fields: [
     { t: 'num', k: 'beds', l: 'عدد الأسرّة', max: 5000 }, { t: 'num', k: 'clinics', l: 'عدد العيادات والأقسام', max: 500 },
     { t: 'num', k: 'staff', l: 'عدد الموظفين', hint: 'تقريبي', max: 20000 },
@@ -76,7 +76,7 @@ const TYPE_DETAILS = {
   salon: { title: 'بيانات الصالون / السبا', sub: 'الحجم وكيف يغسلون حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'الحجم', sub: 'الكراسي والموظفين.', keys: ['chairs', 'staff'] },
     { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'current_price', 'pains', 'volume', 'freq'] },
-    { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'wants_new'] },
+    { title: 'وش يحتاجون', sub: 'اختاروا كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'wants_new'] },
   ], fields: [
     { t: 'num', k: 'chairs', l: 'عدد الكراسي والغرف', max: 500 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', max: 2000 },
     Q.inhouse, Q.external, Q.current_price, Q.pains, Q.volume, Q.freq,
@@ -85,18 +85,18 @@ const TYPE_DETAILS = {
   gym: { title: 'بيانات النادي الرياضي', sub: 'الحجم وكيف يغسلون حاليًا. كل الخانات اختيارية.', groups: [
     { title: 'الحجم', sub: 'المشتركين والموظفين.', keys: ['members', 'staff'] },
     { title: 'الغسيل حاليًا', sub: 'كيف يغسلون اليوم.', half: 1, keys: ['inhouse', 'external', 'current_price', 'pains', 'volume', 'freq'] },
-    { title: 'وش يحتاجون', sub: 'اختر كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'wants_new'] },
+    { title: 'وش يحتاجون', sub: 'اختاروا كل اللي يحتاجونه.', half: 1, keys: ['needs', 'contract', 'wants_new'] },
   ], fields: [
     { t: 'num', k: 'members', l: 'عدد المشتركين', hint: 'تقريبي', max: 100000 }, { t: 'num', k: 'staff', l: 'عدد الموظفين', max: 2000 },
     Q.inhouse, Q.external, Q.current_price, Q.pains, Q.volume, Q.freq,
     { t: 'tiles', k: 'needs', l: 'وش يحتاجون', opts: [['towels', 'مناشف'], ['robes', 'أرواب'], ['uniforms', 'زي الموظفين'], ['mats', 'أغطية الأجهزة والفرش']] },
     Q.contract, Q.wants_new] },
-  laundry: { title: 'التعامل والأسعار', sub: 'شروط التعامل وأسعار الخدمات إن وُجدت. كل الخانات اختيارية.', groups: [
-    { title: 'شروط التعامل', sub: 'متى يُسلَّم الطلب، وأقل طلب تقبله المغسلة.', keys: ['turnaround', 'min_order'] },
-    { title: 'قائمة الأسعار', sub: 'سعر القطعة لكل نوع. اترك الخانة فاضية إذا الخدمة غير متوفرة.', badge: 'الأسعار بالريال السعودي', list: 1,
+  laundry: { title: 'التعامل والأسعار', sub: 'شروط التعامل وأسعار الخدمات لو موجودة. كل الخانات اختيارية.', groups: [
+    { title: 'شروط التعامل', sub: 'متى ينسلم الطلب، وأقل طلب تقبله المغسلة.', keys: ['turnaround', 'min_order'] },
+    { title: 'قائمة الأسعار', sub: 'سعر القطعة لكل نوع. اتركوا الخانة فاضية إذا الخدمة غير متوفرة.', badge: 'الأسعار بالريال السعودي', list: 1,
       keys: ['price_sheet', 'price_towel', 'price_blanket', 'price_pillow', 'price_tablecloth', 'price_uniform', 'price_kg', 'delivery_fee', 'price_monthly'] },
     { title: 'العقود والمنشآت', keys: ['corp_contracts', 'corp_clients', 'special_prices', 'special_prices_note'], half: 1 },
-    { title: 'طرق الدفع', sub: 'اختر كل الطرق المقبولة.', keys: ['payment'], half: 1 },
+    { title: 'طرق الدفع', sub: 'اختاروا كل الطرق المقبولة.', keys: ['payment'], half: 1 },
     { title: 'التوصيل والشهادات', sub: 'السيارات والشهادات النظامية.', keys: ['vehicles', 'civil_defense', 'infection_cert'] },
   ], fields: [
     { t: 'numu', k: 'turnaround', l: 'متوسط مدة تنفيذ الطلب', units: [['hour', 'ساعة'], ['day', 'يوم']], max: 1000, ph: '24' },
@@ -108,7 +108,7 @@ const TYPE_DETAILS = {
     { t: 'price', k: 'price_tablecloth', l: 'مفرش طاولة', sub: 'لكل قطعة', max: 100000 },
     { t: 'price', k: 'price_uniform', l: 'زي موظف', sub: 'لكل قطعة (غسيل وكوي)', max: 100000 },
     { t: 'price', k: 'price_kg', l: 'الغسيل بالكيلو', sub: 'لكل كيلوغرام', max: 100000 },
-    { t: 'price', k: 'delivery_fee', l: 'رسوم التوصيل', sub: 'لكل طلب (لأن عندها توصيل)', max: 100000, showIf: '@has_delivery' },
+    { t: 'price', k: 'delivery_fee', l: 'رسوم التوصيل', sub: 'لكل طلب (عشان عندها توصيل)', max: 100000, showIf: '@has_delivery' },
     { t: 'price', k: 'price_monthly', l: 'العقود الشهرية', sub: 'اشتراك شهري للمنشأة', max: 10000000, showIf: 'corp_contracts' },
     { t: 'switch', k: 'corp_contracts', l: 'تستقبل عقود شركات وفنادق' },
     { t: 'text', k: 'corp_clients', l: 'مين تخدم حاليًا من الشركات والفنادق؟', ph: 'مثال: فندق النخيل، شركة…', showIf: 'corp_contracts' },
@@ -216,7 +216,7 @@ Pages.leads = {
   icon: 'target',
   group: 'النمو',
   title: () => 'جميع المنشآت',
-  sub: () => (has('research') ? 'المنشآت اللي سجّلها الباحثون في زياراتهم الميدانية وحالة كل واحدة' : 'المنشآت اللي سجّلتها، ومتابعاتك'),
+  sub: () => (has('research') ? 'المنشآت اللي سجّلها الباحثون في زياراتهم الميدانية وحالة كل واحدة' : 'المنشآت اللي سجّلتوها، ومتابعاتكم'),
   allowed: () => hasAny('field', 'research'),
   rows: [],
   names: new Map(),
@@ -239,9 +239,9 @@ Pages.leads = {
     if (!box) return;
     const items = await OBX.leads();
     const wait = items.filter(x => !x.error), bad = items.filter(x => x.error);
-    box.innerHTML = (wait.length ? `<div class="obx-bar">${icon('clock')}<span><b>${fmtNum(wait.length)}</b> ${wait.length === 1 ? 'منشأة محفوظة' : 'منشآت محفوظة'} على جهازك ${navigator.onLine ? 'وجاري إرسالها' : 'وبتنرسل لحالها أول ما يرجع النت'}:
+    box.innerHTML = (wait.length ? `<div class="obx-bar">${icon('clock')}<span><b>${fmtNum(wait.length)}</b> ${wait.length === 1 ? 'منشأة محفوظة' : 'منشآت محفوظة'} على جهازكم ${navigator.onLine ? 'وجاري إرسالها' : 'وبتنرسل لحالها أول ما يرجع النت'}:
         ${wait.slice(0, 3).map(x => `«${esc(x.row.name)}»`).join('، ')}${wait.length > 3 ? ' …' : ''}</span>
-        <button type="button" class="btn btn-light btn-sm" id="obxSend">${icon('refresh')}أرسل الحين</button></div>` : '')
+        <button type="button" class="btn btn-light btn-sm" id="obxSend">${icon('refresh')}أرسلوا الحين</button></div>` : '')
       + bad.map(x => `<div class="obx-bar bad">${icon('alert')}<span>«${esc(x.row.name)}» ما انرسلت: ${esc(x.error)}</span>
         <span class="sel-acts"><button type="button" class="btn btn-primary btn-sm" data-obx-open="${x.key}">افتحها وعدّلها</button>
         <button type="button" class="link-btn" data-obx-del="${x.key}">حذف</button></span></div>`).join('');
@@ -258,7 +258,7 @@ Pages.leads = {
     }));
     $$('[data-obx-del]', box).forEach(b => b.addEventListener('click', async () => {
       const x = items.find(i => String(i.key) === b.dataset.obxDel);
-      if (!await confirmAsk('حذف المنشأة من الجهاز؟', `«${x.row.name}» ما انرسلت للنظام، وبتنحذف من جهازك مع صورها.`, 'حذف')) return;
+      if (!await confirmAsk('حذف المنشأة من الجهاز؟', `«${x.row.name}» ما انرسلت للنظام، وبتنحذف من جهازكم مع صورها.`, 'حذف')) return;
       for (const f of x.row.details?.files || []) if (f.pending) await OBX.delPhoto(f.path).catch(() => {});
       await OBX.delLead(x.key).catch(() => {});
       this.drawOutbox();
@@ -303,9 +303,9 @@ Pages.leads = {
     const signed = done.filter(leadClient);
     const kpis = [
       kpi({ ic: 'target', label: 'جميع المنشآت', value: fmtNum(done.length), foot: `${fmtNum(done.filter(l => Date.parse(l.created_at) >= today.getTime()).length)} اليوم · ${fmtNum(done.filter(l => Date.parse(l.created_at) >= weekAgo).length)} هذا الأسبوع`, tone: ['#e0f2fe', '#0369a1'] }),
-      kpi({ ic: 'clock', label: 'مسودات ناقصة', value: fmtNum(drafts), foot: drafts ? `<button type="button" class="link-btn" id="kDrafts" style="padding:0;min-height:0">${f.draft ? 'اعرض الكل' : 'اعرضها وكمّلها'}</button>` : 'ما عندك شي ناقص', tone: drafts ? ['#fdf1dc', '#a35b00'] : ['#e6f6e6', '#1d7a3a'] }),
+      kpi({ ic: 'clock', label: 'مسودات ناقصة', value: fmtNum(drafts), foot: drafts ? `<button type="button" class="link-btn" id="kDrafts" style="padding:0;min-height:0">${f.draft ? 'اعرض الكل' : 'اعرضها وكمّلها'}</button>` : 'ما عندكم شي ناقص', tone: drafts ? ['#fdf1dc', '#a35b00'] : ['#e6f6e6', '#1d7a3a'] }),
       kpi({ ic: 'pin', label: 'الأحياء اللي زرتها', value: fmtNum(dists.size), foot: lastD ? `آخرها: حي ${esc(lastD)} · ${fmtNum(weekD)} هذا الأسبوع` : 'ما زرت أحياء بعد', tone: ['#ede9fe', '#6d28d9'] }),
-      kpi({ ic: 'checkCircle', label: 'انضمت لاندريا', value: fmtNum(signed.length), foot: `${fmtNum(signed.filter(l => Date.parse(l.updated_at || l.created_at) >= monthStart).length)} هذا الشهر`, tone: ['#e6f6e6', '#1d7a3a'] }),
+      kpi({ ic: 'checkCircle', label: 'انضمت لندريا', value: fmtNum(signed.length), foot: `${fmtNum(signed.filter(l => Date.parse(l.updated_at || l.created_at) >= monthStart).length)} هذا الشهر`, tone: ['#e6f6e6', '#1d7a3a'] }),
     ].join('');
 
     const fsel = { yes: 'interested', no: 'rejected' }[f.status] || f.status;
@@ -327,7 +327,7 @@ Pages.leads = {
 
     this.el.innerHTML = `
       <div id="lOutbox"></div>
-      ${this.offline ? '<div class="obx-bar bad"><span>ما فيه اتصال بالنت. القائمة هذي آخر نسخة وصلتك، وتقدر تسجّل منشآت جديدة وتنرسل لحالها لما يرجع النت.</span></div>' : ''}
+      ${this.offline ? '<div class="obx-bar bad"><span>ما فيه اتصال بالنت. القائمة هذي آخر نسخة وصلتكم، وتقدرون تسجّلون منشآت جديدة وتنرسل لحالها لما يرجع النت.</span></div>' : ''}
       <div class="kpi-grid">${kpis}</div>
       <div class="a-row"><section class="card a-card"><div class="card-body">
         ${f.day || f.byName ? `<div class="q-bar">المنشآت المعروضة: ${[f.byName ? `الباحث «${esc(f.byName)}»` : '', f.day ? `المسجلة يوم ${esc(fmtDay(f.day))}` : ''].filter(Boolean).join(' · ')}
@@ -348,7 +348,7 @@ Pages.leads = {
             ${canDel ? `<th class="sel-cell"><input type="checkbox" class="sel-box" id="lSelHead"${allOn ? ' checked' : ''} aria-label="تحديد الكل" title="تحديد الكل"></th>` : ''}<th>المنشأة</th><th>الجوال</th><th>الحي</th><th>الحالة</th><th>النوع</th><th>الطاقة</th>${researcher ? '<th>الباحث</th>' : ''}<th>تاريخ التسجيل</th><th></th>
           </tr></thead><tbody>${body}</tbody></table></div>
           <div class="pager"><span>عرض ${shown.length} من ${all.length}</span>${all.length > shown.length ? '<button type="button" class="btn btn-light btn-sm" id="lMore">عرض المزيد</button>' : ''}</div>`
-          : emptyHTML('target', rows.length ? 'ما فيه نتائج' : 'ما فيه منشآت مسجلة بعد', rows.length ? 'غيّر البحث أو الفلتر' : 'اضغط «تسجيل منشأة جديدة» وسجّل أول منشأة')}
+          : emptyHTML('target', rows.length ? 'ما فيه نتائج' : 'ما فيه منشآت مسجلة بعد', rows.length ? 'غيّروا البحث أو الفلتر' : 'اضغطوا «تسجيل منشأة جديدة» وسجّلوا أول منشأة')}
       </div></section></div>`;
 
     const q$ = $('#lQ', this.el);
@@ -360,7 +360,7 @@ Pages.leads = {
     $('#lDraft', this.el).onchange = e => { f.draft = e.target.checked; f.limit = 50; this.draw(); };
     $('#kDrafts', this.el)?.addEventListener('click', () => { f.draft = !f.draft; f.limit = 50; this.draw(); });
     $('#lMore', this.el)?.addEventListener('click', () => { f.limit += 100; this.draw(); });
-    $('#lCsv', this.el)?.addEventListener('click', () => downloadCSV(`landria-leads-${todayStr()}.csv`,
+    $('#lCsv', this.el)?.addEventListener('click', () => downloadCSV(`lundria-leads-${todayStr()}.csv`,
       ['المغسلة', 'السجل التجاري', 'اسم السجل', 'الرقم الضريبي', 'المدير المفوض', 'جوال المدير', 'إيميل المدير', 'المسؤول', 'المسمى', 'جوال المسؤول', 'إيميل المسؤول', 'الحي', 'الشارع', 'رقم المبنى', 'الرمز البريدي', 'الرقم الإضافي', 'النوع', 'الحالة', 'الماكينات', 'الطاقة كجم/يوم', 'العمال', 'تخدم فنادق', 'توصيل', 'ترخيص', 'مستوى الأسعار', 'التقييم', 'المتابعة', 'الباحث', 'تاريخ الرصد', 'ملاحظات'],
       all.map(l => [l.name, l.cr_number, l.cr_name, l.vat_number, l.manager_name, l.manager_phone, l.manager_email, l.contact_name, l.contact_title, l.contact_phone, l.contact_email, l.district, l.street, l.building_no, l.postal_code, l.additional_no, LEAD_KIND[l.kind], leadLabel(l.status), l.machines, l.capacity_kg, l.employees,
         l.serves_hotels ? 'نعم' : 'لا', l.has_delivery ? 'نعم' : 'لا', l.has_license ? 'نعم' : 'لا', PRICE_LEVEL[l.price_level] || '', l.rating || '', l.next_followup || '',
@@ -472,9 +472,9 @@ async function openLead(id) {
     ${(l.facility_type || 'laundry') === 'laundry' ? `<div class="dv-sec"><h4>${icon('coins')}التعامل والأسعار</h4><dl class="dv-grid">${detailRowsHTML('laundry', l.details)}</dl></div>` : ''}
     ${filesHTML}
     ${l.notes ? `<div class="dv-sec"><h4>${icon('edit')}ملاحظات</h4><p style="margin:0">${esc(l.notes)}</p></div>` : ''}
-    <div class="dv-actions" style="margin-top:14px;padding-top:0;border:0">${mapLink(l.lat, l.lng, 'افتح الموقع')}
+    <div class="dv-actions" style="margin-top:14px;padding-top:0;border:0">${mapLink(l.lat, l.lng, 'افتحوا الموقع')}
       <button type="button" class="btn btn-light btn-sm" id="btnEditLead">${icon('edit')}تعديل البيانات</button>
-      ${has('research') && !l.is_draft && l.status !== 'rejected' && !l.details?.account_id ? `<button type="button" class="btn btn-primary btn-sm" id="btnConvert">${icon('checkCircle')}حوّل لعميل في لاندريا</button>` : ''}
+      ${has('research') && !l.is_draft && l.status !== 'rejected' && !l.details?.account_id ? `<button type="button" class="btn btn-primary btn-sm" id="btnConvert">${icon('checkCircle')}حوّل لعميل في لندريا</button>` : ''}
       ${l.details?.account_username ? `<span class="tag green">${icon('checkCircle')}صار عميل: <span dir="ltr">@${esc(l.details.account_username)}</span></span>` : ''}</div>
 
     ${!leadClient(l) ? `<div class="dv-sec"><h4>${icon('clipboard')}تسجيل زيارة أو متابعة</h4>
@@ -506,7 +506,7 @@ async function openLead(id) {
     const err = $('.form-error', form);
     const note = form.note.value.trim();
     const status = form.status.value;
-    if (!note && status === leadSt(l.status) && form.followup.value === (l.next_followup || '')) { err.textContent = 'اكتب وش صار، أو غيّر الحالة أو موعد المتابعة'; err.hidden = false; return; }
+    if (!note && status === leadSt(l.status) && form.followup.value === (l.next_followup || '')) { err.textContent = 'اكتبوا وش صار، أو غيّروا الحالة أو موعد المتابعة'; err.hidden = false; return; }
     await busy(e.submitter, async () => {
       try {
         await rpc(db, 'lead_log', { p_lead: id, p_kind: form.kind.value, p_note: note || null, p_status: status, p_followup: form.followup.value || null });
@@ -519,7 +519,7 @@ async function openLead(id) {
   };
 }
 
-/* ============ تحويل المنشأة المرصودة لعميل في لاندريا (حساب + بيانات + أول فرع) ============ */
+/* ============ تحويل المنشأة المرصودة لعميل في لندريا (حساب + بيانات + أول فرع) ============ */
 // وش ناقص عشان ينفتح لها حساب (نفس شروط التسجيل الذاتي)
 function convertMissing(l) {
   const miss = [];
@@ -541,9 +541,9 @@ function convertMissing(l) {
 function convertLead(l) {
   const miss = convertMissing(l);
   if (miss.length) {
-    openView(`<div class="dlg-head"><h2>بيانات ناقصة</h2><p>عشان تتحول «${esc(l.name)}» لعميل في لاندريا، كمّل هذي البيانات أول:</p></div>
+    openView(`<div class="dlg-head"><h2>بيانات ناقصة</h2><p>عشان تتحول «${esc(l.name)}» لعميل في لندريا، كمّلوا هذي البيانات أول:</p></div>
       <ul class="conv-miss">${miss.map(m => `<li>${esc(m)}</li>`).join('')}</ul>
-      <div class="dv-actions"><button type="button" class="btn btn-primary" id="cvEdit">${icon('edit')}كمّل البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`);
+      <div class="dv-actions"><button type="button" class="btn btn-primary" id="cvEdit">${icon('edit')}كمّلوا البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`);
     $('#cvEdit').onclick = () => { $('#dlgView').close(); openLeadForm(l); };
     return;
   }
@@ -560,7 +560,7 @@ function convertLead(l) {
       </div>
       <p class="form-error" hidden></p>
       <div class="dlg-actions" style="margin-top:16px">
-        <button type="submit" class="btn btn-primary">${icon('checkCircle')}افتح الحساب</button>
+        <button type="submit" class="btn btn-primary">${icon('checkCircle')}افتحوا الحساب</button>
         <button type="button" class="btn btn-light" data-close>إلغاء</button>
       </div>
     </form>`);
@@ -580,10 +580,10 @@ function convertLead(l) {
         if (current === 'leads') Pages.leads.draw();
         const link = window.LAUNDRIA_CONFIG.portals[l.facility_type === 'laundry' ? 'laundry' : 'facility'];
         $('#viewBody').innerHTML = `
-          <div class="dlg-head"><h2>صارت «${esc(l.name)}» عميل في لاندريا ✓</h2><p>أعطوهم بيانات الدخول. أول ما يدخلون يطلب منهم يغيّرون كلمة المرور.</p></div>
+          <div class="dlg-head"><h2>صارت «${esc(l.name)}» عميل في لندريا ✓</h2><p>أعطوهم بيانات الدخول. أول ما يدخلون يطلب منهم يغيّرون كلمة المرور.</p></div>
           <dl class="dv-grid" style="margin-top:14px">${dvRow('اسم المستخدم', `<b dir="ltr">${esc(username)}</b>`)}${dvRow('كلمة المرور', `<b dir="ltr">${esc(password)}</b>`)}</dl>
           <div class="dv-actions"><button type="button" class="btn btn-primary" id="cvCopy">${icon('copy')}نسخ البيانات</button><button type="button" class="btn btn-light" data-close>إغلاق</button></div>`;
-        $('#cvCopy').onclick = () => copyText(`لاندريا — ${l.name}\nاسم المستخدم: ${username}\nكلمة المرور المؤقتة: ${password}\n(تتغيّر أول ما تدخلون)\n${link}`).then(() => toast('تم النسخ ✓'));
+        $('#cvCopy').onclick = () => copyText(`لندريا — ${l.name}\nاسم المستخدم: ${username}\nكلمة المرور المؤقتة: ${password}\n(تتغيّر أول ما تدخلون)\n${link}`).then(() => toast('تم النسخ ✓'));
       } catch (ex) {
         if (errCode(ex) === 'USERNAME_TAKEN') showFieldErrors(form, [{ name: 'username', msg: ERRORS.USERNAME_TAKEN }], err);
         else { err.textContent = errText(ex); err.hidden = false; }
@@ -595,7 +595,7 @@ function convertLead(l) {
 /* ============ نموذج رصد مغسلة (جديد / تعديل) ============ */
 /* ============ العمل بدون نت: صندوق صادر على الجهاز ============
    المنشأة اللي تنرسل والنت مقطوع (وصورها) تنحفظ في IndexedDB على جهاز الباحث،
-   وتنرسل لحالها أول ما يرجع النت (أو كل دقيقة، أو من زر «أرسل الحين») */
+   وتنرسل لحالها أول ما يرجع النت (أو كل دقيقة، أو من زر «أرسلوا الحين») */
 const OBX = (() => {
   let dbp = null;
   const open = () => dbp || (dbp = new Promise((res, rej) => {
@@ -682,7 +682,7 @@ async function flushOutbox() {
       }
     }
   } finally { obxBusy = false; }
-  if (sent) toast(`انرسلت ${fmtNum(sent)} ${sent === 1 ? 'منشأة كانت محفوظة' : 'منشآت كانت محفوظة'} على جهازك ✓`);
+  if (sent) toast(`انرسلت ${fmtNum(sent)} ${sent === 1 ? 'منشأة كانت محفوظة' : 'منشآت كانت محفوظة'} على جهازكم ✓`);
   const pg = Pages.leads;
   if (pg?.el?.isConnected && location.hash.startsWith('#leads')) { if (sent) pg.refresh().catch(() => {}); else pg.drawOutbox(); }
 }
@@ -758,7 +758,7 @@ async function uploadLeadPhoto(blob) {
   }
   ldThumbs.set(path, URL.createObjectURL(blob));
   ldFiles.push({ path, name: `صورة ${n}.jpg`, size: blob.size, type: 'image/jpeg', doc: 'photo', fresh: true, ...(pending ? { pending: true } : {}) });
-  msg.textContent = pending ? 'ما فيه نت: الصورة محفوظة على جهازك وبتنرفع لحالها لما يرجع النت' : '';
+  msg.textContent = pending ? 'ما فيه نت: الصورة محفوظة على جهازكم وبتنرفع لحالها لما يرجع النت' : '';
   renderFiles();
   return true;
 }
@@ -835,29 +835,29 @@ function buildLeadForm(host) {
         <div class="lead-layout lead-wizard">
           <aside class="ld-side">
             <nav class="ld-steps" id="ldSteps" aria-label="خطوات التسجيل"></nav>
-            <div class="ld-info">${icon('bulb')}<p>تقدر تحفظ المنشأة كمسودة وترجع تكمّلها لاحقًا من «جميع المنشآت».</p></div>
+            <div class="ld-info">${icon('bulb')}<p>تقدرون تحفظون المنشأة كمسودة وترجعون تكمّلونها لاحقًا من «جميع المنشآت».</p></div>
           </aside>
           <div class="lead-main">
           <div class="auto-banner" id="ldAutoBanner" hidden></div>
           <div class="fill-bar" id="ldFillBar">${icon('upload')}
-            <span class="fill-text"><b>بيانات المنشأة عندك جاهزة؟</b> الصق النص ونعبّي الخانات قدامك. اللي ما لقيناه يبقى فاضي تكمّله أو تحفظ مسودة.</span>
+            <span class="fill-text"><b>بيانات المنشأة عندكم جاهزة؟</b> الصقوا النص ونعبّي الخانات قدامكم. اللي ما لقيناه يبقى فاضي تكمّلونه أو تحفظونه مسودة.</span>
             <span class="fill-acts">
               <button type="button" class="btn btn-light btn-sm" id="ldPasteBtn">${icon('clipboard')}لصق نص</button>
             </span>
             <div class="paste-box" id="ldPasteBox" hidden>
-              <textarea class="input" id="ldPasteText" rows="6" placeholder="الصق هنا بيانات المنشأة، مثلًا:
+              <textarea class="input" id="ldPasteText" rows="6" placeholder="الصقوا هنا بيانات المنشأة، مثلًا:
 فندق الواحة
 رقم السجل التجاري: 1010123456
 الرقم الضريبي: 310123456700003
 المدير المفوض: خالد · جوال: 0551234567"></textarea>
-              <div class="paste-acts"><button type="button" class="btn btn-primary btn-sm" id="ldPasteFill">${icon('check')}عبّئ الخانات</button>
+              <div class="paste-acts"><button type="button" class="btn btn-primary btn-sm" id="ldPasteFill">${icon('check')}عبّوا الخانات</button>
                 <button type="button" class="link-btn" id="ldPasteCancel">إلغاء</button></div>
             </div>
             <p class="fill-msg" id="ldFillMsg" aria-live="polite"></p>
           </div>
 
         <section class="card fac-card">
-          <header class="card-head"><div><h3>الحالة</h3><p>هل المنشأة مهتمة بالتعاقد مع لاندريا؟</p></div></header>
+          <header class="card-head"><div><h3>الحالة</h3><p>هل المنشأة مهتمة بالتعاقد مع لندريا؟</p></div></header>
           <div class="card-body">
             <div class="seg" role="radiogroup" aria-label="الحالة">
               <label class="seg-opt"><input type="radio" name="interest" value="yes" checked><span>مهتم</span></label>
@@ -888,7 +888,7 @@ function buildLeadForm(host) {
               <label class="toggle-opt"><input type="checkbox" name="serves_hotels">تخدم فنادق ومنشآت</label>
               <label class="toggle-opt"><input type="checkbox" name="has_delivery">عندها توصيل</label>
               <label class="toggle-opt"><input type="checkbox" name="has_license">عندها ترخيص نظامي</label></div></div>
-            <div class="field full" hidden><span>تقييمك للجودة</span>
+            <div class="field full" hidden><span>تقييمكم للجودة</span>
               <div class="star-pick" id="ldStars">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-s="${i}" aria-label="${i} من 5">${icon('star')}</button>`).join('')}</div>
               <input type="hidden" name="rating"></div>
           </div></div>
@@ -898,7 +898,7 @@ function buildLeadForm(host) {
           <header class="card-head"><div><h3>4. الموقع والعنوان الوطني</h3><p>الموقع من الخريطة، والحي والشارع والرمز البريدي يتعبّون تلقائيًا. راجعهم وكمّل الناقص.</p></div></header>
           <div class="card-body">
             <div class="field">
-              <span>الموقع على الخريطة * <span class="field-hint">اضغط على المكان، أو استخدم موقعك الحالي وأنت عند المنشأة</span></span>
+              <span>الموقع على الخريطة * <span class="field-hint">اضغطوا على المكان، أو استخدموا موقعكم الحالي وأنتم عند المنشأة</span></span>
               <div class="map-wrap" id="ldMapWrap">
                 <div id="ldMap" class="map" dir="ltr"></div>
                 <button type="button" class="btn btn-light btn-sm map-locate" id="ldLocate">${icon('pin')}موقعي الحالي</button>
@@ -942,7 +942,7 @@ function buildLeadForm(host) {
     <div class="qa" style="margin-top:14px"><span class="qa-q">أفضل وقت للتواصل</span><div class="qa-opts" role="radiogroup" aria-label="أفضل وقت للتواصل">
       ${BEST_TIME.map(([v, t]) => `<label class="qa-opt"><input type="radio" name="best_time" value="${v}"><span>${t}</span></label>`).join('')}</div></div>`);
   const cp = $$('.card-head p', form)[2];
-  if (cp) cp.textContent = 'اختر وش تبي تعبّي: المدير المفوض أو الشخص المسؤول.';
+  if (cp) cp.textContent = 'اختاروا وش تبون تعبّون: المدير المفوض أو الشخص المسؤول.';
   const fcards = $$('.fac-card', form);
   fcards[3].insertAdjacentHTML('afterend', ['laundry', ...SPECIAL_TYPES].map(typeCardHTML).join(''));
   fcards[4].insertAdjacentHTML('afterend', `
@@ -956,7 +956,7 @@ function buildLeadForm(host) {
         </section>`);
   // نوع المنشأة + الحالة: أول بطاقة (أول قرار)
   fcards[0].querySelector('h3').textContent = 'نوع المنشأة والحالة';
-  fcards[0].querySelector('.card-head p').textContent = 'اختر نوع المنشأة، وهل هي مهتمة بالتعاقد مع لاندريا.';
+  fcards[0].querySelector('.card-head p').textContent = 'اختاروا نوع المنشأة، وهل هي مهتمة بالتعاقد مع لندريا.';
   fcards[0].querySelector('.seg').insertAdjacentHTML('beforebegin', '<span class="qa-q" style="display:block;margin:14px 0 8px">هل المنشأة مهتمة؟</span>');
   fcards[0].querySelector('.card-body').insertAdjacentHTML('afterbegin', `
     <div class="field full"><span>نوع المنشأة *</span>
@@ -964,7 +964,7 @@ function buildLeadForm(host) {
     <label class="field full" id="ldOtherType" style="margin-top:12px" hidden><span>وش نوع المنشأة؟ *</span><input name="ftype_other" class="input" maxlength="40" placeholder="مثال: مستشفى، صالون، نادي رياضي"></label>`);
   // بيانات التواصل: اختيار وش تعبّي
   fcards[2].querySelector('.card-body').insertAdjacentHTML('afterbegin', `
-    <div class="field" style="margin-bottom:14px"><span>وش تبي تعبّي؟</span>
+    <div class="field" style="margin-bottom:14px"><span>وش تبون تعبّون؟</span>
       <div class="who-pick" role="group" aria-label="بيانات التواصل">
         <label class="who-opt"><input type="checkbox" name="who_mgr" checked><span>المدير المفوض</span></label>
         <label class="who-opt"><input type="checkbox" name="who_ct"><span>الشخص المسؤول</span></label></div></div>`);
@@ -1187,7 +1187,7 @@ function buildLeadForm(host) {
         return;
       }
       const names = filled.map(k => SHEET_FIELD_NAMES[k]).filter(Boolean);
-      msg.innerHTML = `${icon('checkCircle')}تعبّت ${fmtNum(filled.length)} ${filled.length === 1 ? 'خانة' : 'خانات'} (${esc(names.join('، '))}). الخانات المعبّاة ملوّنة، راجعها، والفاضية كمّلها أو احفظ مسودة${kept.length ? `. وما غيّرنا ${fmtNum(kept.length)} ${kept.length === 1 ? 'خانة كانت معبّاة' : 'خانات كانت معبّاة'}` : ''}.`;
+      msg.innerHTML = `${icon('checkCircle')}تعبّت ${fmtNum(filled.length)} ${filled.length === 1 ? 'خانة' : 'خانات'} (${esc(names.join('، '))}). الخانات المعبّاة ملوّنة، راجعوها، والفاضية كمّلوها أو احفظوها مسودة${kept.length ? `. وما غيّرنا ${fmtNum(kept.length)} ${kept.length === 1 ? 'خانة كانت معبّاة' : 'خانات كانت معبّاة'}` : ''}.`;
       msg.classList.add('ok');
       return true;
     } catch (ex) { msg.textContent = ex.message || errText(ex); msg.classList.add('bad'); return false; }
@@ -1202,7 +1202,7 @@ function buildLeadForm(host) {
     const t = pasteText.value.trim();
     if (!t) { pasteText.focus(); return; }
     const ok = await runFill(async () => parseFacilitySheet(t, { nameFromFirstLine: true }),
-      'ما لقينا بيانات واضحة في النص. اكتب كل معلومة مع عنوانها، مثل «الرقم الضريبي: …».');
+      'ما لقينا بيانات واضحة في النص. اكتبوا كل معلومة مع عنوانها، مثل «الرقم الضريبي: …».');
     if (ok) { pasteBox.hidden = true; pasteText.value = ''; }
   };
 
@@ -1227,7 +1227,7 @@ function buildLeadForm(host) {
       };
       put('district', a.district); put('street', a.street); put('postal_code', a.postal); put('building_no', a.building);
       coords.textContent = `${before} · تعبّى العنوان، راجعه وكمّل الناقص`;
-    } catch { coords.textContent = `${before} · اكتب العنوان بنفسك`; }
+    } catch { coords.textContent = `${before} · اكتبوا العنوان بأنفسكم`; }
   };
   form._typed = typed;
 
@@ -1340,22 +1340,22 @@ async function setupLeadForm(host, lead, invitation = null) {
     const errors = [];
     const ftype = form.querySelector('input[name="ftype"]:checked').value;
     const ftypeOther = val('ftype_other');
-    if (ftype === 'other' && !ftypeOther) errors.push({ name: 'ftype_other', msg: 'اكتب نوع المنشأة' });
+    if (ftype === 'other' && !ftypeOther) errors.push({ name: 'ftype_other', msg: 'اكتبوا نوع المنشأة' });
     const useMgr = f.who_mgr.checked, useCt = f.who_ct.checked;
     const brand = val('brand_name'), crName = val('cr_name'), crNo = dig('cr_number'), vat = dig('vat_number');
-    if (!brand) errors.push({ name: 'brand_name', msg: 'اكتب اسم العلامة التجارية' });
-    if (!crName) errors.push({ name: 'cr_name', msg: 'اكتب اسم السجل التجاري' });
-    if (crNo ? !/^\d{10}$/.test(crNo) : !ni) errors.push({ name: 'cr_number', msg: crNo ? 'رقم السجل التجاري 10 أرقام' : 'اكتب رقم السجل التجاري' });
-    if (vat ? !/^3\d{13}3$/.test(vat) : !ni) errors.push({ name: 'vat_number', msg: vat ? 'الرقم الضريبي 15 رقم، يبدأ وينتهي بـ 3' : 'اكتب الرقم الضريبي' });
+    if (!brand) errors.push({ name: 'brand_name', msg: 'اكتبوا اسم العلامة التجارية' });
+    if (!crName) errors.push({ name: 'cr_name', msg: 'اكتبوا اسم السجل التجاري' });
+    if (crNo ? !/^\d{10}$/.test(crNo) : !ni) errors.push({ name: 'cr_number', msg: crNo ? 'رقم السجل التجاري 10 أرقام' : 'اكتبوا رقم السجل التجاري' });
+    if (vat ? !/^3\d{13}3$/.test(vat) : !ni) errors.push({ name: 'vat_number', msg: vat ? 'الرقم الضريبي 15 رقم، يبدأ وينتهي بـ 3' : 'اكتبوا الرقم الضريبي' });
     // التواصل: واحد منهم يكفي. اللي ينكتب منه جزء لازم يكتمل
     const mgr = useMgr ? { name: val('manager_name'), phone: dig('manager_phone'), email: val('manager_email').toLowerCase() } : { name: '', phone: '', email: '' };
     const ct = useCt ? { name: val('contact_name'), title: val('contact_title'), phone: dig('contact_phone'), email: val('contact_email').toLowerCase() } : { name: '', title: '', phone: '', email: '' };
     const any = o => Object.values(o).some(Boolean);
     const block = (pre, o, needTitle) => {
-      if (!o.name) errors.push({ name: pre + '_name', msg: 'اكتب الاسم' });
-      if (needTitle && !o.title) errors.push({ name: 'contact_title', msg: 'اكتب المسمى الوظيفي' });
-      if (!phoneOk(o.phone)) errors.push({ name: pre + '_phone', msg: o.phone ? 'رقم الجوال مثل 05xxxxxxxx' : 'اكتب رقم الجوال' });
-      if (!mailOk(o.email)) errors.push({ name: pre + '_email', msg: o.email ? 'الإيميل غير صحيح' : 'اكتب الإيميل' });
+      if (!o.name) errors.push({ name: pre + '_name', msg: 'اكتبوا الاسم' });
+      if (needTitle && !o.title) errors.push({ name: 'contact_title', msg: 'اكتبوا المسمى الوظيفي' });
+      if (!phoneOk(o.phone)) errors.push({ name: pre + '_phone', msg: o.phone ? 'رقم الجوال مثل 05xxxxxxxx' : 'اكتبوا رقم الجوال' });
+      if (!mailOk(o.email)) errors.push({ name: pre + '_email', msg: o.email ? 'الإيميل غير صحيح' : 'اكتبوا الإيميل' });
     };
     if (useMgr && (!ni || any(mgr))) block('manager', mgr, false);
     if (useCt && (!ni || any(ct))) block('contact', ct, true);
@@ -1365,12 +1365,12 @@ async function setupLeadForm(host, lead, invitation = null) {
     if (shortAddr && !/^[A-Z]{4}\d{4}$/.test(shortAddr)) errors.push({ name: 'short_address', msg: 'العنوان المختصر 4 حروف إنجليزية و4 أرقام، مثل RRRD2929' });
     const hasShort = /^[A-Z]{4}\d{4}$/.test(shortAddr);
     if (!ni) {
-      if (!p) errors.push({ el: $('#ldMapWrap'), msg: 'حدد موقع المغسلة على الخريطة' });
-      if (!dd.district) errors.push({ name: 'district', msg: 'اكتب الحي' });
-      if (!dd.street) errors.push({ name: 'street', msg: 'اكتب الشارع' });
+      if (!p) errors.push({ el: $('#ldMapWrap'), msg: 'حددوا موقع المغسلة على الخريطة' });
+      if (!dd.district) errors.push({ name: 'district', msg: 'اكتبوا الحي' });
+      if (!dd.street) errors.push({ name: 'street', msg: 'اكتبوا الشارع' });
     }
-    if (dd.b ? !/^\d{4}$/.test(dd.b) : !ni && !hasShort) errors.push({ name: 'building_no', msg: dd.b ? 'رقم المبنى 4 أرقام' : 'اكتب رقم المبنى' });
-    if (dd.pc ? !/^\d{5}$/.test(dd.pc) : !ni && !hasShort) errors.push({ name: 'postal_code', msg: dd.pc ? 'الرمز البريدي 5 أرقام' : 'اكتب الرمز البريدي' });
+    if (dd.b ? !/^\d{4}$/.test(dd.b) : !ni && !hasShort) errors.push({ name: 'building_no', msg: dd.b ? 'رقم المبنى 4 أرقام' : 'اكتبوا رقم المبنى' });
+    if (dd.pc ? !/^\d{5}$/.test(dd.pc) : !ni && !hasShort) errors.push({ name: 'postal_code', msg: dd.pc ? 'الرمز البريدي 5 أرقام' : 'اكتبوا الرمز البريدي' });
     if (dd.add && !/^\d{4}$/.test(dd.add)) errors.push({ name: 'additional_no', msg: 'الرقم الإضافي 4 أرقام' });
     const nums = { machines: num('machines'), capacity_kg: num('capacity_kg'), employees: num('employees') };
     const dryers = num('dryers');
@@ -1385,14 +1385,14 @@ async function setupLeadForm(host, lead, invitation = null) {
     }
     if (draft) {
       errors.length = 0;
-      if (!brand) errors.push({ name: 'brand_name', msg: 'اكتب اسم العلامة التجارية عشان تحفظ المسودة' });
+      if (!brand) errors.push({ name: 'brand_name', msg: 'اكتبوا اسم العلامة التجارية عشان تحفظون المسودة' });
       for (const k of Object.keys(nums)) if (Number.isNaN(nums[k])) nums[k] = null;
       for (const k of Object.keys(det)) if (Number.isNaN(det[k])) det[k] = null;
     }
     if (showFieldErrors(form, errors, err)) { form._markErrors(); return; }
     // المسودة بدون نت: تبقى محفوظة على الجهاز (الحفظ التلقائي) ويكمّل بعدين
     if (!navigator.onLine && draft) {
-      err.textContent = 'ما فيه اتصال بالنت. بياناتك محفوظة على جهازك، ولما يرجع النت اضغط «حفظ كمسودة» مرة ثانية.';
+      err.textContent = 'ما فيه اتصال بالنت. بياناتكم محفوظة على جهازكم، ولما يرجع النت اضغطوا «حفظ كمسودة» مرة ثانية.';
       err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' });
       form._autoSave?.();
       return;
@@ -1432,7 +1432,7 @@ async function setupLeadForm(host, lead, invitation = null) {
       await busy(e.submitter, async () => {
         try {
           await rpc(db, 'submit_lead_invitation', { p_token_hash: invitation.token_hash, p_lead: row });
-          host.innerHTML = `<section class="card invite-done"><div class="invite-ok">${icon('checkCircle')}</div><h2>وصلتنا بياناتكم ✓</h2><p>شكرًا لكم. فريق لاندريا بيتواصل معكم قريب.</p></section>`;
+          host.innerHTML = `<section class="card invite-done"><div class="invite-ok">${icon('checkCircle')}</div><h2>وصلتنا بياناتكم ✓</h2><p>شكرًا لكم. فريق لندريا بيتواصل معكم قريب.</p></section>`;
           window.scrollTo(0, 0);
         } catch (ex) {
           err.textContent = /INVITATION_INVALID_OR_USED/.test(String(ex?.message)) ? 'هذا الرابط منتهي أو انستخدم قبل. تواصلوا مع اللي أرسله لكم.' : errText(ex);
@@ -1455,13 +1455,13 @@ async function setupLeadForm(host, lead, invitation = null) {
         form._autoSave();
         await OBX.addLead({ ...job, user: me.id, at: Date.now(), snap: form._autoRead() });
       } catch {
-        err.textContent = 'ما فيه اتصال بالنت، وما قدرنا نحفظ على الجهاز. لا تقفل الصفحة، ولما يرجع النت اضغط «إرسال المنشأة» مرة ثانية.';
+        err.textContent = 'ما فيه اتصال بالنت، وما قدرنا نحفظ على الجهاز. لا تقفلون الصفحة، ولما يرجع النت اضغطوا «إرسال المنشأة» مرة ثانية.';
         err.hidden = false; err.scrollIntoView({ block: 'center', behavior: 'smooth' });
         return;
       }
       form._autoClear();
       ldFiles = []; ldRemoved = [];
-      toast(`ما فيه نت: «${row.name}» محفوظة على جهازك وبتنرسل لحالها أول ما يرجع النت`);
+      toast(`ما فيه نت: «${row.name}» محفوظة على جهازكم وبتنرسل لحالها أول ما يرجع النت`);
       location.hash = '#leads';
     };
     if (!navigator.onLine) { await toOutbox(); return; }
@@ -1472,7 +1472,7 @@ async function setupLeadForm(host, lead, invitation = null) {
           const chk = await rpc(db, 'lead_check', { p_cr: row.cr_number, p_vat: row.vat_number, p_phone: row.phone, p_lat: row.lat, p_lng: row.lng });
           if (chk && (chk.match === 'cr' || chk.match === 'vat')) {
             const what = chk.match === 'cr' ? 'السجل التجاري' : 'الرقم الضريبي';
-            const msg = chk.where === 'registered' ? `${what} هذا مسجّل فعلًا في لاندريا باسم «${chk.name}».`
+            const msg = chk.where === 'registered' ? `${what} هذا مسجّل فعلًا في لندريا باسم «${chk.name}».`
               : `${what} هذا مسجّل قبل: «${chk.name}» (${leadLabel(chk.status)}) سجّلها ${chk.by}.`;
             showFieldErrors(form, [{ name: chk.match === 'cr' ? 'cr_number' : 'vat_number', msg }], err);
             form._markErrors();
@@ -1480,7 +1480,7 @@ async function setupLeadForm(host, lead, invitation = null) {
           }
           if (chk && !form.dataset.dupAck) {
             const w = $('#ldDup');
-            w.innerHTML = `${icon('bell')} فيه منشأة مسجلة بنفس ${chk.match === 'phone' ? 'الجوال' : 'الموقع'}: <b>${esc(chk.name)}</b> (${esc(leadLabel(chk.status))}) سجّلها ${esc(chk.by)}. إذا هي منشأة ثانية اضغط «إرسال المنشأة» مرة ثانية.`;
+            w.innerHTML = `${icon('bell')} فيه منشأة مسجلة بنفس ${chk.match === 'phone' ? 'الجوال' : 'الموقع'}: <b>${esc(chk.name)}</b> (${esc(leadLabel(chk.status))}) سجّلها ${esc(chk.by)}. إذا هي منشأة ثانية اضغطوا «إرسال المنشأة» مرة ثانية.`;
             w.hidden = false;
             form.dataset.dupAck = '1';
             w.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -1521,7 +1521,7 @@ Pages.newlead = {
   group: 'النمو',
   title: () => (location.hash.includes('/') ? 'تعديل منشأة' : 'تسجيل منشأة جديدة'),
   navTitle: () => 'تسجيل منشأة',
-  sub: () => 'نفس بيانات تسجيل المنشأة في لاندريا',
+  sub: () => 'نفس بيانات تسجيل المنشأة في لندريا',
   allowed: () => hasAny('field', 'research'),
   async show(el) {
     const id = Number(location.hash.split('/')[1]) || null;

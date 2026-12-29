@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================
-   لاندريا — بيانات المنشأة والفروع (مشترك بين صفحة المغسلة وبوابة المنشآت)
+   لندريا — بيانات المنشأة والفروع (مشترك بين صفحة المغسلة وبوابة المنشآت)
    كل حساب يعبّي بيانات منشأته وفروعه بنفسه، وما أحد يشوف بيانات الثاني.
    الخريطة: Leaflet + خرائط Esri (بدون مفتاح)، محصورة على الرياض.
    تحديد الموقع على الخريطة يعبّي الحي والشارع والرمز البريدي تلقائيًا (Esri reverse geocode).
@@ -255,7 +255,7 @@ function renderBranches(container, { db, onChange, onAccounts }) {
         <div class="card empty">
           <div class="empty-icon">${icon('pin')}</div>
           <h3>ما فيه فروع نشطة</h3>
-          <p>حدد موقع الفرع على الخريطة، وخانات العنوان تتعبى تلقائيًا. عشان يعرف المندوب وين يروح.</p>
+          <p>حددوا موقع الفرع على الخريطة، وخانات العنوان تتعبى تلقائيًا. عشان يعرف المندوب وين يروح.</p>
           <button type="button" class="btn btn-primary" data-br="add">${icon('plus')}إضافة فرع</button>
         </div>`}
       ${off.length ? `
@@ -354,12 +354,12 @@ function createMapPicker(mapEl, coordsEl, locateBtn, onPick) {
     navigator.geolocation.getCurrentPosition(
       pos => {
         const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        if (!inRiyadh(p)) { if (!silent) toast('موقعك الحالي برا الرياض. حدد موقع الفرع على الخريطة.'); return; }
-        if (silent && marker) return; // حدد بنفسه قبل لا يوصل الموقع
+        if (!inRiyadh(p)) { if (!silent) toast('موقعكم الحالي برا الرياض. حددوا موقع الفرع على الخريطة.'); return; }
+        if (silent && marker) return; // المستخدم حدد الموقع بنفسه قبل لا يوصل موقعه
         map.setView([p.lat, p.lng], 17);
         setPin(p, false);
       },
-      () => { if (!silent) toast('ما قدرنا نحدد موقعك. حدده على الخريطة بنفسك.'); },
+      () => { if (!silent) toast('ما قدرنا نحدد موقعكم. حددوه على الخريطة بأنفسكم.'); },
       { enableHighAccuracy: true, timeout: 10000 },
     );
   };
@@ -368,7 +368,7 @@ function createMapPicker(mapEl, coordsEl, locateBtn, onPick) {
   return {
     // نعرضها بعد ما يظهر العنصر (الخريطة تحتاج مقاسها)
     show(point = null) {
-      if (!ensure()) { say('تعذّر تحميل الخريطة. تأكد من الإنترنت وحاول مرة ثانية.'); return; }
+      if (!ensure()) { say('تعذّر تحميل الخريطة. تأكدوا من الإنترنت وحاولوا مرة ثانية.'); return; }
       if (marker) { map.removeLayer(marker); marker = null; }
       say('ما تحدد الموقع بعد. اضغطوا على الخريطة.');
       setTimeout(() => {
@@ -555,9 +555,9 @@ function openSignupPage({ db, kind }) {
   page.innerHTML = `
     <div class="signup-inner">
       <header class="signup-head">
-        <img class="auth-brand" src="../shared/brand/logo-blue.png" alt="لاندريا LUNDRIA" width="720" height="190">
+        <img class="auth-brand" src="../shared/brand/logo-blue.png" alt="لندريا LUNDRIA" width="720" height="190">
         <div>
-          <h1>${laundry ? 'إنشاء حساب مغسلة في لاندريا' : 'إنشاء حساب منشأة في لاندريا'}</h1>
+          <h1>${laundry ? 'إنشاء حساب مغسلة في لندريا' : 'إنشاء حساب منشأة في لندريا'}</h1>
           <p>${laundry ? 'عبّوا بيانات المغسلة كاملة، وأول فرع، وبيانات الدخول. الطلبات توصلكم من المنشآت القريبة من فروعكم.' : 'عبّوا بيانات منشأتكم كاملة، وأول فرع، وبيانات الدخول. بعدها تقدرون تطلبون على طول.'}</p>
         </div>
       </header>
