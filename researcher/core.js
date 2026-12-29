@@ -141,7 +141,7 @@ const statusBadge = s => { const [t, tone] = ORDER_STATUS[s] || [s, 'off']; retu
 // حالات الزيارة الميدانية: ثلاث بس
 const LEAD_STATUS = { interested: ['مهتم', 'done'], follow_up: ['متابعة', 'wait'], rejected: ['غير مهتم', 'off'] };
 const LEAD_FLOW = ['interested', 'follow_up', 'rejected'];
-// الحالات القديمة (قبل التبسيط) تنقرا بالجديدة
+// حالات مسجّلة بأسماء ثانية (negotiating، signed وغيرها) تنقرا وحدة من الثلاث
 const leadSt = s => (s in LEAD_STATUS ? s : ['negotiating', 'signed'].includes(s) ? 'interested' : 'follow_up');
 const leadLabel = s => LEAD_STATUS[leadSt(s)][0];
 const leadBadge = s => { const [t, tone] = LEAD_STATUS[leadSt(s)]; return `<span class="badge ${tone}">${esc(t)}</span>`; };

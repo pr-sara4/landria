@@ -109,7 +109,7 @@ function badgeOf(o) {
   if (st === 'delivered') return ['مكتمل', 'done', 'checkCircle'];
   return ['قيد التوصيل', 'deliv', 'truck'];
 }
-// مين سوّى الطلب. الطلبات القديمة (قبل حسابات الفروع) ما فيها اسم، وكلها من الحساب الرئيسي
+// مين سوّى الطلب. الطلب اللي ما فيه ordered_by انطلب من الحساب الرئيسي
 function requesterOf(o) {
   const id = o.orderedBy;
   if (!id || id === orgId()) return 'الحساب الرئيسي';
@@ -632,7 +632,7 @@ function openIssueForm(o) {
         toast('تم إرسال البلاغ ✓');
         loadIssues(o);
       } catch (ex) {
-        err.textContent = /order_issues|hotel_report_issue|issue-files|bucket/i.test(String(ex?.message || '')) ? 'البلاغات تحتاج تحديث من فريق لاندريا، جرّبوا بعدين' : errText(ex);
+        err.textContent = /order_issues|hotel_report_issue|issue-files|bucket/i.test(String(ex?.message || '')) ? 'إرسال البلاغات مو متاح الحين. حاولوا بعد شوي، أو تواصلوا مع لندريا' : errText(ex);
         err.hidden = false;
       }
     });

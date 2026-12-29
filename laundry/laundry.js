@@ -386,7 +386,7 @@ $('#board').addEventListener('click', e => {
 // «جاهز»: الطلب يطلع من اللوحة وتنطبع فاتورته
 async function markReady(btn, o) {
   const row = await run(btn, () => rpc(db, 'admin_advance', { p_id: o.id, p_from: BOARD_STAGES - 1 }),
-    x => `الطلب #${x.id} جاهز ✓ — حط الفاتورة على الغسيل`);
+    x => `الطلب #${x.id} جاهز، حطوا الفاتورة على الغسيل ✓`);
   if (row && row.id) printInvoice(findOrder(row.id));
 }
 
@@ -448,7 +448,7 @@ $('#incoming').addEventListener('click', async e => {
     if (!ok) return;
     run(null, async () => {
       try { return await rpc(db, 'laundry_reject', { p_id: o.id }); } catch (ex) {
-        // قاعدة البيانات ما تحدّثت بعد: نرجع للإلغاء القديم
+        // لو دالة laundry_reject مو موجودة في قاعدة البيانات: نلغي الطلب بدالها
         if (/laundry_reject|PGRST202/.test(`${ex.code} ${ex.message}`)) return rpc(db, 'admin_cancel', { p_id: o.id });
         throw ex;
       }

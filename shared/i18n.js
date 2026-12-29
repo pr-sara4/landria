@@ -98,6 +98,10 @@ const AR_EN = {
   'وضّحوا المشكلة، وتوصل للمغسلة وفريق لاندريا.': 'Describe the problem; it goes to the laundry and the Landria team.', 'مثال: ناقص شرشفين من الطلب': 'e.g. two sheets are missing from the order',
   'اختياري، حتى 3 صور': 'Optional, up to 3 photos', 'البلاغات': 'Reports', 'نقص قطع': 'Missing items', 'تلف قطعة': 'Damaged item', 'بقع ما راحت': 'Stains not removed', 'مشكلة ثانية': 'Other problem',
   'قيد المراجعة': 'Under review', 'انحلّت': 'Resolved', 'تم الحل': 'Resolved',
+  'أرسل البلاغ': 'Send report', 'تم إرسال البلاغ ✓': 'Report sent ✓', 'حفظ': 'Save',
+  'تم حل البلاغ': 'Report resolved', 'وش الحل؟ يوصل للمنشأة مع البلاغ.': 'What was the fix? The facility will see it with the report.', 'تسجيل الحل': 'Save the fix',
+  'مثال: رجّعنا الشرشفين، أو خصم على الفاتورة': 'e.g. we returned the two sheets, or a discount on the invoice', 'تم تسجيل الحل ✓': 'Fix saved ✓',
+  'إرسال البلاغات مو متاح الحين. حاولوا بعد شوي، أو تواصلوا مع لندريا': 'Reports are not available right now. Try again shortly or contact Lundria',
 
   // ---- الفواتير ----
   'الفواتير الشهرية': 'Monthly invoices', 'فاتورة لكل شهر، فيها الطلبات اللي انسلمت لكم خلال الشهر.': 'One invoice per month, covering the orders delivered to you that month.',
@@ -163,7 +167,7 @@ const AR_EN = {
   'نسيت كلمة المرور؟': 'Forgot password?', 'نسيت كلمة المرور': 'Forgot password', 'اكتب اسم المستخدم، ونرسل رمز لإيميلك المسجّل في الحساب.': 'Enter your username and we will send a code to the email on the account.',
   'أرسل الرمز': 'Send code', 'الرمز': 'Code', 'اكتب الرمز': 'Enter the code', 'أرسلنا رمز من 6 أرقام إلى': 'We sent a 6-digit code to', '. صالح 15 دقيقة.': '. Valid for 15 minutes.',
   'ما وصلني الرمز؟ أرسله مرة ثانية': "Didn't get the code? Send it again", 'كلمة المرور الجديدة': 'New password', 'رجوع لتسجيل الدخول': 'Back to log in',
-  'تم تغيير كلمة المرور ✓ سجّل دخولك': 'Password changed ✓ Please log in', 'اختر كلمة مرور جديدة غير المؤقتة': 'Choose a new password other than the temporary one',
+  'تم تغيير كلمة المرور، سجّلوا دخولكم ✓': 'Password changed. Please log in ✓', 'اختر كلمة مرور جديدة غير المؤقتة': 'Choose a new password other than the temporary one',
   'اكتب اسم المستخدم': 'Enter your username', 'اكتب كلمة المرور': 'Enter your password', 'اكتبوا اسم المستخدم': 'Enter a username',
   'اكتبوا اسم العلامة التجارية': 'Enter the brand name', 'اكتبوا اسم السجل التجاري': 'Enter the CR name', 'اكتبوا رقم السجل التجاري': 'Enter the CR number', 'اكتبوا الرقم الضريبي': 'Enter the VAT number',
   'اكتبوا المسمى الوظيفي': 'Enter the job title', 'اكتبوا رقم الجوال': 'Enter the mobile number', 'اكتبوا اسم الفرع': 'Enter the branch name', 'اكتبوا اسم مدير الفرع': "Enter the branch manager's name",

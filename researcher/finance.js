@@ -120,7 +120,7 @@ Pages.prices = {
             if (error) throw error;
           }
           const fixed = await rpc(db, 'staff_reprice_orders').catch(() => 0);
-          toast(`تم حفظ ${changes.length} تغيير ✓${fixed ? ` · انحسب سعر ${fixed} طلب سابق` : ''}`);
+          toast(`تم حفظ ${changes.length} تغيير${fixed ? ` · انحسب سعر ${fixed} طلب سابق` : ''} ✓`);
           await this.load(); this.draw();
         } catch (ex) { err.textContent = errText(ex); err.hidden = false; }
       });
@@ -139,7 +139,7 @@ Pages.prices = {
           const { error } = await db.from('price_items').insert({ name, price, sort: Math.max(-1, ...this.items.map(x => x.sort)) + 1 });
           if (error) throw error;
           const fixed = await rpc(db, 'staff_reprice_orders').catch(() => 0);
-          toast(`تمت إضافة الصنف ✓${fixed ? ` · انحسب سعر ${fixed} طلب سابق` : ''}`);
+          toast(`تمت إضافة الصنف${fixed ? ` · انحسب سعر ${fixed} طلب سابق` : ''} ✓`);
           await this.load(); this.draw();
         } catch (ex) { toast(errText(ex)); }
       });

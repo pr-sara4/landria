@@ -246,6 +246,38 @@ function confirmAsk(title, text, okLabel = 'تأكيد') {
   });
 }
 
+// نافذة فيها خانة نص: ترجع النص (ممكن يكون فاضي)، أو null لو رجع
+function promptAsk(title, text, { okLabel = 'حفظ', placeholder = '', max = 500 } = {}) {
+  let dlg = $('#dlgPrompt');
+  if (!dlg) {
+    document.body.insertAdjacentHTML('beforeend', `
+      <dialog id="dlgPrompt" class="dialog dialog-sm">
+        <form method="dialog">
+          <header class="dlg-head"><h2 id="promptTitle"></h2><p id="promptText"></p></header>
+          <label class="field"><textarea id="promptInput" class="input" rows="3"></textarea></label>
+          <footer class="dlg-foot">
+            <button value="cancel" class="btn btn-light" formnovalidate>رجوع</button>
+            <button value="ok" class="btn btn-primary" id="promptOk">حفظ</button>
+          </footer>
+        </form>
+      </dialog>`);
+    dlg = $('#dlgPrompt');
+  }
+  const input = $('#promptInput');
+  $('#promptTitle').textContent = title;
+  $('#promptText').textContent = text;
+  $('#promptOk').textContent = okLabel;
+  input.value = '';
+  input.placeholder = placeholder;
+  input.maxLength = max;
+  dlg.returnValue = '';
+  dlg.showModal();
+  setTimeout(() => input.focus(), 50);
+  return new Promise(resolve => {
+    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok' ? input.value : null), { once: true });
+  });
+}
+
 // أزرار الإغلاق داخل النوافذ
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-close]');
@@ -385,7 +417,7 @@ const ERRORS = {
   SAME_PASSWORD: 'اختر كلمة مرور جديدة غير المؤقتة',
   HAS_RECORDS: 'هالموظف له بيانات مسجلة (منشآت أو زيارات أو مصروفات أو حضور)',
   BAD_TARGET: 'اختر موظف نشط تنتقل له البيانات',
-  SETUP_NEEDED: 'الحذف مع البيانات يحتاج تحديث قاعدة البيانات (ملف staff_remove)',
+  SETUP_NEEDED: 'حذف الموظف مع بياناته مو متاح الحين. تواصلوا مع المسؤول التقني',   // السيرفر ناقصه تحديث staff_remove
   CANNOT_DELETE_SELF: 'ما تقدر تحذف حسابك',
   USERNAME_TAKEN: 'اسم المستخدم مأخوذ، اختر اسم ثاني',
   CANNOT_DISABLE_SELF: 'ما تقدر توقف حسابك أنت',
@@ -810,7 +842,7 @@ function showForgot(db, wrap, username = '') {
           f.elements.username.value = user;
           f.elements.password.value = '';
           f.elements.password.focus();
-          toast('تم تغيير كلمة المرور ✓ سجّل دخولك');
+          toast('تم تغيير كلمة المرور، سجّلوا دخولكم ✓');
         } catch (ex) {
           const c = errCode(ex);
           if (c === 'BAD_CODE') showFieldErrors(box, [{ name: 'code', msg: ERRORS.BAD_CODE }], err);
@@ -955,7 +987,9 @@ function issuesHTML(list, urls, canResolve = false, title = 'البلاغات') 
 }
 // زر «تم الحل»: يسأل وش الحل ويسجّله
 async function resolveIssue(db, id) {
-  const note = window.prompt('وش الحل؟ (مثال: رجّعنا الشرشفين، أو خصم على الفاتورة)');
+  const note = await promptAsk('تم حل البلاغ', 'وش الحل؟ يوصل للمنشأة مع البلاغ.', {
+    okLabel: 'تسجيل الحل', placeholder: 'مثال: رجّعنا الشرشفين، أو خصم على الفاتورة',
+  });
   if (note === null) return false;
   await rpc(db, 'issue_resolve', { p_id: Number(id), p_resolution: note.trim() || null });
   toast('تم تسجيل الحل ✓');

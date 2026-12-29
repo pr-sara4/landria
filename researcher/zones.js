@@ -8,7 +8,8 @@
 
 const TYPE_COLOR = { laundry: '#2a78d6', hotel: '#7c3aed', furnished_apartments: '#0e9aa7', restaurant: '#eb6834', other: '#898781' };
 const MAP_TYPES = ['laundry', 'hotel', 'furnished_apartments', 'restaurant'];
-const GOOGLE_BAD_MSG = 'مفتاح خرائط قوقل مرفوض من قوقل (ما عنده صلاحية). فعّلي «Places API (New)» في نفس مشروع المفتاح، وتأكدي إن المفتاح مو مقيّد على خدمات ثانية. للحين تشتغل الخريطة المجانية.';
+// السبب التقني (للمسؤول التقني): مفتاح قوقل يحتاج «Places API (New)» مفعّلة في نفس مشروعه وبدون تقييد على خدمات ثانية
+const GOOGLE_BAD_MSG = 'البحث في خرائط قوقل متوقف حاليًا، فشغّلنا الخريطة المجانية بداله. تواصلوا مع المسؤول التقني عشان يرجع.';
 const FREE_LIMIT_MSG = 'خلص البحث المجاني في قوقل لهذا الشهر، ووقفناه عشان ما يصير أي دفع. يرجع أول الشهر الجاي، وللحين تشتغل الخريطة المجانية.';
 // نص للبحث: بدون تشكيل، والألف والتاء المربوطة والياء موحّدة، وبدون «حي»
 // مفتاح فرز الأسماء: بدون رموز أو أرقام في أولها، والأماكن بدون اسم آخر شي
@@ -290,7 +291,7 @@ Pages.zones = {
         const tt = kindByName(p.name) || t; // نصحح النوع من الاسم لو الخريطة غلطانة
         if (known.some(k => k.lat != null && k.type === tt && near(k, p))) continue; // مسجلة عندنا
         if (p.id.startsWith('osm-') && g.some(q => near(q, p))) continue;          // موجودة من قوقل
-        out.push({ src: 'map', type: tt, typeText: FACILITY_TYPES[tt], name: p.name || `${FACILITY_TYPES[tt]} (اسمها مو مكتوب في الخريطة)`, sub: [p.rating ? `⭐ ${p.rating}${p.reviews ? ` (${fmtNum(p.reviews)})` : ''}` : '', p.phone || ''].filter(Boolean).join(' · '), district: p.district || '', address: p.address, lat: p.lat, lng: p.lng, url: p.url, phone: p.phone });
+        out.push({ src: 'map', type: tt, typeText: FACILITY_TYPES[tt], name: p.name || `${FACILITY_TYPES[tt]} (اسمها مو مكتوب في الخريطة)`, sub: [p.rating ? `التقييم ${p.rating}${p.reviews ? ` (${fmtNum(p.reviews)} تقييم)` : ''}` : '', p.phone || ''].filter(Boolean).join(' · '), district: p.district || '', address: p.address, lat: p.lat, lng: p.lng, url: p.url, phone: p.phone });
       }
     }
     return out;
@@ -594,7 +595,7 @@ Pages.zones = {
         const { data, error } = await db.from('coverage_zones').insert({ name, hours: f.hours.value.trim() || null, districts: picked }).select('id').single();
         if (error) { err.textContent = errText(error); err.hidden = false; return; }
         $('#dlgView').close();
-        toast(picked.length ? `انضافت ${name} ✓ فعّلها من تفاصيلها` : `انضافت ${name} ✓ حط أحياءها الحين`);
+        toast(picked.length ? `انضافت ${name}، فعّلوها من تفاصيلها ✓` : `انضافت ${name}، حطوا أحياءها الحين ✓`);
         await this.load();
         this.sel = data.id;
         this.render();
