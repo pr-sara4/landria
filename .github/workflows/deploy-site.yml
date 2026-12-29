@@ -59,6 +59,9 @@ jobs:
           done
           # هيدرات الحماية (مع بصمات السكربتات المكتوبة داخل الصفحات، ومنها صفحة التحويل القديمة researcher/admin)
           node deploy/build-htaccess.js site/researcher/.htaccess site/researcher site/researcher-old
+          # نفس الهيدرات لجذر survey (الصفحة الأولى و/admin/ و/invitation/). تندمج وقت الرفع مع .htaccess اللي على السيرفر
+          mkdir -p build/root
+          node deploy/build-htaccess.js build/root-block.htaccess site
           grep -ho 'src="[^"]*"' site/researcher/index.html
           find site portals -type f | sort
 
@@ -103,6 +106,22 @@ jobs:
           # نسخة قديمة مرفوعة يدويًا في researcher/admin: صفحتها تحوّل للحالية
           "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=${ROOT}/researcher&name=admin" > /dev/null || true
           upload "$ROOT/researcher/admin" site/researcher-old/index.html
+
+          # جذر survey: .htaccess الموجود على السيرفر نحافظ على محتواه ونبدّل الهيدرات القديمة بهيدراتنا.
+          # أول مرة ناخذ منه نسخة احتياطية (.htaccess.before-lundria). ولو ما قدرنا نقراه ما نلمسه
+          cur=$("${CURL[@]}" "$API/execute/Fileman/get_file_content?dir=${ROOT}&file=.htaccess" || true)
+          if echo "$cur" | jq -e '.status == 1' > /dev/null 2>&1; then
+            echo "$cur" | jq -r '.data.content' > build/root-current.htaccess
+            bak=$("${CURL[@]}" "$API/execute/Fileman/get_file_content?dir=${ROOT}&file=.htaccess.before-lundria" || true)
+            if ! echo "$bak" | jq -e '.status == 1' > /dev/null 2>&1; then
+              mkdir -p build/backup && cp build/root-current.htaccess build/backup/.htaccess.before-lundria
+              upload "$ROOT" build/backup/.htaccess.before-lundria
+            fi
+            node deploy/merge-htaccess.js build/root-current.htaccess build/root-block.htaccess build/root/.htaccess
+            upload "$ROOT" build/root/.htaccess
+          else
+            echo "::warning::ما قدرنا نقرا .htaccess في جذر survey، فما تحدّثت هيدراته: $(echo "$cur" | jq -c '.errors // .' 2>/dev/null)"
+          fi
           echo "تم النشر على https://survey.lundria.com"
 
           mk() { "${CURL[@]}" "$API/json-api/cpanel?cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&cpanel_jsonapi_func=mkdir&path=$1&name=$2" > /dev/null || true; }
